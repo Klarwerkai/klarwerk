@@ -58,6 +58,7 @@ const SICHT = `(sel) => {
 
 let stand: H4Stand | null = null;
 let fehler: string | null = null;
+let kontrollId: string;
 
 function zeileSel(id: string, teil: string): string {
   return `[data-testid="bib-zeile"][data-bib-id="${id}"] ${teil}`;
@@ -90,19 +91,27 @@ describe("R-0212 · Konflikt bei 390 px in der gebauten Bibliothek (Chromium)", 
         await z.services.ko.markTruthConflictReview(z.freiId, z.autorId);
         await z.services.ko.markTruthConflictReview(z.offenId, z.autorId);
         // Ein konfliktfreier Eintrag als Kontrolle in derselben Liste.
-        await z.services.ko.create({
+        const kontrolle = await z.services.ko.create({
           title: "R-0212 konfliktfreie Kontrolle",
           statement: "Ein Eintrag ohne Widerspruch.",
           type: "best_practice",
           category: "Produktion",
           author: z.autorId,
         } as never);
+        kontrollId = kontrolle.id;
       });
       await stand.seite.setViewportSize({ width: 390, height: 844 });
       await stand.seite.goto(`${ORIGIN}/bibliothek`, { waitUntil: "load" });
       await stand.seite.waitForFunction(
         fn(`() => document.querySelectorAll('[data-testid="bib-zeile"]').length >= 3`),
         undefined,
+        { timeout: 30_000 },
+      );
+      // Die Suche zeigt die Zeilen vor der erhobenen Zustandsauskunft. Der unbeteiligte
+      // Kontrolleintrag belegt deren Verarbeitung unabhängig vom erwarteten Konfliktwort.
+      await stand.seite.waitForFunction(
+        fn(DA),
+        `[data-testid="bib-zustand-anker"][data-bib-id="${kontrollId}"][data-anzeigestatus-herkunft="server"]`,
         { timeout: 30_000 },
       );
     } catch (e) {
@@ -141,7 +150,7 @@ describe("R-0212 · Konflikt bei 390 px in der gebauten Bibliothek (Chromium)", 
         return z ? z.getAttribute('data-bib-id') : null;
       }`),
     );
-    expect(id).not.toBeNull();
+    expect(id).toBe(kontrollId);
     const meta = await sicht(zeileSel(String(id), '[data-bib-text="zeile-meta"]'));
     sichtbar(meta);
     expect(meta.text).not.toContain(KONFLIKT());
