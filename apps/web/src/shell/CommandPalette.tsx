@@ -115,6 +115,7 @@ export function CommandPalette({
   // Grenze (`GrenzDialog`) — und weil sie im gesperrten Bereich der Shell STEHT, wird ihre Ebene in
   // den Portal-Anker der Grenze gehoben. Sonst sperrte ihre eigene Anmeldung sie mit.
   const grenze = useModalBoundaryOptional();
+  const istGesperrt = grenze?.isLocked;
   const [open, setOpen] = useState(false);
   useKlaraAktion((aktion) => {
     if (aktion === "suchen") {
@@ -137,12 +138,10 @@ export function CommandPalette({
    */
   const ausloeserRef = useRef<HTMLElement | null>(null);
   /** Der offene Zustand für den Fenster-Zuhörer, der ihn außerhalb von React braucht. */
-  const offenRef = useRef(false);
+  const offenRef = useRef(open);
+  offenRef.current = open;
   /** Öffnungsanfrage, die auf die Freigabe der Modalgrenze wartet (FE-002). */
   const vormerkungRef = useRef<Vormerkung | null>(null);
-  /** Der Sperrzustand des letzten Renderns — für Rückrufe außerhalb eines Effekts (FE-002). */
-  const modalOffenRef = useRef(modalOffen);
-  modalOffenRef.current = modalOffen;
 
   // JOB 3105 · UX-08: BESCHRIFTET wird mit dem Namen, den die anderen Flächen zeigen; GESUCHT wird
   // über alle Namen desselben Ziels — der angezeigte plus der bisherige. Beides wohnt seit JOB 3337
@@ -212,10 +211,6 @@ export function CommandPalette({
   // deshalb `stelle`: der gemerkte Index, begrenzt auf die Liste, die JETZT dasteht (leer → 0).
   const stelle = Math.max(0, Math.min(active, sichtbareReihenfolge.length - 1));
 
-  useEffect(() => {
-    offenRef.current = open;
-  }, [open]);
-
   /** Merkt sich, wer gerade den Fokus hat — das ist der Auslöser, an den er zurückgeht. */
   const merkeAusloeser = useCallback((): void => {
     const aktiv = document.activeElement;
@@ -229,10 +224,10 @@ export function CommandPalette({
   // nennt ihren Rückweg deshalb selbst; nur ohne ihn gilt weiter das fokussierte Element. Eine
   // Vormerkung, die nicht binnen `VORMERKUNG_MS` eingelöst wird, verfällt — die Palette erscheint
   // nie verspätet nach einem ganz anderen, später geschlossenen Dialog.
-  // Gelesen wird der zuletzt GERENDERTE Sperrzustand (`modalOffenRef`), nicht der eines Effekts.
+  // Der Dialogstapel gilt sofort, auch während der Fokusrückgabe durch die Modalgrenze.
   const loeseVormerkungEin = useCallback((): void => {
     const vormerkung = vormerkungRef.current;
-    if (modalOffenRef.current || vormerkung === null) {
+    if (istGesperrt?.() || vormerkung === null) {
       return;
     }
     vormerkungRef.current = null;
@@ -247,7 +242,7 @@ export function CommandPalette({
     }
     beiOeffnenRef.current?.();
     setOpen(true);
-  }, [merkeAusloeser]);
+  }, [istGesperrt, merkeAusloeser]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -255,7 +250,7 @@ export function CommandPalette({
         // Solange eine modale Fläche offen ist, öffnet das Kürzel nichts — sonst erschiene über
         // dem Dialog eine zweite Bedienfläche, die er laut `aria-modal` gar nicht zulässt.
         // R-0909: ist die offene Fläche die Palette SELBST, schließt das Kürzel sie wie bisher.
-        if (modalOffen && !offenRef.current) {
+        if (istGesperrt?.() && !offenRef.current) {
           return;
         }
         e.preventDefault();
@@ -272,11 +267,8 @@ export function CommandPalette({
       // FE-002 (Ben, Lauf 2 Runde 1): „Seite finden" im schmalen Drawer schließt den Drawer und
       // ruft die Palette im SELBEN Klick — die Grenze ist dann noch gesperrt, und das Ereignis
       // verfiel. Wer ausdrücklich `nachModalgrenze` sagt, wird deshalb IMMER vorgemerkt und erst
-      // eingelöst, wenn die Grenze frei ist (`loeseVormerkungEin`). Nicht nur bei `modalOffen`:
-      // dieser Zuhörer trägt den Zustand seines letzten Effekts, und der kann dem gerade
-      // geöffneten Drawer hinterherhinken — gemessen in Lauf 2 R3 (lokales Chromium, C7 Runde 5:
-      // Ereignis mit `modal=false` bei offenem Drawer, Palette sofort offen, die Drawer-Zeile als
-      // Rückweg gemerkt, beim Schließen abgebaut → Fokus auf BODY). Alle anderen Anfragen
+      // eingelöst, wenn die Grenze frei ist (`loeseVormerkungEin`). Das erhält auch den ausdrücklich
+      // übergebenen Rückweg, nachdem die auslösende Drawer-Zeile abgebaut wurde. Alle anderen Anfragen
       // bleiben, wie sie waren: bei offener Grenze abgewiesen, sonst sofort geöffnet.
       const anfrage = (e as CustomEvent<PaletteAnfrage | null>).detail;
       if (anfrage?.nachModalgrenze) {
@@ -286,7 +278,7 @@ export function CommandPalette({
         window.requestAnimationFrame(() => loeseVormerkungEin());
         return;
       }
-      if (modalOffen) {
+      if (istGesperrt?.()) {
         return;
       }
       merkeAusloeser();
@@ -303,7 +295,7 @@ export function CommandPalette({
       window.removeEventListener("open-command-palette", onCustom);
       window.removeEventListener("close-command-palette", onClose);
     };
-  }, [modalOffen, merkeAusloeser, loeseVormerkungEin]);
+  }, [istGesperrt, merkeAusloeser, loeseVormerkungEin]);
 
   // Die vorgemerkte Öffnung (s. `onCustom`) — eingelöst beim Wechsel der Sperre.
   useEffect(() => {

@@ -187,7 +187,6 @@ const INVENTAR: Zeile[] = [
       await warteBis(seite(), "(s) => document.querySelector(s) !== null", feld);
       await seite().keyboard.press("Escape");
       await warteBis(seite(), "(s) => document.querySelector(s) === null", feld);
-      await seite().setViewportSize({ width: 1280, height: 800 });
     },
   },
   {
@@ -712,7 +711,6 @@ const INVENTAR: Zeile[] = [
         expect(text, `„${wort}“ fehlt im Drawer`).toContain(wort);
       }
       await seite().keyboard.press("Escape");
-      await seite().setViewportSize({ width: 1280, height: 800 });
     },
   },
 ];
@@ -778,6 +776,8 @@ describe("JOB 3060 · H1 · das Funktionsinventar — jede Zeile der Tabelle heu
   for (const zeile of INVENTAR) {
     it(`${zeile.kennung} · ${zeile.heute} → ${zeile.ort}`, async () => {
       expect(fehler).toBeNull();
+      // Breit- und Schmalfälle teilen diese Seite. Jede Zeile beginnt mit sichtbaren Kopfbandpunkten.
+      await seite().setViewportSize({ width: 1280, height: 800 });
       await oeffne(seite(), zeile.route ?? "/start");
       // Der Zähler steht — das Board ist geladen, die Hülle ist zur Ruhe gekommen.
       await warteBis(

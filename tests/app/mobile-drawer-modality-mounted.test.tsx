@@ -121,7 +121,8 @@ async function mount(): Promise<void> {
     );
     await flush();
   });
-  await act(flush);
+  // Erst das nachgeladene Hilfemodul stellt den Klara-Schalter in den Hintergrund des Drawers.
+  await act(() => vi.dynamicImportSettled());
 }
 
 function byAria(label: string): HTMLElement | null {
