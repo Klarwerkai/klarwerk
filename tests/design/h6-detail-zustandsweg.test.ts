@@ -619,6 +619,8 @@ const OEFFNE_UND_LIES_OHNE_FEHLERWARTEN = `(async ([reiter, zeile, behaelter, zw
     r.click();
     await warte(() => r.getAttribute('aria-pressed') === 'true', 4000);
   }
+  // Der aktive Kontenreiter kann bereits stehen, während die Nutzerliste noch lädt.
+  await warte(() => document.querySelector(zeile) !== null, 10000);
   const z = document.querySelector(zeile);
   if (!z) return { fehler: 'Zeile fehlt: ' + zeile };
   z.click();
