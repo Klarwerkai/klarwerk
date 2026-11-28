@@ -599,6 +599,9 @@ export function stelleFlaecheBereit(): string {
   const begonnen = Date.now();
   execFileSync("npx", ["vite", "build"], {
     cwd: join(resolve(process.cwd()), "apps/web"),
+    // Die gebaute Fläche wird auch für das Neuladen ohne Netz verwendet.
+    // Wie tools/build muss der Vite-Kindprozess dafür den Service Worker mitbauen.
+    env: { ...process.env, NODE_ENV: "production" },
     stdio: "pipe",
     timeout: 600_000,
   });
