@@ -42,13 +42,13 @@ describe("AC10 · HTTP-Vertrag mit Wikipedia", () => {
     expect(beleg.stand).toBe("durchgefuehrt");
     const kennung = "Klarwerk-Wikipedia/1.0.0 (+https://github.com/Klarwerkai/klarwerk/issues)";
     expect(
-      netz.mock.calls.map(([ziel, optionen]) => [
-        new URL(String(ziel)).pathname,
-        new Headers(optionen?.headers).get("user-agent"),
-      ]),
+      netz.mock.calls.map(([ziel, optionen]) => {
+        const url = new URL(String(ziel));
+        return [url.origin, url.pathname, new Headers(optionen?.headers).get("user-agent")];
+      }),
     ).toEqual([
-      ["/w/api.php", kennung],
-      [`/wiki/${SUCHBEGRIFF}`, kennung],
+      ["https://de.wikipedia.org", "/w/api.php", kennung],
+      ["https://de.wikipedia.org", `/wiki/${SUCHBEGRIFF}`, kennung],
     ]);
   });
 

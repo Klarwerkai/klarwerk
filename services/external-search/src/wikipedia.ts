@@ -6,6 +6,7 @@ import {
   type FetchLike,
   type SearchProvider,
 } from "./types";
+import { WIKIPEDIA_USER_AGENT } from "./wikipedia-kennung";
 
 export interface WikipediaConfig {
   lang?: string; // Default "de"
@@ -36,9 +37,7 @@ export const WIKIPEDIA_TIMEOUT_MS = 5_000;
 export const WIKIPEDIA_MAX_RESPONSE_BYTES = 1024 * 1024;
 export const WIKIPEDIA_MAX_QUERY_CHARS = 200;
 export const WIKIPEDIA_DEFAULT_LANG = "de";
-// Öffentlicher Projektkontakt für Wikimedia, auch für Anfragen von Kundeninstanzen.
-export const WIKIPEDIA_USER_AGENT =
-  "Klarwerk-Wikipedia/1.0.0 (+https://github.com/Klarwerkai/klarwerk/issues)";
+export { WIKIPEDIA_USER_AGENT };
 
 // Zwei bis drei Kleinbuchstaben — genau die Form, die MediaWiki-Sprachhosts tragen. Bewusst eng:
 // ein Wert wie "de.wikipedia.org" oder "../x" wäre kein Sprachkürzel, sondern ein Hostwechsel.
