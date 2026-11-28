@@ -638,7 +638,7 @@ export function BibliothekListe({
               className={cx(
                 ansicht === "karten"
                   ? "overflow-hidden rounded-card border border-hairline"
-                  : "border-b border-hairline-soft",
+                  : "kw-bibliothekszeile border-b border-hairline-soft",
                 p.id === gewaehlt ? "bg-[#FDEADD]" : "hover:bg-hairline-soft",
                 // R-0959: der Papierkorb sitzt oben rechts im Block (s. unten).
                 zeileLoeschbar(p.id) ? "relative" : "",

@@ -884,3 +884,12 @@ body.klara-inspect * {
 .border-hairline:has(> :is(input, select, textarea)) {
   border-color: rgb(var(--kw-muted-2) / 0.8);
 }
+
+/* In der dauerhaften Listenspalte zeichnet der Browser Treffer außerhalb des Sichtfelds bei Bedarf.
+   Im Einspaltenmodus braucht der Rückweg die exakten Zeilenhöhen schon beim Wiedereinblenden. */
+@media screen {
+  [data-lage="spalte"] .kw-bibliothekszeile {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 6rem;
+  }
+}
