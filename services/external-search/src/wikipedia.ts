@@ -36,6 +36,9 @@ export const WIKIPEDIA_TIMEOUT_MS = 5_000;
 export const WIKIPEDIA_MAX_RESPONSE_BYTES = 1024 * 1024;
 export const WIKIPEDIA_MAX_QUERY_CHARS = 200;
 export const WIKIPEDIA_DEFAULT_LANG = "de";
+// Öffentlicher Projektkontakt für Wikimedia, auch für Anfragen von Kundeninstanzen.
+export const WIKIPEDIA_USER_AGENT =
+  "Klarwerk-Wikipedia/1.0.0 (+https://github.com/Klarwerkai/klarwerk/issues)";
 
 // Zwei bis drei Kleinbuchstaben — genau die Form, die MediaWiki-Sprachhosts tragen. Bewusst eng:
 // ein Wert wie "de.wikipedia.org" oder "../x" wäre kein Sprachkürzel, sondern ein Hostwechsel.
@@ -132,14 +135,7 @@ interface MediaWikiSearchResponse {
 
 export function createWikipediaProvider(config: WikipediaConfig = {}): SearchProvider {
   const lang = normalizeWikipediaLang(config.lang);
-  const doFetch = (config.fetchImpl ?? (globalThis.fetch as unknown as FetchLike)) as FetchLike;
-  // Der `FetchLike`-Vertrag kennt kein zweites Argument; native fetch (und jede echte Implementierung)
-  // nimmt `init.signal` entgegen, eine Fixture ignoriert es — beides ist erlaubt, die Frist unten gilt so
-  // oder so.
-  const fetchMitSignal = doFetch as unknown as (
-    url: string,
-    init?: { signal: AbortSignal },
-  ) => ReturnType<FetchLike>;
+  const doFetch: FetchLike = config.fetchImpl ?? globalThis.fetch;
   const timeoutMs = config.timeoutMs ?? WIKIPEDIA_TIMEOUT_MS;
   const maxBytes = config.maxResponseBytes ?? WIKIPEDIA_MAX_RESPONSE_BYTES;
   return {
@@ -166,7 +162,13 @@ export function createWikipediaProvider(config: WikipediaConfig = {}): SearchPro
       try {
         let res: Awaited<ReturnType<FetchLike>>;
         try {
-          res = await Promise.race([fetchMitSignal(url, { signal: controller.signal }), frist]);
+          res = await Promise.race([
+            doFetch(url, {
+              signal: controller.signal,
+              headers: { "User-Agent": WIKIPEDIA_USER_AGENT },
+            }),
+            frist,
+          ]);
         } catch (error) {
           if (error instanceof ExternalSearchFailure) {
             throw error;

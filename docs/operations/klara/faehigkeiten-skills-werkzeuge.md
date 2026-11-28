@@ -81,7 +81,8 @@ Im regulären Lieferweg läuft sie als Integrationstest
 Wikipedia-Provider in die normale Produktkomposition ein (`services.externalSearch` → `buildApp`).
 Die hermetische Vorgabe `EXTERNAL_SEARCH=off` der übrigen Tests bleibt unberührt. Ist
 de.wikipedia.org nicht erreichbar, wird der Fall rot und nennt die Produktmeldung. Er wird nicht
-übersprungen.
+übersprungen. Bei HTTP 429 beendet die Probe die Suche nach dem ersten Versuch. Die Prüfung auf
+doppelte Wirkung setzt eine erfolgreiche Ausführung voraus.
 
 Direkt (mit der Zusammensetzung aus der Umgebung):
 

@@ -10,6 +10,7 @@ export {
   articleUrl,
   ExternalSearchFailure,
   EXTERNAL_SEARCH_MELDUNG,
+  WIKIPEDIA_USER_AGENT,
 } from "./src/wikipedia";
 export { ExternalSearchError } from "./src/types";
 export type { ExternalResult, SearchProvider, FetchLike } from "./src/types";
