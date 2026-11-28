@@ -201,6 +201,17 @@ async function neuGesendet(draht: Draht, vorher: Draht, was: string): Promise<vo
   );
 }
 
+// Nach dem Fensterfokus kann die Kontoprüfung noch laufen, obwohl die alten Gründe sichtbar
+// sind. Erst beide neuen Anfragen und deren Abweisungen belegen das Ende dieses Nachsendelaufs.
+function tabZumSendeknopf(seite: Seite, draht: Draht) {
+  let vorFokus = { ...draht };
+  return tabImTakt(seite, KOPFZEILE, 150, true, async () => {
+    await neuGesendet(draht, vorFokus, "beim Fensterfokus");
+    await beideAbgewiesen(seite, "beide Antworten auf den Nachsendelauf beim Fensterfokus");
+    vorFokus = { ...draht };
+  });
+}
+
 async function vollstaendig(seite: Seite, selektor: string, was: string): Promise<void> {
   const lage = await seite.evaluate<Lage>(fn(LAGE), selektor);
   expect(lage.da, `${was}: nicht vorhanden (${selektor})`).toBe(true);
@@ -301,7 +312,7 @@ async function abnahme(seite: Seite, draht: Draht, e: Erwartung, station: string
   // Im Takt (`tab-im-takt.ts`): ein Umlauf über den Dokumentrand löst über Fenster-`focus` einen
   // Nachsendelauf aus — gezählt und gemeldet.
   const laeufeVorher = draht.anlagen;
-  const weg = await tabImTakt(seite, KOPFZEILE, 150, true);
+  const weg = await tabZumSendeknopf(seite, draht);
   process.stderr.write(
     `${JOB} ${station} · ${weg.schritte} Tab-Anschläge bis zum Knopf · dabei ${weg.fensterFokus}× Fenster-focus, ${draht.anlagen - laeufeVorher} Nachsendeläufe ausgelöst\n`,
   );
@@ -491,9 +502,22 @@ async function mehrsprachigerWeg(welt: Welt, sprache: Sprache): Promise<void> {
     // 6. ERNEUTER VERSUCH — per Tastatur am Knopf der Warteschlange. Der Zählerstand wird erst
     // NACH dem Weg zum Knopf genommen: ein Lauf, den der Weg selbst auslöst (Fenster-`focus`), ist
     // kein Beleg für den Knopf.
-    await tabImTakt(seite, KOPFZEILE, 150, true);
+    await tabZumSendeknopf(seite, draht);
     const vorVersuch = { ...draht };
+    await seite.evaluate(
+      fn(`(sel) => {
+        window.__kwTastaturklick = false;
+        document.addEventListener("click", (e) => {
+          window.__kwTastaturklick = e.isTrusted && e.detail === 0 && !!e.target.closest?.(sel);
+        }, { capture: true, once: true });
+      }`),
+      KOPFZEILE,
+    );
     await seite.keyboard.press("Enter");
+    expect(
+      await seite.evaluate<boolean>(fn("() => window.__kwTastaturklick")),
+      "Enter muss den Sendeknopf betätigen",
+    ).toBe(true);
     await neuGesendet(draht, vorVersuch, "nach Enter am Knopf");
     await beideAbgewiesen(seite, "nach dem erneuten Versuch sind R und P erneut abgewiesen");
     await abnahme(seite, draht, erwartung, `${sprache} · nach dem erneuten Versuch`);

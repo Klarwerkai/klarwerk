@@ -68,8 +68,10 @@ export async function tabImTakt(
   selektor: string,
   hoechstens: number,
   vonVorn: boolean,
+  nachFensterFokus?: () => Promise<void>,
 ): Promise<{ schritte: number; fensterFokus: number }> {
   const vorher = await seite.evaluate<number>(fn(ZAEHLER));
+  let letzterFokus = vorher;
   if (vonVorn) {
     await seite.evaluate<boolean>(
       fn("() => { const a = document.activeElement; if (a && a.blur) { a.blur(); } return true; }"),
@@ -77,6 +79,13 @@ export async function tabImTakt(
   }
   for (let schritte = 1; schritte <= hoechstens; schritte += 1) {
     await seite.keyboard.press("Tab");
+    if (nachFensterFokus) {
+      const fokus = await seite.evaluate<number>(fn(ZAEHLER));
+      if (fokus !== letzterFokus) {
+        await nachFensterFokus();
+        letzterFokus = fokus;
+      }
+    }
     await warte(seite, RUHE, "nach dem Tab-Anschlag ist kein Nachsendelauf mehr unterwegs", [
       SCHLUESSEL,
       KOPFZEILE,
