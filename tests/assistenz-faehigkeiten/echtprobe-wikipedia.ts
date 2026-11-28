@@ -27,7 +27,7 @@
 // Ergebnis, Rücklink, überprüfte Wirkung, Negativfall). Keine Zugangswerte, keine Personendaten.
 import { randomUUID } from "node:crypto";
 import { assembleServices, buildApp, inMemoryRepos } from "../../services/app/src/build-app";
-import type { ExternalSearchService } from "../../services/external-search";
+import { type ExternalSearchService, WIKIPEDIA_USER_AGENT } from "../../services/external-search";
 
 export const SUCHBEGRIFF = "Kreiselpumpe";
 
@@ -201,13 +201,17 @@ export async function fuehreEchtprobeAus(opt: EchtprobeOptionen = {}): Promise<E
     const ergebnis = (lauf.body as { ergebnis?: Record<string, unknown> | null }).ergebnis ?? null;
     const gespeichert = (await inject("GET", `/api/me/faehigkeiten/auftraege/${auftragId}`, token))
       .body;
-    const wieder = await inject("POST", "/api/me/faehigkeiten/auftraege", token, {
-      ...auftrag,
-      bestaetigt: true,
-      vorschauFingerabdruck: fingerabdruck,
-    });
-    const wiederErgebnis = (wieder.body as { ergebnis?: { wiederholt?: boolean; stand?: string } })
-      .ergebnis;
+    // Nach einem Fehlschlag bedeutet die erneute Bestätigung einen echten neuen Versuch.
+    // Eine zweite Wirkung prüfen wir nur für einen bereits erfolgreichen Auftrag.
+    let wiederErgebnis: { wiederholt?: boolean; stand?: string } | undefined;
+    if (ergebnis?.stand === "erfolgreich") {
+      const wieder = await inject("POST", "/api/me/faehigkeiten/auftraege", token, {
+        ...auftrag,
+        bestaetigt: true,
+        vorschauFingerabdruck: fingerabdruck,
+      });
+      wiederErgebnis = (wieder.body as { ergebnis?: typeof wiederErgebnis }).ergebnis;
+    }
 
     // 3. Überprüfte Wirkung: die zurückgegebene Originalquelle ist abrufbar und trägt den Titel.
     const eintraege = (ergebnis?.eintraege as { titel?: string; url?: string }[] | undefined) ?? [];
@@ -217,7 +221,10 @@ export async function fuehreEchtprobeAus(opt: EchtprobeOptionen = {}): Promise<E
       const abruf =
         opt.abruf ??
         (async (url: string) => {
-          const r = await fetch(url, { redirect: "follow" });
+          const r = await fetch(url, {
+            redirect: "follow",
+            headers: { "User-Agent": WIKIPEDIA_USER_AGENT },
+          });
           return { status: r.status, text: () => r.text() };
         });
       const r = await abruf(erster.url);

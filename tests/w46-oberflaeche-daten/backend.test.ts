@@ -8,6 +8,7 @@ import {
   journaledRepos,
   replayJournal,
 } from "../../services/app/src/dev-persist";
+import { sqlSichtbarkeitFuer } from "../../services/app/src/sichtbarkeit";
 import { speicherVorgang } from "../../services/app/src/speicher-vorgang";
 import { mapJiraIssueToImportItem } from "../../services/jira/src/mapper";
 import { baueFrischeBuehne, schliesseBuehnen } from "../beta-rollenabnahme/buehne";
@@ -34,6 +35,7 @@ const leser: Record<string, readonly string[]> = {
     "findByImportCandidateId",
     "findCandidates",
     "list",
+    "listAufgabenKandidaten",
     "listByIds",
     "listForSearch",
     "missingBildInhalte",
@@ -80,6 +82,25 @@ describe("W4.6 tatsächliche Datenwege", () => {
         key,
       ).toEqual([]);
     }
+  });
+
+  it("liest sichtbare Aufgabenkandidaten ohne Journalbuchung", async () => {
+    const journal = vi.fn();
+    const { ko } = assembleServices(journaledRepos(inMemoryRepos(), journal));
+    const eigen = await ko.create({ ...daten, author: "autor" });
+    const fremd = await ko.create({ ...daten, author: "zweiter" });
+    await ko.setQuellrechte(fremd.id, { stufe: "intern", leser: ["zweiter"] }, "system");
+    expect(journal).toHaveBeenCalledWith(
+      expect.objectContaining({ repo: "koRepo", method: "insert" }),
+    );
+    journal.mockClear();
+
+    const treffer = await ko.listAufgabenKandidaten(
+      { objektIds: [eigen.id, fremd.id] },
+      sqlSichtbarkeitFuer({ id: "autor", role: "experte" }),
+    );
+    expect(treffer.map((kandidat) => kandidat.id)).toEqual([eigen.id]);
+    expect(journal).not.toHaveBeenCalled();
   });
 
   it("Scratchjournal erhält echte Draft-CAS/Restore/Purge, Objektlöschung, Zuweisungs-CAS, Trust und Befund-CAS über Neustart", async () => {

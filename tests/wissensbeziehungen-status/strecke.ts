@@ -61,6 +61,7 @@
 // KEINE PRODUKTIVDATEN: jede angelegte Datenbank trägt `test` im Namen (durchgesetzt in `pgUrl`)
 // und wird am Ende mit `DROP … WITH (FORCE)` entfernt.
 import { Pool } from "pg";
+import type { Page } from "playwright";
 import { expect } from "vitest";
 import i18n from "../../apps/web/src/i18n";
 import {
@@ -448,10 +449,12 @@ export async function fahreStrecke(umgebung: Umgebung, lauf: Lauf): Promise<Prot
       await seite.fill("#auth-email", ADMIN.email);
       await seite.fill("#auth-password", PASSWORT);
       await seite.keyboard.press("Enter");
+      // Erst die Startseite bestätigt den abgeschlossenen Einstieg. Beim bloßen
+      // Verschwinden des Formulars kann goto die laufenden Modulabrufe abbrechen.
       await warte(
         seite,
-        '() => !document.querySelector("#auth-email")',
-        "die Anmeldung des Admins traegt",
+        `() => !!document.querySelector('[data-testid="page-start"]')`,
+        "die angemeldete Startseite steht",
         undefined,
         45_000,
       );
@@ -494,6 +497,12 @@ export async function fahreStrecke(umgebung: Umgebung, lauf: Lauf): Promise<Prot
       // ----------------------------------------------------------------------------------------
       const { kontext, seite } = await profil(umgebung.browser, SCHIRM, alsProfilsprache(sp));
       profile.push(kontext);
+      (seite as Seite & Pick<Page, "on">).on("console", (nachricht) => {
+        const zeile = nachricht.text().split("\n")[0];
+        if (nachricht.type() === "error" && zeile?.startsWith("[KLARWERK] UI-Fehler abgefangen:")) {
+          process.stderr.write(`${MARKE} ${sp}: ${zeile}\n`);
+        }
+      });
       if (wirkt && lauf.mutation?.stil) {
         await kontext.addInitScript(
           `document.addEventListener("DOMContentLoaded", function () {

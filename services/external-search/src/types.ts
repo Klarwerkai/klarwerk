@@ -22,7 +22,10 @@ export class ExternalSearchError extends Error {
 }
 
 // Minimaler Fetch-Vertrag — injizierbar für Tests (kein Live-Netzwerk).
-export type FetchLike = (url: string) => Promise<{
+export type FetchLike = (
+  url: string,
+  init?: RequestInit,
+) => Promise<{
   ok: boolean;
   status: number;
   json: () => Promise<unknown>;

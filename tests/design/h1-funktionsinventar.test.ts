@@ -187,7 +187,6 @@ const INVENTAR: Zeile[] = [
       await warteBis(seite(), "(s) => document.querySelector(s) !== null", feld);
       await seite().keyboard.press("Escape");
       await warteBis(seite(), "(s) => document.querySelector(s) === null", feld);
-      await seite().setViewportSize({ width: 1280, height: 800 });
     },
   },
   {
@@ -369,13 +368,20 @@ const INVENTAR: Zeile[] = [
           ),
           "das Zahnrad-Menü stand offen — das Kopfband wäre nicht allein",
         ).toBe(true);
+        const kiStatus = t("kilage.zeile.keine");
+        await warteBis(
+          seite(),
+          `(soll) => document.querySelector('header[data-testid="kopfband"] output[data-testid="kopfband-ki-lage"]')?.innerText.trim() === soll`,
+          kiStatus,
+        );
         const band = await lies<{
           woerter: string[];
           zaehler: string | null;
           initialen: string | null;
           knoepfe: string[];
         }>(
-          `() => { const b = document.querySelector('header[data-testid="kopfband"]'); const z = b.querySelector('.kw-kopfband-zaehler'); const k = b.querySelector('[data-testid="kopfband-konto"]'); return { woerter: b.innerText.split(/\\s+/).filter(Boolean), zaehler: z ? z.innerText.trim() : null, initialen: k ? k.innerText.trim() : null, knoepfe: [...b.querySelectorAll('button')].map((x) => x.getAttribute('data-testid') || x.type) }; }`,
+          `(kiStatus) => { const b = document.querySelector('header[data-testid="kopfband"]'); const z = b.querySelector('.kw-kopfband-zaehler'); const k = b.querySelector('[data-testid="kopfband-konto"]'); return { woerter: b.innerText.replace(kiStatus, '').split(/\\s+/).filter(Boolean), zaehler: z ? z.innerText.trim() : null, initialen: k ? k.innerText.trim() : null, knoepfe: [...b.querySelectorAll('button')].map((x) => x.getAttribute('data-testid') || x.type) }; }`,
+          kiStatus,
         );
         const fremd = band.woerter.filter(
           (w) => !inventar.has(w) && w !== band.zaehler && w !== band.initialen,
@@ -705,7 +711,6 @@ const INVENTAR: Zeile[] = [
         expect(text, `„${wort}“ fehlt im Drawer`).toContain(wort);
       }
       await seite().keyboard.press("Escape");
-      await seite().setViewportSize({ width: 1280, height: 800 });
     },
   },
 ];
@@ -771,6 +776,8 @@ describe("JOB 3060 · H1 · das Funktionsinventar — jede Zeile der Tabelle heu
   for (const zeile of INVENTAR) {
     it(`${zeile.kennung} · ${zeile.heute} → ${zeile.ort}`, async () => {
       expect(fehler).toBeNull();
+      // Breit- und Schmalfälle teilen diese Seite. Jede Zeile beginnt mit sichtbaren Kopfbandpunkten.
+      await seite().setViewportSize({ width: 1280, height: 800 });
       await oeffne(seite(), zeile.route ?? "/start");
       // Der Zähler steht — das Board ist geladen, die Hülle ist zur Ruhe gekommen.
       await warteBis(

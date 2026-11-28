@@ -24,6 +24,7 @@
 // WERKZEUGE werden importiert, nicht abgeschrieben (`gast-nutzerweg/`, `import-wiederoeffnen-
 // nutzerweg/strecke.ts`, `ux19-speichern-oeffnen-reload/`).
 import { Pool } from "pg";
+import type { Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import i18n from "../../apps/web/src/i18n";
 import { createPool, migrate } from "../../services/app/src/db";
@@ -190,10 +191,18 @@ async function rundlauf(sprache: "de" | "en"): Promise<void> {
 
     // Zweites Sichern auf derselben Fläche: AKTUALISIERT dieselbe Zeile.
     await seite.click(TITEL);
-    await seite.keyboard.press("End");
+    // End lässt die Einfügemarke unter macOS an der Klickposition. Eine
+    // Auswahl mit Pfeil rechts auflösen setzt sie auf beiden Systemen ans Ende.
+    await seite.keyboard.press("ControlOrMeta+a");
+    await seite.keyboard.press("ArrowRight");
     await seite.keyboard.type(nachtrag);
     await sichern(seite, t("erfassen.entwurfSichern"));
-    await aufZeileWarten(db, id, `${titel}${nachtrag}`);
+    const endtitel = `${titel}${nachtrag}`;
+    const gespeichert = {
+      id,
+      payload: { title: endtitel, bodyHtml: expect.stringContaining(rumpf) },
+    };
+    expect(JSON.parse(await aufZeileWarten(db, id, endtitel))).toMatchObject(gespeichert);
     expect(await entwurfszahl(db), "das zweite Sichern hat einen zweiten Entwurf angelegt").toBe(
       vorher + 1,
     );
@@ -202,33 +211,37 @@ async function rundlauf(sprache: "de" | "en"): Promise<void> {
     const neu = (await brauche(
       kontext,
       "die Sitzung",
-    ).newPage()) as unknown as SeiteMitDialogUndRoute;
+    ).newPage()) as unknown as SeiteMitDialogUndRoute & Pick<Page, "waitForResponse">;
     try {
-      const trenner = zusatz ? "&lang=en" : "";
-      await neu.goto(`${basis}/erfassen?draft=${encodeURIComponent(id)}${trenner}`, {
-        waitUntil: "load",
-        timeout: wartebudget("neuLadenAdresse"),
-      });
-      await aufZustandWarten(
-        neu,
-        `([flaeche, text]) => ((document.querySelector(flaeche) || {}).innerText || '').includes(text)`,
-        "der wiedergeöffnete Entwurf zeigt den gesicherten Rumpf",
-        [SCHREIBFLAECHE, rumpf],
-      );
-      expect(await blattStand(neu)).toEqual({
-        titel: `${titel}${nachtrag}`,
-        rumpf,
-        lang: sprache,
-      });
-
-      await neu.reload({ waitUntil: "load", timeout: wartebudget("neuLadenAdresse") });
-      await aufZustandWarten(
-        neu,
-        `([flaeche, text]) => ((document.querySelector(flaeche) || {}).innerText || '').includes(text)`,
-        "nach dem Neuladen steht der Rumpf wieder da",
-        [SCHREIBFLAECHE, rumpf],
-      );
-      expect((await blattStand(neu)).titel).toBe(`${titel}${nachtrag}`);
+      const apiAdresse = `${basis}/api/drafts/${encodeURIComponent(id)}`;
+      const oeffnen = { waitUntil: "load", timeout: wartebudget("neuLadenAdresse") };
+      const adresse = `${basis}/erfassen?draft=${encodeURIComponent(id)}${zusatz ? "&lang=en" : ""}`;
+      const wartezeit = wartebudget("aufFlaechensatzWarten");
+      for (const schritt of ["Wiederöffnen", "Neuladen"] as const) {
+        const lieferung = neu
+          .waitForResponse(apiAdresse, { timeout: wartezeit })
+          .then(async (antwort) => {
+            expect(antwort.request().method()).toBe("GET");
+            expect(antwort.request().headers()["accept-language"]).toBe(sprache);
+            expect(antwort.status(), `${schritt}: Entwurf abrufen`).toBe(200);
+            expect(await antwort.json(), `${schritt}: ausgelieferte Fassung`).toMatchObject(
+              gespeichert,
+            );
+          });
+        const navigation =
+          schritt === "Wiederöffnen" ? neu.goto(adresse, oeffnen) : neu.reload(oeffnen);
+        await Promise.all([
+          lieferung,
+          navigation.then(() =>
+            expect
+              .poll(() => blattStand(neu), {
+                timeout: wartezeit,
+                message: `${schritt}: sichtbares Blatt ${id}`,
+              })
+              .toEqual({ titel: endtitel, rumpf, lang: sprache }),
+          ),
+        ]);
+      }
     } finally {
       await neu.close({ runBeforeUnload: false }).catch(() => undefined);
     }

@@ -77,6 +77,7 @@ import {
   starteChromium,
   warte,
 } from "../gast-nutzerweg/browserweg";
+import { productionWebBuildEnv } from "../support/productionWebBuild";
 
 export const JOB = "[KLARWERK] JOB 4281";
 
@@ -375,6 +376,7 @@ export function flaecheNeuBauen(): { dauerMs: number; sha256: string; dateien: n
   const begonnen = Date.now();
   execFileSync("npx", ["vite", "build"], {
     cwd: join(resolve(process.cwd()), "apps/web"),
+    env: productionWebBuildEnv(process.env),
     stdio: "pipe",
     timeout: 600_000,
   });
@@ -415,6 +417,7 @@ export function flaecheBereitstellen(): string {
   const begonnen = Date.now();
   execFileSync("npx", ["vite", "build"], {
     cwd: join(resolve(process.cwd()), "apps/web"),
+    env: productionWebBuildEnv(process.env),
     stdio: "pipe",
     timeout: 600_000,
   });

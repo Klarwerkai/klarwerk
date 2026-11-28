@@ -64,6 +64,8 @@ interface ModalBoundaryValue {
   registerRegion: (node: HTMLElement) => () => void;
   // Liegt gerade eine modale Fläche über der App?
   locked: boolean;
+  // Für Ereignisse zwischen Freigabe des Hintergrunds und dem nächsten Rendern.
+  isLocked: () => boolean;
 }
 
 const ModalBoundaryCtx = createContext<ModalBoundaryValue | null>(null);
@@ -179,10 +181,11 @@ export function ModalBoundaryProvider({
   );
 
   const host = useCallback((): HTMLElement | null => hostRef.current, [hostRef]);
+  const isLocked = useCallback((): boolean => stackRef.current.length > 0, []);
 
   const value = useMemo<ModalBoundaryValue>(
-    () => ({ host, enter, registerRegion, locked }),
-    [host, enter, registerRegion, locked],
+    () => ({ host, enter, registerRegion, locked, isLocked }),
+    [host, enter, registerRegion, locked, isLocked],
   );
 
   return <ModalBoundaryCtx.Provider value={value}>{children}</ModalBoundaryCtx.Provider>;

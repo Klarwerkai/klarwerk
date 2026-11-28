@@ -6,6 +6,7 @@ import {
   type FetchLike,
   type SearchProvider,
 } from "./types";
+import { WIKIPEDIA_USER_AGENT } from "./wikipedia-kennung";
 
 export interface WikipediaConfig {
   lang?: string; // Default "de"
@@ -36,6 +37,7 @@ export const WIKIPEDIA_TIMEOUT_MS = 5_000;
 export const WIKIPEDIA_MAX_RESPONSE_BYTES = 1024 * 1024;
 export const WIKIPEDIA_MAX_QUERY_CHARS = 200;
 export const WIKIPEDIA_DEFAULT_LANG = "de";
+export { WIKIPEDIA_USER_AGENT };
 
 // Zwei bis drei Kleinbuchstaben — genau die Form, die MediaWiki-Sprachhosts tragen. Bewusst eng:
 // ein Wert wie "de.wikipedia.org" oder "../x" wäre kein Sprachkürzel, sondern ein Hostwechsel.
@@ -61,10 +63,19 @@ export const EXTERNAL_SEARCH_MELDUNG = {
  */
 export class ExternalSearchFailure extends ExternalSearchError {
   readonly detail: string | undefined;
+  readonly grund: Exclude<keyof typeof EXTERNAL_SEARCH_MELDUNG, "status"> | number;
 
-  constructor(message: string, detail?: string) {
-    super(message);
+  constructor(
+    grund: Exclude<keyof typeof EXTERNAL_SEARCH_MELDUNG, "status"> | number,
+    detail?: string,
+  ) {
+    super(
+      typeof grund === "number"
+        ? EXTERNAL_SEARCH_MELDUNG.status(grund)
+        : EXTERNAL_SEARCH_MELDUNG[grund],
+    );
     this.name = "ExternalSearchFailure";
+    this.grund = grund;
     this.detail = detail;
   }
 }
@@ -86,19 +97,13 @@ async function leseBegrenzt(
   };
   const angekuendigt = Number(reich.headers?.get?.("content-length"));
   if (Number.isFinite(angekuendigt) && angekuendigt > maxBytes) {
-    throw new ExternalSearchFailure(
-      EXTERNAL_SEARCH_MELDUNG.tooLarge,
-      `content-length ${angekuendigt} > ${maxBytes}`,
-    );
+    throw new ExternalSearchFailure("tooLarge", `content-length ${angekuendigt} > ${maxBytes}`);
   }
   if (typeof reich.text === "function") {
     const text = await reich.text();
     const bytes = Buffer.byteLength(text, "utf8");
     if (bytes > maxBytes) {
-      throw new ExternalSearchFailure(
-        EXTERNAL_SEARCH_MELDUNG.tooLarge,
-        `body ${bytes} > ${maxBytes}`,
-      );
+      throw new ExternalSearchFailure("tooLarge", `body ${bytes} > ${maxBytes}`);
     }
     return JSON.parse(text);
   }
@@ -129,14 +134,7 @@ interface MediaWikiSearchResponse {
 
 export function createWikipediaProvider(config: WikipediaConfig = {}): SearchProvider {
   const lang = normalizeWikipediaLang(config.lang);
-  const doFetch = (config.fetchImpl ?? (globalThis.fetch as unknown as FetchLike)) as FetchLike;
-  // Der `FetchLike`-Vertrag kennt kein zweites Argument; native fetch (und jede echte Implementierung)
-  // nimmt `init.signal` entgegen, eine Fixture ignoriert es — beides ist erlaubt, die Frist unten gilt so
-  // oder so.
-  const fetchMitSignal = doFetch as unknown as (
-    url: string,
-    init?: { signal: AbortSignal },
-  ) => ReturnType<FetchLike>;
+  const doFetch: FetchLike = config.fetchImpl ?? globalThis.fetch;
   const timeoutMs = config.timeoutMs ?? WIKIPEDIA_TIMEOUT_MS;
   const maxBytes = config.maxResponseBytes ?? WIKIPEDIA_MAX_RESPONSE_BYTES;
   return {
@@ -155,13 +153,7 @@ export function createWikipediaProvider(config: WikipediaConfig = {}): SearchPro
       const frist = new Promise<never>((_, reject) => {
         controller.signal.addEventListener(
           "abort",
-          () =>
-            reject(
-              new ExternalSearchFailure(
-                EXTERNAL_SEARCH_MELDUNG.timeout,
-                `timeout after ${timeoutMs} ms`,
-              ),
-            ),
+          () => reject(new ExternalSearchFailure("timeout", `timeout after ${timeoutMs} ms`)),
           { once: true },
         );
       });
@@ -169,21 +161,24 @@ export function createWikipediaProvider(config: WikipediaConfig = {}): SearchPro
       try {
         let res: Awaited<ReturnType<FetchLike>>;
         try {
-          res = await Promise.race([fetchMitSignal(url, { signal: controller.signal }), frist]);
+          res = await Promise.race([
+            doFetch(url, {
+              signal: controller.signal,
+              headers: { "User-Agent": WIKIPEDIA_USER_AGENT },
+            }),
+            frist,
+          ]);
         } catch (error) {
           if (error instanceof ExternalSearchFailure) {
             throw error;
           }
           if (abgelaufen) {
-            throw new ExternalSearchFailure(EXTERNAL_SEARCH_MELDUNG.timeout, rohText(error));
+            throw new ExternalSearchFailure("timeout", rohText(error));
           }
-          throw new ExternalSearchFailure(EXTERNAL_SEARCH_MELDUNG.unreachable, rohText(error));
+          throw new ExternalSearchFailure("unreachable", rohText(error));
         }
         if (!res.ok) {
-          throw new ExternalSearchFailure(
-            EXTERNAL_SEARCH_MELDUNG.status(res.status),
-            `HTTP ${res.status}`,
-          );
+          throw new ExternalSearchFailure(res.status, `HTTP ${res.status}`);
         }
         try {
           data = (await Promise.race([
@@ -195,9 +190,9 @@ export function createWikipediaProvider(config: WikipediaConfig = {}): SearchPro
             throw error;
           }
           if (abgelaufen) {
-            throw new ExternalSearchFailure(EXTERNAL_SEARCH_MELDUNG.timeout, rohText(error));
+            throw new ExternalSearchFailure("timeout", rohText(error));
           }
-          throw new ExternalSearchFailure(EXTERNAL_SEARCH_MELDUNG.unreadable, rohText(error));
+          throw new ExternalSearchFailure("unreadable", rohText(error));
         }
       } finally {
         clearTimeout(timer);

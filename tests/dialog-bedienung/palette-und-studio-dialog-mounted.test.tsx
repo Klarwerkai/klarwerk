@@ -247,6 +247,31 @@ describe("R-0909 · Befehlspalette in der echten Shell", () => {
     istZuMitRueckgabe(knopf);
   });
 
+  it("Strg+K öffnet erneut, sobald Escape den Fokus auf den freigegebenen Auslöser zurückgibt", async () => {
+    await render(createElement(AusloeserSeite), true);
+    const knopf = ausloeser();
+    knopf.focus();
+    await taste({ key: "k", ctrlKey: true });
+    istModalerDialog(offenerDialog(), i18n.t("fe002.seiteFindenMenue"), knopf);
+
+    let freiBeimKuerzel = false;
+    knopf.addEventListener(
+      "focus",
+      () => {
+        freiBeimKuerzel = knopf.closest("[inert]") === null;
+        knopf.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }),
+        );
+      },
+      { once: true },
+    );
+    await taste({ key: "Escape" });
+    expect(freiBeimKuerzel).toBe(true);
+    istModalerDialog(offenerDialog(), i18n.t("fe002.seiteFindenMenue"), knopf);
+    await taste({ key: "Escape" });
+    istZuMitRueckgabe(knopf);
+  });
+
   it("P0 · GEGENPROBE ohne Shell: Rolle und Name stehen, aria-modal NICHT", async () => {
     await render(createElement(CommandPalette), false);
     await taste({ key: "k", ctrlKey: true });
