@@ -257,11 +257,11 @@ describe("JOB 4357 · Kalibrierung: vier Verstellungen, die den Listenweg rot ma
       }
     });
     await meldeAnMitTastatur(profil.seite, basis, ADMIN, PASSWORT);
-    await profil.seite.goto(`${basis}/start`, { waitUntil: "domcontentloaded" });
+    // Die Anmeldung führt bereits nach /start. Ein zweiter Seitenaufbau kann ihre Modulabrufe abbrechen.
     await warte(
       profil.seite,
-      `() => !!document.querySelector('[data-testid="kopfband-zahnrad"]')`,
-      "das Kopfband mit dem Zahnrad",
+      `() => location.pathname === "/start" && !!document.querySelector('[data-testid="page-start"]')`,
+      "die angemeldete Startseite",
       undefined,
       45_000,
     );
