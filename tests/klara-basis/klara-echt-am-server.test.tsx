@@ -448,7 +448,7 @@ describe("E2 · K1 — ohne Modell heisst eine Antwort nie „KI-Antwort“", ()
     );
     expect(antwort.textContent).toContain(BELEGSTELLE);
     expect(antwort.querySelector('[data-testid="klara-echt-kennzeichen"]')?.textContent).toBe(
-      "Ohne KI · wörtlich aus geprüftem Wissen",
+      "Ohne KI · wörtlicher Auszug",
     );
     // Gemessen wird die KENNZEICHNUNG jeder Nachricht. Hinweis- und Bedienhilfetexte nennen das
     // Wort „KI-Antwort“ zu Recht (sie erklären, wann es steht) und sind keine Kennzeichnung.

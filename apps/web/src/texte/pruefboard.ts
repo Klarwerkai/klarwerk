@@ -20,6 +20,9 @@ export default {
   praefix: "pruefboard.",
   legacySchluessel: [],
   de: {
+    "pruefboard.beleg.titel": "Belegstelle",
+    "pruefboard.beleg.quelle": "Belegstelle aus „{{quelle}}“",
+    "pruefboard.beleg.zurueck": "Zurück zur Aussage",
     "pruefboard.klara.titel": "Offene Regelvorschläge aus Klara",
     "pruefboard.klara.pruefer": "Zur Prüfung für dich vorgesehen",
     "pruefboard.klara.verantwortlich": "Regel in deiner Verantwortung",
@@ -81,6 +84,9 @@ export default {
     "pruefboard.widerspruch.suchFehler": "Die Suche ist gerade nicht möglich.",
   },
   en: {
+    "pruefboard.beleg.titel": "Source passage",
+    "pruefboard.beleg.quelle": "Source passage from “{{quelle}}”",
+    "pruefboard.beleg.zurueck": "Back to statement",
     "pruefboard.klara.titel": "Open rule suggestions from Klara",
     "pruefboard.klara.pruefer": "Suggested for your review",
     "pruefboard.klara.verantwortlich": "Rule you own",
@@ -139,6 +145,9 @@ export default {
     "pruefboard.widerspruch.suchFehler": "Search is not available right now.",
   },
   nl: {
+    "pruefboard.beleg.titel": "Bronpassage",
+    "pruefboard.beleg.quelle": "Bronpassage uit ‘{{quelle}}’",
+    "pruefboard.beleg.zurueck": "Terug naar de uitspraak",
     "pruefboard.klara.titel": "Openstaande regelvoorstellen uit Klara",
     "pruefboard.klara.pruefer": "Aan jou voorgesteld ter beoordeling",
     "pruefboard.klara.verantwortlich": "Regel onder jouw verantwoordelijkheid",

@@ -705,7 +705,7 @@ describe("WP-KLARA-1: Manifest + Taskpane + Hosting", () => {
     expect(wordApi).toBeGreaterThan(guard);
     // JOB 3057 K2: auch die Markierungskarte liest nur mit bereitem Office (eigener Guard vor
     // ihrem Word-Zugriff).
-    const karte = html.indexOf("function captureMarkierungLesen()");
+    const karte = html.indexOf("function captureMarkierungLesen(");
     const karteGuard = html.indexOf('if (!officeUsable()) { setzen(""); return; }', karte);
     const karteApi = html.indexOf("Office.context.document.getSelectedDataAsync", karte);
     expect(karte).toBeGreaterThan(0);

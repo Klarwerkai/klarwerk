@@ -60,6 +60,7 @@
     <div id="ask-ruhe">
       <svg id="ask-ruhe-lupe" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.3-4.3"></path></svg>
       <div id="ask-ruhe-satz" data-t="askRuheSatz"></div>
+      <figure id="ask-auswahlvorschau" hidden><figcaption data-t="captureSelectedInWord"></figcaption><blockquote dir="auto"></blockquote></figure>
       <div id="session-block" class="hidden">
         <div id="session-status" class="status warn" data-t="sessionChecking"></div>
         <div id="login-block" class="hidden">
@@ -235,6 +236,7 @@
           <svg class="kreisel" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 1-6.36 2.64"></path></svg>
         </button>
       </div>
+      <button type="button" id="ask-capture-selection" data-t="captureSelectionDraft" hidden></button>
     </div>
   </div>
 

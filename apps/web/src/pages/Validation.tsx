@@ -30,17 +30,7 @@
 //   · Ein Erstfehler (nie eine Antwort) bleibt eine Fehlerfläche mit „Erneut laden".
 //   · Kein „Freigegeben" ohne 2xx: die Knöpfe sind bis zur Serverantwort gesperrt.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  Check,
-  FileText,
-  HelpCircle,
-  Image as ImageIcon,
-  ListChecks,
-  Lock,
-  Minus,
-  SlidersHorizontal,
-  X,
-} from "lucide-react";
+import { Check, HelpCircle, ListChecks, Lock, Minus, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -81,6 +71,7 @@ import {
   PruefenPlatzhalter,
   PruefenSatz,
 } from "../components/pruefen/PruefenZustand";
+import { Pruefquellen } from "../components/pruefen/Pruefquellen";
 import { flaechenZustand } from "../components/pruefen/zaehler";
 import { OffeneWorkflowVorschlaege } from "../components/teamworkflows/OffeneWorkflowVorschlaege";
 import { ConfidenceBar, KnowledgeTypeTag, KoAuthorLine } from "../components/trust";
@@ -2432,53 +2423,13 @@ export function Validation(): JSX.Element {
           >
             {k.statement}
           </p>
-          {/* JOB 4013: DER CHIP TRÄGT JETZT DEN ZEITPUNKT. Bis hierher stand hier ausschliesslich
-              `q.label` — ein Namensschildchen, an dem niemand ablesen konnte, WANN diese Quelle ans
-              Objekt kam. Der Zeitpunkt steht am Draht (`KoSource.at`) und wurde weggeworfen.
-              Formatiert von `quellennachweis` über dieselbe Zeitregel, mit der die Karte wenige
-              Zeilen höher das Objektdatum formatiert (`formatKoTimestamp`, `:1303`) — ein
-              unlesbares `at` ergibt `null`, und dann steht KEINE Zeitangabe da statt „Invalid Date".
-              Adresse und Belegstelle liegen im „Mehr" darunter (dieselbe Ableitung): in der
-              Chip-Reihe würden sie bei mehreren Quellen die Zeile sprengen. */}
           {quellen.length > 0 || bilder.length > 0 ? (
-            <div className="flex flex-wrap gap-[8px]">
-              {quellen.map((q) => {
-                const zeit = quellennachweis(q, anhaenge, i18n.language).zeit;
-                return (
-                  <span
-                    key={q.id}
-                    data-text="chip"
-                    data-testid="pruefen-chip"
-                    className="inline-flex items-center gap-[6px] rounded-[8px] border border-hairline bg-page px-[10px] py-[5px]"
-                  >
-                    <FileText
-                      size={13}
-                      strokeWidth={1.8}
-                      aria-hidden="true"
-                      className="text-muted"
-                    />
-                    <span className="text-[12px] font-semibold text-text">{q.label}</span>
-                    {zeit ? (
-                      <span data-testid="pruefen-quelle-zeit" className="text-[12px] text-muted">
-                        {zeit}
-                      </span>
-                    ) : null}
-                  </span>
-                );
-              })}
-              {bilder.length > 0 ? (
-                <span
-                  data-text="chip"
-                  data-testid="pruefen-chip"
-                  className="inline-flex items-center gap-[6px] rounded-[8px] border border-hairline bg-page px-[10px] py-[5px]"
-                >
-                  <ImageIcon size={13} aria-hidden="true" className="text-muted" />
-                  <span className="text-[12px] text-muted">
-                    {t("pruefen.images", { n: bilder.length })}
-                  </span>
-                </span>
-              ) : null}
-            </div>
+            <Pruefquellen
+              key={`${k.id}:${k.version}`}
+              quellen={quellen}
+              anhaenge={anhaenge}
+              bildanzahl={bilder.length}
+            />
           ) : null}
 
           {/* ---- produkt:20261010:fragen-pruefen-einstieg (K4) — DER PRÜFANLASS -------------

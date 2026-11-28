@@ -3,7 +3,8 @@
 // Eingaben) navigieren bewusst NICHT mit — kein versehentliches Öffnen beim Bewerten.
 // DOM-frei testbar über die schmale closest-Schnittstelle des Klick-Ziels.
 
-export const CARD_INTERACTIVE_SELECTOR = "a,button,summary,details,input,textarea,select,label";
+export const CARD_INTERACTIVE_SELECTOR =
+  "a,button,summary,details,input,textarea,select,label,[data-pruefen-quellen]";
 
 export interface ClickTargetLike {
   closest(selector: string): unknown;

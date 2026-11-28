@@ -118,17 +118,15 @@ function Freigabeperson({ koId, fassung }: { koId: string; fassung: number }): J
     retry: false,
     gcTime: 0,
   });
-  if (
-    !beleg.isSuccess ||
-    beleg.isFetching ||
-    beleg.data.id !== koId ||
-    beleg.data.fassung !== fassung
-  )
-    return null;
+  if (beleg.isPending || beleg.isFetching) return null;
+  const freigegebenVon =
+    beleg.isSuccess && beleg.data.id === koId && beleg.data.fassung === fassung
+      ? beleg.data.freigegebenVon
+      : null;
   return (
     <span className="text-muted">
-      {beleg.data.freigegebenVon
-        ? t("begleiter.vergleich.freigegebenVon", { person: name(beleg.data.freigegebenVon) })
+      {freigegebenVon
+        ? t("begleiter.vergleich.freigegebenVon", { person: name(freigegebenVon) })
         : t("begleiter.vergleich.freigabeUnbekannt")}
     </span>
   );
@@ -138,12 +136,16 @@ function Freigabeperson({ koId, fassung }: { koId: string; fassung: number }): J
 function QuellenZeile({
   n,
   kompakt = false,
-}: { n: EchtNachricht; kompakt?: boolean }): JSX.Element {
+  herkunft,
+}: { n: EchtNachricht; kompakt?: boolean; herkunft: JSX.Element }): JSX.Element {
   const { t } = useAssistenzT();
   const angaben = new Map((n.quellenAngaben ?? []).map((a) => [a.koId, a]));
   return (
-    <ul className="mt-1 space-y-0.5 text-[11px]" data-testid="klara-quellen">
-      <li className={KLEINTITEL}>{t("klaragespraech.quellen")}</li>
+    <ul
+      className="mt-3 space-y-1.5 border-t border-hairline pt-2 text-[12px]"
+      data-testid="klara-quellen"
+    >
+      <li className="font-semibold text-muted">{t("klaragespraech.quellen")}</li>
       {n.quellen.map((q) => {
         const a = angaben.get(q);
         const geprueft = a?.geprueft === true ? "ja" : a?.geprueft === false ? "nein" : "unbekannt";
@@ -155,7 +157,7 @@ function QuellenZeile({
             data-ko={q}
             data-fassung={fassung ?? ""}
             data-geprueft={geprueft}
-            className="flex flex-wrap items-center gap-1"
+            className="min-w-0"
           >
             <Link
               to={
@@ -163,29 +165,25 @@ function QuellenZeile({
                   ? gespeicherteFassungHref(q, fassung)
                   : leserHref({ koId: q, fassung: null })
               }
-              className="rounded-pill border border-hairline bg-surface px-1.5 py-0.5 font-semibold text-text hover:border-ink/30"
+              className="rounded-sm font-semibold text-brand-text underline underline-offset-2 focus-visible:outline focus-visible:outline-2 [overflow-wrap:anywhere]"
             >
               [{a?.kandidatenIndex ?? "?"}] {a ? a.titel : t("klarakontext.quelle.ohneTitel")}
             </Link>
-            {fassung ? (
-              <span className="text-muted">{t("klarakontext.fassung", { nr: fassung })}</span>
-            ) : !kompakt ? (
-              <span className="text-muted">
-                {t(a ? "klarakontext.quelle.fassungUnbekannt" : "klarakontext.quelle.ohneAngaben")}
+            <div className="flex flex-wrap items-baseline gap-x-2 text-muted">
+              <span>
+                {fassung
+                  ? t("klarakontext.fassung", { nr: fassung })
+                  : t("klarakontext.quelle.fassungUnbekannt")}
               </span>
-            ) : null}
-            {a && (!kompakt || geprueft !== "ja") ? (
-              <span
-                className={
-                  geprueft === "ja"
-                    ? "font-semibold text-text"
-                    : "font-semibold text-trust-warn-text"
-                }
-              >
-                {t(`klarakontext.quelle.geprueft.${geprueft}`)}
-              </span>
-            ) : null}
-            {fassung && geprueft !== "nein" ? <Freigabeperson koId={q} fassung={fassung} /> : null}
+              {(!kompakt || geprueft !== "ja" || !fassung) && (
+                <span className={geprueft === "nein" ? "text-trust-warn-text" : undefined}>
+                  {t(`klarakontext.quelle.geprueft.${geprueft}`)}
+                </span>
+              )}
+              {fassung && geprueft !== "nein" ? (
+                <Freigabeperson koId={q} fassung={fassung} />
+              ) : null}
+            </div>
           </li>
         );
       })}
@@ -193,8 +191,10 @@ function QuellenZeile({
         <li>
           <details data-testid="klara-quellen-details">
             <summary className="cursor-pointer text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
-              {t("assistenzminimal.quellen.details")}
+              {t("klaragespraech.antwort.details")}
             </summary>
+            <div className="mt-1 flex flex-wrap gap-x-1 text-muted">{herkunft}</div>
+            <p className="mt-1 text-muted">{t("assistenzminimal.quellen.details")}</p>
             <ul className="mt-0.5 space-y-0.5 pl-2 text-muted">
               {n.quellen.map((q) => {
                 const a = angaben.get(q);
@@ -235,7 +235,7 @@ function NachrichtEcht({
   // produkt:20261010:assistenz-name-avatar: `t` mit dem persönlichen Namen (`{{assistenz}}`).
   const { t } = useAssistenzT();
   const klasse =
-    n.wissensklasse && n.wissensklasse in KNOWLEDGE_CLASS_META
+    n.wissensklasse && n.wissensklasse !== "gesichert" && n.wissensklasse in KNOWLEDGE_CLASS_META
       ? KNOWLEDGE_CLASS_META[n.wissensklasse as KnowledgeClass]
       : null;
   const kurz = useKurzeAntworten();
@@ -244,6 +244,21 @@ function NachrichtEcht({
   const ohneGrundlage = n.modus === "ohne_ki" && n.quellen.length === 0;
   const keineBelegteAntwort = ohneGrundlage && n.grund === "keine_belegte_antwort";
   const nachrichtentext = keineBelegteAntwort ? t("klaragespraech.antwort.keine") : n.text;
+  // Der erste Absatz bleibt auch bei kurzen Antworten lesbar, wenn weitere Absätze folgen.
+  const absatzende = kurz ? nachrichtentext.search(/\r?\n\s*\n/) : -1;
+  const herkunft = (
+    <>
+      <span className={istAntwort ? undefined : "font-semibold text-text"}>
+        {n.von === "du"
+          ? t("klaravorschau.verlauf.du")
+          : (sprecher ?? t("klaravorschau.verlauf.klara"))}
+      </span>
+      <span data-testid="klara-nachricht-herkunft">
+        {t("klaravorschau.verlauf.auf", bezugZeile(n.objektbezug))}
+      </span>
+      <BezugVonDamals b={n.objektbezug} />
+    </>
+  );
   // Klara 06: nur eine vom Server bestätigte Nachricht mit Inhalt (kein Fehler, kein Stopp).
   const notizFaehig =
     gespraechId !== null &&
@@ -262,30 +277,50 @@ function NachrichtEcht({
           ? "ml-6 bg-ink/5 text-text"
           : n.modus === "fehler"
             ? "mr-2 border border-hairline bg-trust-crit-bg text-trust-crit-text"
-            : "mr-2 border border-ai/30 bg-ai-surface-2 text-text"
+            : istAntwort
+              ? "mr-2 border border-hairline bg-surface text-text"
+              : "mr-2 border border-ai/30 bg-ai-surface-2 text-text"
       }`}
     >
-      <div className="mb-0.5 flex flex-wrap items-center gap-1.5 text-klein text-muted-2">
-        <span className="font-semibold text-text">
-          {n.von === "du"
-            ? t("klaravorschau.verlauf.du")
-            : (sprecher ?? t("klaravorschau.verlauf.klara"))}
-        </span>
-        <span data-testid="klara-nachricht-herkunft">
-          {t("klaravorschau.verlauf.auf", bezugZeile(n.objektbezug))}
-        </span>
-        <BezugVonDamals b={n.objektbezug} />
+      {istAntwort && (
+        <div data-testid="klara-antworttext" className="text-[14px] leading-relaxed text-text">
+          {kurz && !keineBelegteAntwort ? (
+            <>
+              {absatzende > 0 && (
+                <AnswerMarkdown
+                  className="font-semibold"
+                  text={nachrichtentext.slice(0, absatzende)}
+                />
+              )}
+              <details data-testid="klara-antwort-kurz">
+                <summary className="cursor-pointer font-semibold text-brand-text">
+                  {t("klaragedaechtnis.vollstaendig")}
+                </summary>
+                <AnswerMarkdown
+                  text={
+                    absatzende > 0 ? nachrichtentext.slice(absatzende).trimStart() : nachrichtentext
+                  }
+                />
+              </details>
+            </>
+          ) : (
+            <AnswerMarkdown className="[&>p:first-child]:font-semibold" text={nachrichtentext} />
+          )}
+        </div>
+      )}
+      {istAntwort && n.quellen.length > 0 ? (
+        <QuellenZeile n={n} kompakt={kompakt} herkunft={herkunft} />
+      ) : null}
+      <div
+        className={`flex flex-wrap items-baseline gap-x-1.5 text-klein text-muted ${istAntwort ? "mt-3" : "mb-0.5"}`}
+      >
         {n.modus === "ki" ? (
           <>
-            <span
-              data-testid="klara-echt-kennzeichen"
-              className={`${SCHILD} border border-ai bg-ai-surface-1 text-ai`}
-            >
+            <span data-testid="klara-echt-kennzeichen" className="font-semibold text-text">
               {t("klaragespraech.label.ki")}
             </span>
-            <span className={`${SCHILD} bg-trust-warn-bg text-trust-warn-text`}>
-              {t("klaragespraech.label.kiHinweis")}
-            </span>
+            <span aria-hidden="true">·</span>
+            <span>{t("klaragespraech.label.kiHinweis")}</span>
           </>
         ) : n.modus === "ohne_ki" && !ohneGrundlage ? (
           <span
@@ -313,6 +348,7 @@ function NachrichtEcht({
             {t("klaragespraech.label.fehler")}
           </span>
         ) : null}
+        {(!kompakt || !istAntwort || n.quellen.length === 0) && herkunft}
         {klasse ? (
           <span className={`${SCHILD} border border-hairline bg-surface text-muted`}>
             {t(klasse.labelKey)}
@@ -327,28 +363,7 @@ function NachrichtEcht({
           </span>
         ) : null}
       </div>
-      {istAntwort ? (
-        kurz && !keineBelegteAntwort ? (
-          <details data-testid="klara-antwort-kurz">
-            <summary className="cursor-pointer font-semibold">
-              {t("klaragedaechtnis.vollstaendig")}
-            </summary>
-            <AnswerMarkdown
-              text={nachrichtentext}
-              className="text-[12px] leading-relaxed text-text"
-            />
-          </details>
-        ) : (
-          <AnswerMarkdown
-            text={nachrichtentext}
-            className="text-[12px] leading-relaxed text-text"
-          />
-        )
-      ) : (
-        <p className="whitespace-pre-line">{nachrichtentext}</p>
-      )}
-      {/* Klara 03: Quellen mit Titel, Fassung und Prüfstatus (ersetzt die blossen [n]-Verweise). */}
-      {istAntwort && n.quellen.length > 0 ? <QuellenZeile n={n} kompakt={kompakt} /> : null}
+      {!istAntwort && <p className="whitespace-pre-line">{nachrichtentext}</p>}
       {/* Klara 02: jede Antwort und jeder Hilfetext kann vorgelesen werden — nur auf Klick.
           Klara 06: eine GESPEICHERTE Nachricht kann zur privaten Notiz werden; der Server übernimmt
           Wortlaut und Ort aus dem eigenen Gespräch. Derselbe Vorgang je Nachricht: keine Doppelnotiz. */}

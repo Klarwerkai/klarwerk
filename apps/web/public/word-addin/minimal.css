@@ -312,6 +312,31 @@
   color: var(--muted, #525b6b);
   text-align: left;
 }
+.kw-minimal #ask-auswahlvorschau {
+  margin: 0;
+  width: 100%;
+  padding: 0 4px;
+  text-align: start;
+}
+.kw-minimal #ask-auswahlvorschau figcaption {
+  margin-bottom: 9px;
+  color: var(--muted, #525b6b);
+  font-size: 12px;
+  font-weight: 600;
+}
+.kw-minimal #ask-auswahlvorschau blockquote {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin: 0;
+  border-inline-start: 3px solid var(--brand-text, #9c5009);
+  padding-inline-start: 12px;
+  color: var(--text, #1a2233);
+  font-size: 18px;
+  line-height: 1.4;
+}
 .kw-minimal #ask-answer-block,
 .kw-minimal #ask-gap-block {
   padding: 0;
@@ -366,6 +391,16 @@
 }
 .kw-minimal #ask-karte {
   flex-wrap: wrap;
+}
+.kw-minimal #ask-capture-selection {
+  margin-top: 4px;
+  border-color: transparent;
+  color: var(--brand-text, #9c5009);
+  background: transparent;
+  text-align: start;
+}
+.kw-minimal #ask-capture-selection:hover {
+  text-decoration: underline;
 }
 .kw-minimal #ask-answer-edit {
   max-height: 60vh;

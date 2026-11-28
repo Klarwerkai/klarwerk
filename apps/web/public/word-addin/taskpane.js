@@ -1494,6 +1494,8 @@
         // (Einzahl/Mehrzahl getrennt: „1 ABSAETZE" waere falsch), die Zeile „Titel", der Textlink,
         // die drei Knoepfe der Fehlerfaelle und der Link des Bilder-Satzes.
         captureCardTitle: "Markierung erfassen",
+        captureSelectionDraft: "Als Wissensentwurf übernehmen",
+        captureSelectedInWord: "In Word markiert",
         captureEmpty: "Markiere Text in Word.",
         captureKicker: "MARKIERUNG · {n} ABSÄTZE",
         captureKickerEins: "MARKIERUNG · 1 ABSATZ",
@@ -2004,6 +2006,8 @@
         sendCta: "Send as draft",
         // JOB 3057 K2: the capture surface per Erfassen.dc.html — labels instead of explanations.
         captureCardTitle: "Capture selection",
+        captureSelectionDraft: "Create knowledge draft",
+        captureSelectedInWord: "Selected in Word",
         captureEmpty: "Select text in Word.",
         captureKicker: "SELECTION · {n} PARAGRAPHS",
         captureKickerEins: "SELECTION · 1 PARAGRAPH",
@@ -2388,6 +2392,8 @@
         sendCta: "Als concept sturen",
         // JOB 3057 K2: het vastleg-vlak volgens Erfassen.dc.html — labels in plaats van uitleg.
         captureCardTitle: "Selectie vastleggen",
+        captureSelectionDraft: "Vastleggen als kennisconcept",
+        captureSelectedInWord: "Geselecteerd in Word",
         captureEmpty: "Selecteer tekst in Word.",
         captureKicker: "SELECTIE · {n} ALINEA'S",
         captureKickerEins: "SELECTIE · 1 ALINEA",
@@ -2889,8 +2895,23 @@
       var standard = document.getElementById("capture-stufe-standard"); if (standard) { standard.hidden = captureStufeGewaehlt() !== ""; }
     }
 
+    function captureAuswahlImFragefeld() {
+      return signedIn && officeUsable() && String(Office.context.host).toLowerCase() === "word" &&
+        askMitlesen && captureMarkierung.length > 0;
+    }
+    function captureDirektMoeglich() {
+      // rwRolle stammt aus derselben bestätigten Sitzung. POST /api/drafts prüft ko.create erneut.
+      return window.kwWordUi && captureAuswahlImFragefeld() && typeof rwRolle !== "undefined" &&
+        ["experte", "controller", "admin"].indexOf(rwRolle) !== -1 && !captureErgebnis && captureSendeLauf === null;
+    }
+
     function updateSendState() {
       var sendBtn = document.getElementById("send-btn");
+      var direkt = document.getElementById("ask-capture-selection");
+      if (direkt && window.kwWordUi) {
+        direkt.hidden = !captureDirektMoeglich();
+        window.kwWordUi.paint();
+      }
       var hint = document.getElementById("office-hint");
       var hintBtn = document.getElementById("office-hint-btn");
       var dokLink = document.getElementById("capture-dokument-link");
@@ -4587,7 +4608,7 @@
 
     // Die Markierung aus Word lesen (nur Text — die Karte zeigt Absaetze, der Sendeweg holt sich
     // das HTML selbst). Ein spaeter Rueckruf eines aelteren Lesens wird verworfen (Laufnummer).
-    function captureMarkierungLesen() {
+    function captureMarkierungLesen(nachLesen) {
       captureLeseLauf += 1;
       var lauf = captureLeseLauf;
       var setzen = function (text) {
@@ -4602,6 +4623,7 @@
         if (captureDubletten && captureDubletten.lage === "fehler") { captureDublettenText = ""; }
         renderCapture();
         updateSendState();
+        if (typeof nachLesen === "function") nachLesen();
       };
       if (!officeUsable()) { setzen(""); return; }
       try {
@@ -7674,6 +7696,7 @@
       var schalter = document.getElementById("einst-mitlesen");
       schalter.className = askMitlesen ? "schalter an" : "schalter";
       schalter.setAttribute("aria-checked", askMitlesen ? "true" : "false");
+      updateSendState();
       updateAskSourceNote();
     });
     document.getElementById("einst-hilfe-zeile").addEventListener("click", function () {

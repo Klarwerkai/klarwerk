@@ -30,7 +30,7 @@ const antwort: KlaraGespraechNachricht = {
   quellenAngaben: [
     { koId: "karte", titel: "Testkarte", fassung: 1, geprueft: true, kandidatenIndex: 1 },
   ],
-  wissensklasse: null,
+  wissensklasse: "gesichert",
   grund: null,
   angelegtAm: "2026-11-28T09:00:00Z",
 };
@@ -60,6 +60,21 @@ describe("Ohne Dokument fragen", () => {
     async (locale) => {
       const nachrichten = [
         antwort,
+        {
+          ...antwort,
+          id: "widerspruch",
+          text: "The statement contradicts the source. [1]\n\nThe test card is square. [1]",
+        },
+        {
+          ...antwort,
+          id: "gemischt",
+          text: "The reviewed and unreviewed sources differ. [1] [2]",
+          quellen: ["karte", "entwurf", "alt"],
+          quellenAngaben: [
+            ...(antwort.quellenAngaben ?? []),
+            { koId: "entwurf", titel: "Draft", fassung: 4, geprueft: false, kandidatenIndex: 2 },
+          ],
+        },
         { ...antwort, id: "woertlich", modus: "ohne_ki", text: "The test card is square. [1]" },
         {
           ...antwort,
@@ -135,6 +150,26 @@ describe("Ohne Dokument fragen", () => {
         for (let versuch = 0; versuch < 50 && !c.textContent?.includes(pruefer.name); versuch++) {
           await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 10)));
         }
+        const karten = Array.from(c.querySelectorAll('[data-modus="ki"]'));
+        expect(karten).toHaveLength(3);
+        for (const [index, karte] of karten.entries()) {
+          const ersterAbsatz = nachrichten[index]?.text.split("\n")[0];
+          expect(karte.firstElementChild?.getAttribute("data-testid")).toBe("klara-antworttext");
+          expect(karte.firstElementChild?.textContent).toContain(ersterAbsatz);
+          expect(karte.textContent).not.toContain(i18n.t("ask.knowledgeClass.gesichert"));
+          expect(karte.textContent).toContain(i18n.t("klaragespraech.label.kiHinweis"));
+        }
+        const gemischt = karten[2];
+        const ungeprueft = gemischt?.querySelector('[data-ko="entwurf"]');
+        expect(ungeprueft?.textContent).toContain(i18n.t("klarakontext.quelle.geprueft.nein"));
+        expect(ungeprueft?.textContent).not.toContain(pruefer.name);
+        const ohneStand = gemischt?.querySelector('[data-ko="alt"]');
+        expect(ohneStand?.textContent).toContain(i18n.t("klarakontext.quelle.geprueft.unbekannt"));
+        expect(ohneStand?.textContent).toContain(i18n.t("klarakontext.quelle.fassungUnbekannt"));
+        expect(ohneStand?.textContent).not.toContain(pruefer.name);
+        expect(
+          aufrufe.some((u) => u.startsWith("/api/kos/entwurf?") || u.startsWith("/api/kos/alt?")),
+        ).toBe(false);
         const quelle = c.querySelector('[data-testid="klara-quelle"]');
         expect(quelle?.textContent).toContain(i18n.t("klarakontext.fassung", { nr: 1 }));
         expect(quelle?.textContent).toContain(
@@ -166,6 +201,7 @@ describe("Ohne Dokument fragen", () => {
           await new Promise<void>((resolve) => setTimeout(resolve, 10));
         });
         expect(quelle?.textContent).not.toContain(pruefer.name);
+        expect(quelle?.textContent).toContain(i18n.t("begleiter.vergleich.freigabeUnbekannt"));
       } finally {
         await act(async () => root.unmount());
         qc.clear();

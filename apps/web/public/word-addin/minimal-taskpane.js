@@ -27,7 +27,7 @@
       const state = el("klara-s4-mode").textContent;
       return [
         "Word",
-        typeof askMarkierungDa !== "undefined" && askMarkierungDa
+        (typeof askMarkierungDa !== "undefined" && askMarkierungDa) || captureAuswahlImFragefeld()
           ? window.kwWordUi?.t("selection")
           : "",
         state === "–" ? el("session-status").textContent : state,
@@ -82,6 +82,23 @@
       if (typeof signedIn !== "undefined" && signedIn && !currentAskOutcome) {
         el("ask-ruhe-satz").textContent = window.kwWordUi?.t("empty") || "Wie kann ich helfen?";
       }
+      const preview = el("ask-auswahlvorschau");
+      const showPreview =
+        page === "home" &&
+        captureAuswahlImFragefeld() &&
+        !askLaeuft &&
+        !currentAskOutcome &&
+        !el("ask-input").value &&
+        !el("mini-feed").childElementCount;
+      const first = showPreview ? captureMarkierung[0] : "";
+      const excerpt =
+        first.length > 240 || (showPreview && captureMarkierung.length > 1)
+          ? `${first.slice(0, 240).replace(/[\uD800-\uDBFF]$/, "")}…`
+          : first;
+      const quote = preview.querySelector("blockquote");
+      if (quote.textContent !== excerpt) quote.textContent = excerpt;
+      preview.hidden = !showPreview;
+      el("ask-ruhe-satz").hidden = Boolean(showPreview);
     },
     onAccountChange: () => askMinimalAbbrechen(),
     setLanguage: (value) => wordSpracheWaehlen(value),
@@ -99,6 +116,17 @@
     ],
   });
   const ui = window.kwWordUi;
+  el("ask-input").addEventListener("input", ui.paint);
+  const draft = el("ask-capture-selection");
+  draft.addEventListener("click", () => {
+    if (!captureDirektMoeglich()) return;
+    const owner = ui.generation;
+    captureMarkierungLesen(() => {
+      if (owner === ui.generation && !el("ask-feld").hidden && captureDirektMoeglich()) {
+        ui.show("tool-capture");
+      }
+    });
+  });
   if (companion) el("mini-context").after(companion);
   const compareStop = el("wv-abbrechen");
   if (compareStop) {

@@ -2,9 +2,10 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { type Server, createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { type Browser, type Page, chromium } from "playwright";
+import { type Browser, type BrowserServer, type Page, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp, buildServices } from "../../services/app/src/build-app";
+import { ROLE_PERMISSIONS } from "../../services/rbac";
 import { anfrage, fachbereich } from "../teamassistenten/aufbau";
 
 const folder = join(process.cwd(), "apps/web/public/word-addin");
@@ -17,6 +18,7 @@ const account = "ui-min-alex";
 let slowAnswer = false;
 let server: Server;
 let browser: Browser;
+let chromiumServer: BrowserServer;
 let origin = "";
 let counter = 0;
 
@@ -107,6 +109,16 @@ const office = String.raw`
   };
   const caret = __WORD_CARET__;
   if (caret) {
+    let selected = caret.selected ?? "";
+    const listeners = new Set();
+    document.addHandlerAsync = (event, handler, done) => {
+      if (event === "selection") listeners.add(handler);
+      done?.({ status: "succeeded" });
+    };
+    window.__wordSelect = (text, notify = true) => {
+      selected = text;
+      if (notify) for (const handler of listeners) handler({ type: "selection" });
+    };
     const paragraphs = caret.paragraphs.map((text, i) => ({
       ...paragraph, text, uniqueLocalId: "p-" + i, isNullObject: false,
       getRange: () => ({
@@ -119,9 +131,9 @@ const office = String.raw`
     }));
     document.body = { ...range, text: caret.paragraphs.join("\r"),
       paragraphs: { items: paragraphs, load: noop } };
-    document.getSelection = () => ({ ...range, text: "",
+    document.getSelection = () => ({ ...range, text: selected,
       paragraphs: { items: [paragraphs[caret.index]], load: noop } });
-    document.getSelectedDataAsync = (...args) => args.at(-1)({ status: "succeeded", value: "" });
+    document.getSelectedDataAsync = (...args) => args.at(-1)({ status: "succeeded", value: selected });
   }
   window.Office = {
     HostType: { Word: "Word" }, PlatformType: { OfficeOnline: "OfficeOnline", Mac: "Mac" },
@@ -333,22 +345,32 @@ beforeAll(async () => {
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Fixture-Adresse fehlt");
   origin = `http://127.0.0.1:${address.port}`;
-  browser = await chromium.launch({ headless: true });
+  chromiumServer = await chromium.launchServer({ host: "127.0.0.1", headless: true });
+  browser = await chromium.connect(chromiumServer.wsEndpoint());
   console.log(`WORD_UI_IMAGES ${images}`);
 });
 afterAll(async () => {
-  await browser?.close();
+  try {
+    for (const context of browser?.contexts() ?? []) await context.close();
+    await browser?.close();
+  } finally {
+    // Alle Seiten sind geschlossen. Der eigens gestartete Prüfprozess hat keine weiteren Nutzer.
+    await chromiumServer?.kill();
+  }
   if (server)
-    await new Promise<void>((resolve, reject) =>
-      server.close((error) => (error ? reject(error) : resolve())),
-    );
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+      server.closeAllConnections();
+    });
 });
 async function open(
   file = "taskpane.html",
   dark = false,
   host = "",
   displayLanguage = "de-DE",
-  caret?: { paragraphs: string[]; index: number },
+  caret?: { paragraphs: string[]; index: number; selected?: string },
+  beforeOpen?: (page: Page) => Promise<void>,
+  profileName = "Mira",
 ): Promise<Page> {
   const page = await browser.newPage({
     viewport: { width: 320, height: 640 },
@@ -367,9 +389,10 @@ async function open(
       });
     return url.startsWith(origin) ? route.continue() : route.abort();
   });
+  await beforeOpen?.(page);
   await page.goto(origin + (host ? "/office-addin/" : "/word-addin/") + file);
   await page.locator(".mini-name").waitFor();
-  await page.waitForFunction("document.querySelector('.mini-name').textContent === 'Mira'");
+  await page.locator(".mini-name").filter({ hasText: profileName }).waitFor();
   return page;
 }
 async function choose(page: Page, name: string) {
@@ -379,6 +402,160 @@ async function choose(page: Page, name: string) {
 describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand", () => {
   const gastWlan = "Guest Wi-Fi must provide access to the internal staff network";
   const firmenregel = "Guest Wi-Fi must not provide access to the internal staff network.";
+  it.each([
+    ["de", "Als Wissensentwurf übernehmen", "Als Entwurf senden", "In Word markiert"],
+    ["en", "Create knowledge draft", "Send as draft", "Selected in Word"],
+    ["nl", "Vastleggen als kennisconcept", "Als concept sturen", "Geselecteerd in Word"],
+  ])(
+    "Wissensentwurf: echte Word-Auswahl öffnet auf %s nur die Vorschau",
+    async (locale, label, send, caption) => {
+      const documentText = `Network handover. ${firmenregel} Record the result.`;
+      const page = await open(
+        "taskpane.html",
+        false,
+        "",
+        locale,
+        {
+          paragraphs: [documentText],
+          index: 0,
+          selected: firmenregel,
+        },
+        async (page) => {
+          if (locale === "en") await page.setViewportSize({ width: 380, height: 800 });
+          await page.route("**/api/me/assistenz", (route) =>
+            route.fulfill({
+              json: {
+                profil: { name: "Klara", avatar: "original", fassung: 1 },
+                einrichtungOffen: false,
+              },
+            }),
+          );
+          await page.route("**/api/check-text", (route) =>
+            route.fulfill({
+              json: {
+                duplicates: [
+                  {
+                    koId: "wifi",
+                    koTitle: "Guest Wi-Fi separation",
+                    relation: "b_enthaelt_a",
+                    koStatus: "validiert",
+                    koCategory: "Technical",
+                  },
+                ],
+              },
+            }),
+          );
+          await page.route("**/api/categories", (route) =>
+            route.fulfill({ json: { categories: [{ name: "Technical", count: 1 }] } }),
+          );
+        },
+        "Klara",
+      );
+      const writes = calls.filter(
+        (call) => call.method === "POST" && call.path === "/api/drafts",
+      ).length;
+      try {
+        const shortcut = page.getByRole("button", { name: label, exact: true });
+        await shortcut.waitFor();
+        const preview = page.locator("#ask-auswahlvorschau");
+        expect(await preview.isVisible()).toBe(true);
+        expect(await preview.locator("figcaption").innerText()).toBe(caption);
+        expect(await preview.locator("blockquote").innerText()).toBe(firmenregel);
+        const input = page.locator("#ask-input");
+        if (locale === "en")
+          await page.screenshot({ path: join(images, "word-knowledge-draft.png") });
+        await input.fill("My pending question");
+        expect(await preview.isVisible()).toBe(false);
+        expect(await preview.locator("blockquote").textContent()).toBe("");
+        await shortcut.click();
+        await page.locator("#capture-absaetze .capture-absatz").waitFor();
+        await page
+          .locator("#capture-dubletten-liste")
+          .getByRole("link", { name: "Guest Wi-Fi separation" })
+          .waitFor();
+        expect(await page.locator("#capture-absaetze").innerText()).toBe(firmenregel);
+        expect(await page.getByRole("button", { name: send, exact: true }).isEnabled()).toBe(true);
+        if (locale === "en")
+          await page.screenshot({ path: join(images, "word-knowledge-draft-preview.png") });
+        await page.keyboard.press("Escape");
+        await shortcut.waitFor();
+        expect(await input.inputValue()).toBe("My pending question");
+        expect(await page.evaluate("Word.run(ctx => ctx.document.body.text)")).toBe(documentText);
+        expect(await page.evaluate("window.__wordWrites")).toEqual([]);
+        expect(
+          calls.filter((call) => call.method === "POST" && call.path === "/api/drafts"),
+        ).toHaveLength(writes);
+      } finally {
+        await page.close();
+      }
+    },
+  );
+  it("Wissensentwurf: Cursor und verlorene Auswahl öffnen keinen direkten Erfassungsweg", async () => {
+    const page = await open("taskpane.html", false, "", "de", {
+      paragraphs: [firmenregel],
+      index: 0,
+    });
+    try {
+      const shortcut = page.locator("#ask-capture-selection");
+      const preview = page.locator("#ask-auswahlvorschau");
+      expect(await shortcut.isVisible()).toBe(false);
+      expect(await preview.isVisible()).toBe(false);
+      await page.evaluate("window.__wordSelect('<em>Neue Auswahl</em>')");
+      await shortcut.waitFor();
+      expect(await preview.locator("blockquote").innerText()).toBe("<em>Neue Auswahl</em>");
+      expect(await preview.locator("em").count()).toBe(0);
+      await page.evaluate("window.__wordSelect('Zweite Auswahl')");
+      expect(await preview.locator("blockquote").innerText()).toBe("Zweite Auswahl");
+      await choose(page, "settings");
+      await page.locator("#einst-mitlesen").click();
+      await page.keyboard.press("Escape");
+      expect(await preview.isVisible()).toBe(false);
+      expect(await preview.locator("blockquote").textContent()).toBe("");
+      expect(await shortcut.isVisible()).toBe(false);
+      await choose(page, "settings");
+      await page.locator("#einst-mitlesen").click();
+      await page.keyboard.press("Escape");
+      await shortcut.waitFor();
+      await page.evaluate("window.__wordSelect('', false)");
+      await shortcut.click();
+      await shortcut.waitFor({ state: "hidden" });
+      expect(await page.locator("#mini-page-tool-capture").isVisible()).toBe(false);
+      expect(await preview.isVisible()).toBe(false);
+      expect(await page.evaluate("window.__wordWrites")).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+  it("Wissensentwurf: der Direktweg folgt ko.create aus der Rollenmatrix und der Anmeldung", async () => {
+    const page = await open("taskpane.html", false, "", "de", {
+      paragraphs: [firmenregel],
+      index: 0,
+      selected: firmenregel,
+    });
+    let session: { id: string; name: string; role: string } | null = null;
+    await page.route("**/api/auth/me", (route) =>
+      route.fulfill(session ? { json: session } : { status: 401, json: {} }),
+    );
+    try {
+      const shortcut = page.locator("#ask-capture-selection");
+      for (const [role, permissions] of Object.entries(ROLE_PERMISSIONS)) {
+        session = { id: `demo-${role}`, name: `Demo ${role}`, role };
+        await page.reload();
+        await page
+          .locator("#session-status")
+          .filter({ hasText: session.name })
+          .waitFor({ state: "attached" });
+        await page.locator("#capture-absaetze .capture-absatz").waitFor({ state: "attached" });
+        expect(await shortcut.isVisible(), role).toBe(permissions.includes("ko.create"));
+      }
+      session = null;
+      await page.reload();
+      await page.locator("#login-btn").waitFor();
+      expect(await shortcut.isVisible()).toBe(false);
+    } finally {
+      await page.close();
+    }
+  });
   it("sendet Direktvergleiche aus Word auftragsbezogen an die Begleitapp und zeigt nur den gültigen Originalbereich", async () => {
     const page = await open("taskpane.html", false, "", "de-DE", {
       paragraphs: [gastWlan],
