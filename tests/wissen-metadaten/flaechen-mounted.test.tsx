@@ -56,6 +56,8 @@ const KOS = [
   ko("k4", "Allgemeiner Hinweis", null),
 ];
 
+let bestand = KOS;
+
 vi.mock("../../apps/web/src/api/hooks", () => {
   const ok = <T,>(data: T) => ({
     data,
@@ -69,8 +71,8 @@ vi.mock("../../apps/web/src/api/hooks", () => {
     refetch: async () => ({}),
   });
   return {
-    useKos: () => ok(KOS),
-    useLibrarySearch: () => ok(KOS),
+    useKos: () => ok(bestand),
+    useLibrarySearch: () => ok(bestand),
     useConflicts: () => ok([]),
     useDirectory: () => ok([]),
     useKo: () => ({ ...ok(undefined), isLoading: true }),
@@ -133,6 +135,7 @@ const sortiert = (): (string | null)[] =>
     .sort();
 
 beforeEach(async () => {
+  bestand = KOS;
   await i18n.changeLanguage("de");
   window.localStorage.clear();
 });
@@ -202,6 +205,30 @@ describe("R-0477 · vom Gerät zum Wissen — die Anlage als Facette der Bibliot
     });
     const zeilen = [...document.querySelectorAll('[data-testid="anlagen-matrix-zeile"]')];
     expect(zeilen.map((z) => z.getAttribute("data-ko-id")).sort()).toEqual(["k1", "k3"]);
+  });
+
+  it("M3 · die Matrix enthält auch Treffer hinter den ersten 200 Listenzeilen", ({
+    onTestFinished,
+  }) => {
+    const spurenhoehe = vi
+      .spyOn(HTMLElement.prototype, "scrollHeight", "get")
+      .mockReturnValue(20_000);
+    onTestFinished(() => spurenhoehe.mockRestore());
+    bestand = [
+      ...Array.from({ length: 200 }, (_, i) => ko(`a-${i}`, `A ${i}`, null)),
+      ko("letzter", "Z Pumpe", "P-201"),
+    ];
+    mountBibliothek();
+    const zeilen = sortiert();
+    expect(zeilen).toHaveLength(200);
+    expect(zeilen).not.toContain("letzter");
+    const menue = menueOeffnen(container, "bib-liste-menue");
+    act(() => {
+      menue.querySelector<HTMLButtonElement>('[data-testid="bib-anlagen-matrix"]')?.click();
+    });
+    const matrixzeile = document.querySelector('[data-testid="anlagen-matrix-zeile"]');
+    expect(matrixzeile?.getAttribute("data-ko-id")).toBe("letzter");
+    expect(matrixzeile?.textContent).toContain("Z Pumpe");
   });
 });
 

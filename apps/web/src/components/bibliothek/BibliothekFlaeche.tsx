@@ -970,7 +970,7 @@ export function BibliothekFlaeche({
       ),
     [faceted, sortKey, auskunftFuer],
   );
-  const win = windowList(sorted, windowLimit);
+  const win = useMemo(() => windowList(sorted, windowLimit), [sorted, windowLimit]);
 
   const resetWindow = (): void => setWindowLimit(LIBRARY_RESULT_LIMIT);
 
@@ -1784,10 +1784,11 @@ export function BibliothekFlaeche({
   // R-1006: gezählt und angehakt wird nur, was gerade TREFFER ist (die volle gefilterte Menge, nicht
   // nur das Fenster). Eine Markierung, die Suche oder Filter ausblenden, bleibt gemerkt, zählt aber
   // nicht mit — sie kehrt zurück, sobald der Eintrag wieder Treffer ist.
-  const trefferIds = new Set(sorted.map((item) => item.ko.id));
-  const markiertTreffer: ReadonlySet<string> = new Set(
-    [...markiert].filter((id) => trefferIds.has(id)),
-  );
+  const markiertTreffer = useMemo(() => {
+    if (markiert.size === 0) return markiert;
+    const trefferIds = new Set(sorted.map(({ ko }) => ko.id));
+    return new Set([...markiert].filter((id) => trefferIds.has(id)));
+  }, [sorted, markiert]);
   const markierungUmschalten = (id: string): void => {
     setMarkiert((alt) => {
       const neu = new Set(alt);
@@ -1867,7 +1868,10 @@ export function BibliothekFlaeche({
   const { role } = useRole();
   const { push } = useToast();
   const [zeileLoeschenOffen, setZeileLoeschenOffen] = useState<string | null>(null);
-  const autorJeTreffer = new Map(sorted.map((item) => [item.ko.id, item.ko.author] as const));
+  const autorJeZeile = useMemo(
+    () => new Map(win.visible.map(({ ko }) => [ko.id, ko.author])),
+    [win.visible],
+  );
   const nachZeilenLoeschung = (id: string, satz: string): void => {
     setZeileLoeschenOffen(null);
     void qc.invalidateQueries({ queryKey: ["ko", id] });
@@ -1917,7 +1921,7 @@ export function BibliothekFlaeche({
         : t("state.error")
       : null;
   const zeilenLoeschen: BibZeilenLoeschen = {
-    darf: (id) => darfWissensobjektLoeschen(role, autorJeTreffer.get(id), user?.id),
+    darf: (id) => darfWissensobjektLoeschen(role, autorJeZeile.get(id), user?.id),
     offen: zeileLoeschenOffen,
     laeuft: zeileEntfernen.isPending,
     fehler: zeilenLoeschFehler,
@@ -2074,7 +2078,7 @@ export function BibliothekFlaeche({
         wide
       >
         <AnlagenMatrix
-          kos={sorted.map((i) => i.ko)}
+          kos={matrixOffen ? sorted.map((i) => i.ko) : []}
           onOeffnen={(id) => {
             setMatrixOffen(false);
             waehle(id);
