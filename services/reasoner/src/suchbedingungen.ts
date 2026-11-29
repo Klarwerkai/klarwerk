@@ -17,7 +17,7 @@ const quellenfreigabe =
 
 export function sindSuchbedingungenBelegt(
   frage: string,
-  beleg: string,
+  belegsaetze: readonly string[],
   bindungen: unknown,
 ): boolean {
   const umstaende = frage.replace(rollenangabe, " ").replace(quellenfreigabe, " ");
@@ -25,21 +25,22 @@ export function sindSuchbedingungenBelegt(
     return true;
   const normal = (s: string) => s.normalize("NFC").toLowerCase().replace(/\s+/gu, " ").trim();
   const frageNormal = normal(frage);
-  const belegNormal = normal(beleg);
+  const saetze = belegsaetze.map(normal);
   if (!Array.isArray(bindungen) || !bindungen.length) return false;
-  const gebundeneTeile: string[] = [];
+  const gedeckteUmstaende = new Set<RegExp>();
   for (const bindung of bindungen) {
     if (!bindung || typeof bindung.frage !== "string" || typeof bindung.beleg !== "string")
       return false;
     const gefragt = normal(bindung.frage);
     const gedeckt = normal(bindung.beleg);
-    if (!gefragt || !gedeckt || !frageNormal.includes(gefragt) || !belegNormal.includes(gedeckt))
+    if (!gefragt || !gedeckt || !frageNormal.includes(gefragt)) return false;
+    const genannt = ausdruecke.filter((wort) => wort.test(gefragt));
+    // A model may select the approval phrase within a full sentence that also states the
+    // maintenance period. Both must be evidenced in that very sentence, never in another source.
+    if (genannt.length && !genannt.some((wort) => wort.test(gedeckt))) return false;
+    if (!saetze.some((satz) => satz.includes(gedeckt) && genannt.every((wort) => wort.test(satz))))
       return false;
-    if (ausdruecke.some((wort) => wort.test(gefragt) && !wort.test(gedeckt))) return false;
-    gebundeneTeile.push(gefragt);
+    for (const wort of genannt) gedeckteUmstaende.add(wort);
   }
-  return ausdruecke.every(
-    (wort) =>
-      !wort.test(umstaende) || (gebundeneTeile.some((teil) => wort.test(teil)) && wort.test(beleg)),
-  );
+  return ausdruecke.every((wort) => !wort.test(umstaende) || gedeckteUmstaende.has(wort));
 }

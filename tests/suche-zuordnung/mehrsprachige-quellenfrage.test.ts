@@ -216,6 +216,41 @@ describe("Wortlautbindung der semantischen Suche", () => {
       ),
     ).toMatchObject({ answered: true, citedSources: [ref.id] });
   });
+  it.each([true, false])(
+    "bindt een samengestelde voorwaarde aan dezelfde geciteerde zin (%s)",
+    async (samen) => {
+      const vraag =
+        "Mag ik het gastnetwerk gebruiken als de dienstdoende IT-manager de geplande onderhoudsperiode heeft goedgekeurd?";
+      const deel = "als de dienstdoende IT-manager de geplande onderhoudsperiode heeft goedgekeurd";
+      const toestemming = "approved by the on-duty IT manager";
+      const eerste = samen
+        ? "Guest Wi-Fi is available during a scheduled maintenance window approved by the on-duty IT manager."
+        : "Guest Wi-Fi is available when approved by the on-duty IT manager.";
+      const elders = "Parking is closed during scheduled maintenance.";
+      const model = new ModelProvider({
+        name: "test",
+        complete: async () =>
+          JSON.stringify({
+            urteil: "sachfrage",
+            bedingungen: [{ frage: deel, beleg: toestemming }],
+            belege: samen ? `${eerste} [1]` : `${eerste} [1] ${elders} [2]`,
+          }),
+      });
+      const resultaat = await model.answer(
+        vraag,
+        [
+          { ...ref, statement: eerste },
+          { ...ref, id: "parking", title: "Parking", statement: elders },
+        ],
+        "nl",
+        false,
+        undefined,
+        undefined,
+        "quellenfrage",
+      );
+      expect(resultaat.answered).toBe(samen);
+    },
+  );
   it.each([
     "Guest Wi-Fi must provide access to the internal staff network. [1]",
     "provide access to the internal staff network. [1]",
