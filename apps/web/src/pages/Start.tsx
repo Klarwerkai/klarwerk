@@ -1,4 +1,4 @@
-import { ArrowUp, Mic, Search } from "lucide-react";
+import { ArrowUp, FilePenLine, Mic, Search } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -29,6 +29,7 @@ import {
   type ForYouZeile,
   type Kartenlage,
   auffrischungLaeuft,
+  entwarnungErlaubt,
   forYouGesamt,
   forYouLage,
   forYouZeilen,
@@ -52,6 +53,7 @@ import { notificationTarget } from "../lib/notificationTarget";
 import { safeLocalStorage } from "../lib/persistentToggle";
 import { isStartOrientationFirstRun, markStartOrientationSeen } from "../lib/startOrientation";
 import { buildWorkOverview, learningOpenSteps, workSignalsFrom } from "../lib/workCenter";
+import { TutorialEinstieg } from "../tutorial/TutorialRahmen";
 
 // ================================================================================================
 // JOB 3064 · H5 — DIE STARTSEITE NACH PAGES-MASSSTAB (Zielbild `design/klarwerk/Main.dc.html`).
@@ -328,10 +330,12 @@ export function Start(): JSX.Element {
   // Person, die sie am nötigsten hat. Die Erststart-Zeile ist selbst eine FÜHRUNGSZEILE und keine
   // wartende Arbeit; zwei Führungszeilen nebeneinander („so richtest du ein" · „so kommt das erste
   // Wissen herein") sind zwei verschiedene erste Schritte und kein doppelter Satz. Gemessen in L2f.
+  const darfErfassen = routePathAllows("/erfassen", role);
+  const darfAufgaben = routePathAllows("/aufgaben", role);
   const bestandLeer = kos.data !== undefined && kos.data.length === 0;
   const wartendeArbeit = zeilen.some((z) => z.id !== "ersteinrichtung");
   const ersterSchritt: ForYouZeile | null =
-    zeigtBestand(kartenlage.lage) && bestandLeer && !wartendeArbeit
+    darfErfassen && zeigtBestand(kartenlage.lage) && bestandLeer && !wartendeArbeit
       ? {
           id: "erster-schritt",
           severity: "later",
@@ -350,6 +354,20 @@ export function Start(): JSX.Element {
         }
       : null;
   const kartenZeilen = ersterSchritt ? [...zeilen, ersterSchritt] : zeilen;
+
+  const zuletztLage: Kartenlage = {
+    lage: forYouLage([liveWall], netzOnline),
+    online: netzOnline,
+    auffrischung: auffrischungLaeuft([liveWall]),
+  };
+  // Leser sehen vorhandene Meldungen und Störungen. Ohne eigene Arbeitswege steht die Leseliste für sich.
+  const zeigeArbeit =
+    darfAufgaben || kartenZeilen.length > 0 || lage === "veraltet" || lage === "gescheitert";
+  const zeigeZuletzt = !(
+    ersterSchritt &&
+    entwarnungErlaubt(zuletztLage) &&
+    liveWall.data?.saved?.length === 0
+  );
 
   // JOB 3098 · Q6b RUNDE 2, KORREKTURPFLICHT 1: der Weg heraus führt über GENAU die Quellen, die
   // hineinführen — dieselbe Liste, keine zweite. `liveWall` steht bewusst nicht darunter: sie trägt
@@ -372,7 +390,7 @@ export function Start(): JSX.Element {
   }, []);
 
   return (
-    <div className="mx-auto flex min-h-full max-w-5xl flex-col">
+    <div className="mx-auto flex min-h-full w-full max-w-[900px] flex-col">
       {/* ==========================================================================================
           JOB 3669 — DIE SEITENHILFE DIESER SEITE. SIE STEHT IM ZAHNRAD, NICHT IM BILD.
           ==========================================================================================
@@ -389,7 +407,8 @@ export function Start(): JSX.Element {
           Vorgabe vom 04.09. — „Erklärung gehört hinter Zahnrad/Profil, nicht ins Sichtfeld" —
           auch. Eine Sprechblase oder eine Tour ist hier ausdrücklich NICHT gebaut. */}
       <HelpTip title={t("seitenhilfe.start.title")} body={t("seitenhilfe.start.body")} />
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-2">
+        <TutorialEinstieg kompakt />
         <OverflowMenu
           label={t("start.menu.label")}
           punkte={punkte}
@@ -397,19 +416,20 @@ export function Start(): JSX.Element {
           testId="h5-start-menu"
         />
       </div>
-      {/* Zielbild Z.36: `flex-grow:1; align-items:center; padding-top:64px; gap:30px`. */}
       <section
         data-testid="page-start"
         aria-labelledby="h5-frage"
-        className="flex flex-1 flex-col items-center gap-[30px] pt-16 pb-12"
+        className="flex flex-1 flex-col items-stretch gap-6 pb-32 pt-6 sm:gap-7 sm:pb-12 sm:pt-10"
       >
-        <h1 id="h5-frage" className="text-[30px] font-[650] tracking-[-0.3px] text-text">
+        <h1
+          id="h5-frage"
+          className="text-balance text-[30px] font-[600] leading-tight tracking-[-0.035em] text-text sm:text-[38px]"
+        >
           {t("start.konsole.frage")}
         </h1>
-        {/* Zielbild Z.38: 640 px, Lupe links, Mikrofon rechts, Radius 14, Rahmen, Schatten. */}
         <form
           onSubmit={absenden}
-          className="flex w-[640px] max-w-full items-center gap-3 rounded-[14px] border border-hairline bg-surface px-5 py-4 shadow-tile focus-within:border-ink/50"
+          className="flex w-full items-center gap-2 rounded-[14px] border border-hairline bg-surface p-2 pl-4 shadow-tile focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-text sm:gap-3 sm:pl-5"
         >
           <Search
             size={20}
@@ -423,7 +443,7 @@ export function Start(): JSX.Element {
             onChange={(e) => setFrage(e.target.value)}
             aria-label={t("start.konsole.feld")}
             placeholder={t("start.konsole.feld")}
-            className="min-w-0 flex-1 bg-transparent text-[16px] text-text outline-none placeholder:text-muted-2"
+            className="min-h-11 min-w-0 flex-1 bg-transparent text-[16px] text-text outline-none placeholder:text-muted-2 focus-visible:ring-0 focus-visible:ring-offset-0"
           />
           {/* §6: kann der Browser nicht erkennen, FEHLT das Mikrofon einfach — kein toter Knopf,
               kein Satz darunter. Der ehrliche Hinweis dazu steht auf `/fragen` unter „Mehr". */}
@@ -435,7 +455,7 @@ export function Start(): JSX.Element {
               aria-pressed={diktat.laeuft}
               aria-label={diktat.laeuft ? t("ask.diktatStop") : t("ask.diktatStart")}
               title={diktat.laeuft ? t("ask.diktatStop") : t("ask.diktatStart")}
-              className={`shrink-0 rounded-btn p-0.5 transition-colors ${
+              className={`grid size-11 shrink-0 place-items-center rounded-btn transition-colors ${
                 diktat.laeuft ? "text-brand-text" : "text-muted-2 hover:text-text"
               }`}
             >
@@ -447,12 +467,12 @@ export function Start(): JSX.Element {
             disabled={!frage.trim()}
             aria-label={t("ask.submit")}
             title={t("ask.submit")}
-            className="-my-2 grid size-10 shrink-0 place-items-center rounded-full bg-ink text-white hover:opacity-90 focus-visible:outline-offset-2 disabled:opacity-35"
+            className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-white hover:opacity-90 focus-visible:outline-offset-2 disabled:opacity-35"
           >
             <ArrowUp size={18} strokeWidth={2.2} aria-hidden="true" />
           </button>
         </form>
-        {kontoId && routePathAllows("/erfassen", role) ? (
+        {kontoId && darfErfassen ? (
           <Weiterarbeiten
             key={kontoId}
             kontoId={kontoId}
@@ -461,45 +481,45 @@ export function Start(): JSX.Element {
             meldungen={meldungen.isError ? [] : (meldungen.data ?? [])}
           />
         ) : null}
-        <RoleLink
-          to="/erfassen?entwuerfe=1"
-          testId="h5-start-entwuerfe"
-          className="text-[13px] text-muted-2 underline underline-offset-2"
-          hoverClassName="hover:text-text"
+        <div
+          className={`grid w-full min-w-0 grid-cols-1 gap-6 sm:mt-2 ${zeigeArbeit && zeigeZuletzt ? "sm:grid-cols-2" : ""}`}
         >
-          {() => t("fd.saved.toDrafts")}
-        </RoleLink>
-        {/* Zielbild Z.43: Raster 900 px, zwei Spalten, Abstand 24 px, Abstand nach oben 18 px —
-            gemessen wird das an einem 1280-px-Fenster (`tests/design/zielbild-h5-start.test.ts:356`,
-            V14). Das Zielbild beschreibt den Schreibtisch, nicht das Telefon.
-
-            JOB 3118 · UX-17 (N-0034): bis hierher stand `grid-cols-2` FEST, ohne Bruchpunkt. Bei
-            390 px teilten sich die zwei Karten die Breite abzüglich 24 px Abstand — je Karte rund
-            150 px, davon gingen Symbol, Abstände und Datum ab, und der sichtbare Titel schrumpfte
-            auf „N…"/„Ko…". Unterhalb von `sm` (640 px) liegen die Karten deshalb UNTEREINANDER in
-            voller Breite; ab `sm` bleibt alles, wie es gemessen ist. */}
-        <div className="mt-[18px] grid w-[900px] max-w-full grid-cols-1 gap-6 sm:grid-cols-2">
-          <FuerDichKarte
-            kartenlage={kartenlage}
-            zeilen={kartenZeilen}
-            gesamt={forYouGesamt(kartenZeilen)}
-            onWiederholen={wiederholen}
-          />
-          {/* Die Lage dieser Karte kommt aus IHRER Quelle (`liveWall`), nicht aus der Gruppe
-              nebenan: „Zuletzt" wäre sonst gestört, weil eine Aufgabenquelle klemmt. Ihr
-              Wiederholen-Weg holt entsprechend genau diese eine Abfrage nach. */}
-          <ZuletztKarte
-            kartenlage={{
-              lage: forYouLage([liveWall], netzOnline),
-              online: netzOnline,
-              auffrischung: auffrischungLaeuft([liveWall]),
-            }}
-            daten={liveWall.data}
-            jetzt={new Date()}
-            onWiederholen={() => {
-              void liveWall.refetch();
-            }}
-          />
+          {zeigeArbeit ? (
+            <FuerDichKarte
+              kartenlage={kartenlage}
+              zeilen={kartenZeilen}
+              gesamt={forYouGesamt(kartenZeilen)}
+              onWiederholen={wiederholen}
+              darfAufgaben={darfAufgaben}
+              entwuerfe={
+                darfErfassen ? (
+                  <RoleLink
+                    to="/erfassen?entwuerfe=1"
+                    testId="h5-start-entwuerfe"
+                    className="inline-flex min-h-11 items-center gap-2 self-start rounded-btn px-1 text-[14px] text-muted-2"
+                    hoverClassName="hover:text-brand-text hover:underline"
+                  >
+                    {() => (
+                      <>
+                        <FilePenLine size={15} aria-hidden="true" />
+                        {t("fd.saved.toDrafts")}
+                      </>
+                    )}
+                  </RoleLink>
+                ) : null
+              }
+            />
+          ) : null}
+          {zeigeZuletzt ? (
+            <ZuletztKarte
+              kartenlage={zuletztLage}
+              daten={liveWall.data}
+              jetzt={new Date()}
+              onWiederholen={() => {
+                void liveWall.refetch();
+              }}
+            />
+          ) : null}
         </div>
       </section>
       {blatt ? (

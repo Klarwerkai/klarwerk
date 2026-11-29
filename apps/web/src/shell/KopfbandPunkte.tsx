@@ -307,7 +307,13 @@ export function SeitenleistenPunkte(): JSX.Element {
           data-seitenleiste-punkt={item.id}
           className={`${LEISTEN_ZEILE} ${aktiv ? "bg-hairline-soft font-semibold" : ""}`}
         >
-          <span className="min-w-0 flex-1 truncate">{t(anzeigeNameKey(item))}</span>
+          <item.icon
+            size={16}
+            strokeWidth={1.65}
+            aria-hidden="true"
+            className="shrink-0 text-muted"
+          />
+          <span className="min-w-0 flex-1 break-words">{t(anzeigeNameKey(item))}</span>
           {zaehlerWert(
             item,
             badges,

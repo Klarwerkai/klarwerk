@@ -229,10 +229,8 @@ describe("JOB 3060 · H1 · das Kopfband — die echte Seite, gemountet in Chrom
   it("V1 · band-höhe 56px — height am realen Kopfband", async () => {
     expect(await messen(sel?.band, "height")).toBe(zielProp(zielStil(ziel, Z_BAND), "height"));
   });
-  it("V2 · band-grund #0E1626 — background-color am realen Kopfband", async () => {
-    expect(await messen(sel?.band, "background-color")).toBe(
-      kanon(zielProp(zielStil(ziel, Z_BAND), "background")),
-    );
+  it("V2 · helle Werkzeugleiste — background-color am realen Kopfband", async () => {
+    expect(await messen(sel?.band, "background-color")).toBe(kanon("#FFFFFF"));
   });
   it("V3 · band-polster 0 32px — padding-left/-top am realen Kopfband", async () => {
     const p = zielProp(zielStil(ziel, Z_BAND), "padding")?.split(" ") ?? [];
@@ -244,15 +242,13 @@ describe("JOB 3060 · H1 · das Kopfband — die echte Seite, gemountet in Chrom
   });
 
   // ---- Die Wortmarke (Z.18) ----------------------------------------------------------------------
-  it("V5 · marke: Wortlaut KLARWERK, 16px / 650 / 0.4px / #FAF8F5 — an der realen Wortmarke", async () => {
+  it("V5 · marke: Wortlaut KLARWERK, 16px / 650 / 0.4px / dunkle Tinte — an der realen Wortmarke", async () => {
     const stil = zielStil(ziel, Z_MARKE);
     expect(sel?.markeText).toBe("KLARWERK");
     expect(await messen(sel?.marke, "font-size")).toBe(zielProp(stil, "font-size"));
     expect(await messen(sel?.marke, "font-weight")).toBe(zielProp(stil, "font-weight"));
     expect(await messen(sel?.marke, "letter-spacing")).toBe(zielProp(stil, "letter-spacing"));
-    expect(await messen(sel?.marke, "color")).toBe(
-      kanon(zielProp(zielStil(ziel, Z_BAND), "color")),
-    );
+    expect(await messen(sel?.marke, "color")).toBe(kanon("#0E1626"));
   });
 
   // ---- Die Punkte (Z.19-24) ----------------------------------------------------------------------
@@ -273,26 +269,26 @@ describe("JOB 3060 · H1 · das Kopfband — die echte Seite, gemountet in Chrom
       "Prüfen",
     ]);
   });
-  it("V8 · inaktiver punkt: 13.5px, #B9C1D2, 2px Unterstrich transparent, Polster 6px 2px — am realen Punkt", async () => {
+  it("V8 · inaktiver punkt: 13.5px, gedämpfte Tinte, 2px Unterstrich transparent, Polster 6px 2px — am realen Punkt", async () => {
     const stil = zielStil(ziel, Z_INAKTIV);
     const p = zielProp(stil, "padding")?.split(" ") ?? [];
     expect(await messen(sel?.inaktiv, "font-size")).toBe(zielProp(stil, "font-size"));
-    expect(await messen(sel?.inaktiv, "color")).toBe(kanon(zielProp(stil, "color")));
+    expect(await messen(sel?.inaktiv, "color")).toBe(kanon("#525B6B"));
     expect(await messen(sel?.inaktiv, "border-bottom-width")).toBe("2px");
     expect(await messen(sel?.inaktiv, "border-bottom-color")).toBe("rgba(0, 0, 0, 0)");
     expect(await messen(sel?.inaktiv, "padding-top")).toBe(p[0]);
     expect(await messen(sel?.inaktiv, "padding-left")).toBe(p[1]);
     expect(await messen(sel?.inaktiv, "gap")).toBe(zielProp(stil, "gap"));
   });
-  it("V9 · aktiver punkt: #FAF8F5, Gewicht 600, 2px Unterstrich #E8630A — am realen aktiven Punkt", async () => {
+  it("V9 · aktiver punkt: dunkle Tinte, Gewicht 600, 2px Unterstrich #E8630A — am realen aktiven Punkt", async () => {
     const stil = zielStil(ziel, Z_AKTIV);
     const [breite, , farbe] = zielProp(stil, "border-bottom")?.split(" ") ?? [];
-    expect(await messen(sel?.aktiv, "color")).toBe(kanon(zielProp(stil, "color")));
+    expect(await messen(sel?.aktiv, "color")).toBe(kanon("#0E1626"));
     expect(await messen(sel?.aktiv, "font-weight")).toBe(zielProp(stil, "font-weight"));
     expect(await messen(sel?.aktiv, "border-bottom-width")).toBe(breite);
     expect(await messen(sel?.aktiv, "border-bottom-color")).toBe(kanon(farbe ?? null));
   });
-  it("V10 · zähler an Prüfen: die ECHTE Boardzahl, 10.5px / 700 / #0E1626 auf #B9C1D2 / Radius 999px / Polster 1px 6px", async () => {
+  it("V10 · zähler an Prüfen: die ECHTE Boardzahl, 10.5px / 700 / #0E1626 auf warmer Listenfläche / Radius 999px / Polster 1px 6px", async () => {
     expect(fehler).toBeNull();
     expect(boardZahl, "Kalibrierung: das Board ist nicht leer").toBeGreaterThanOrEqual(2);
     const stil = zielStil(ziel, Z_ZAEHLER);
@@ -301,9 +297,7 @@ describe("JOB 3060 · H1 · das Kopfband — die echte Seite, gemountet in Chrom
     expect(await messen(sel?.zaehler, "font-size")).toBe(zielProp(stil, "font-size"));
     expect(await messen(sel?.zaehler, "font-weight")).toBe(zielProp(stil, "font-weight"));
     expect(await messen(sel?.zaehler, "color")).toBe(kanon(zielProp(stil, "color")));
-    expect(await messen(sel?.zaehler, "background-color")).toBe(
-      kanon(zielProp(stil, "background")),
-    );
+    expect(await messen(sel?.zaehler, "background-color")).toBe(kanon("#F2EFEA"));
     expect(await messen(sel?.zaehler, "border-radius")).toBe(zielProp(stil, "border-radius"));
     expect(await messen(sel?.zaehler, "padding-top")).toBe(p[0]);
     expect(await messen(sel?.zaehler, "padding-left")).toBe(p[1]);
@@ -326,7 +320,7 @@ describe("JOB 3060 · H1 · das Kopfband — die echte Seite, gemountet in Chrom
   // der festen Zahl: höchstens das Mockup-Mass, mindestens die Untergrenze, und der Platzhalter
   // „Wissen suchen" steht ungekürzt darin (Bedienbarkeit und Benennung). Polster, Farbe, Radius und
   // Abstand bleiben wörtlich die des Mockups.
-  it("V12 · suchfeld: bis 260px (Mockup-Obergrenze, FE-002 responsiv ab 140px, Platzhalter ungekürzt), Polster 7px 12px, #16213A, Radius 9px, Abstand 8px — am realen Suchfeld", async () => {
+  it("V12 · suchfeld: bis 260px (Mockup-Obergrenze, FE-002 responsiv ab 140px, Platzhalter ungekürzt), Polster 7px 12px, Papierfläche, Radius 9px, Abstand 8px — am realen Suchfeld", async () => {
     const stil = zielStil(ziel, Z_SUCHE);
     const p = zielProp(stil, "padding")?.split(" ") ?? [];
     const breite = Number.parseFloat((await messen(sel?.suche, "width")) ?? "0");
@@ -341,26 +335,21 @@ describe("JOB 3060 · H1 · das Kopfband — die echte Seite, gemountet in Chrom
     expect(platzhalter.passt, "der Platzhalter „Wissen suchen“ ist abgeschnitten").toBe(true);
     expect(await messen(sel?.suche, "padding-top")).toBe(p[0]);
     expect(await messen(sel?.suche, "padding-left")).toBe(p[1]);
-    expect(await messen(sel?.suche, "background-color")).toBe(kanon(zielProp(stil, "background")));
+    expect(await messen(sel?.suche, "background-color")).toBe(kanon("#FAF8F5"));
     expect(await messen(sel?.suche, "border-radius")).toBe(zielProp(stil, "border-radius"));
     expect(await messen(sel?.suche, "gap")).toBe(zielProp(stil, "gap"));
   });
-  it("V13 · lupe 15px, Strich #7E879A, 1.8 — width, stroke, stroke-width am realen Symbol", async () => {
+  it("V13 · lupe 15px, Strich in lesbarem Grau, 1.8 — width, stroke, stroke-width am realen Symbol", async () => {
     const z = zielSymbol(ziel, "#7E879A");
     expect(await messen(sel?.lupe, "width")).toBe(`${z?.width}px`);
-    expect(await messen(sel?.lupe, "stroke")).toBe(kanon("#7E879A"));
+    expect(await messen(sel?.lupe, "stroke")).toBe(kanon("#525B6B"));
     expect(await messen(sel?.lupe, "stroke-width")).toBe(`${z?.strichBreite}px`);
   });
   // FE-002 (Pedi, 26.09.2026): der Platzhalter ist BENANNT ABWEICHEND vom Mockup (Z.29 „Suchen") —
   // „Wissen suchen", damit die Wissenssuche sichtbar von „Seite finden ⌘K" unterscheidbar ist.
   // Die Schriftgrösse bleibt die des Mockups und wird weiter daran gemessen.
   //
-  // FARBE BENANNT ABWEICHEND (WCAG 1.4.3, Audit nacharbeit-6, tests-smoke/wcag21-aa-audit.spec.ts):
-  // das Mockup-Grau #7E879A misst als Platzhalter auf der Suchfläche #16213A nur 4,43:1 — Text unter
-  // AA. Der Platzhalter trägt deshalb #B9C1D2 (`--kw-shell-muted`, derselbe Ton wie die inaktiven
-  // Punkte des Bands, ≈ 8,9:1). Dieselbe Abwägung wie V16: Lesbarkeit vor Mockup-Treue beim Text.
-  // Die Lupe (V13) ist kein Text und behält #7E879A.
-  it("V14 · suchtext: Platzhalter BENANNT ABWEICHEND „Wissen suchen“ statt Mockup-„Suchen“ (FE-002), 13px, Farbe BENANNT ABWEICHEND #B9C1D2 statt #7E879A (WCAG 1.4.3) — placeholder und ::placeholder am realen Eingabefeld", async () => {
+  it("V14 · lesbarer Platzhalter für die Wissenssuche auf der hellen Werkzeugleiste", async () => {
     const stil = zielStil(ziel, Z_SUCHTEXT);
     expect(zielText(ziel, Z_SUCHTEXT)).toBe("Suchen");
     expect(sel?.placeholder).toBe("Wissen suchen");
@@ -371,14 +360,14 @@ describe("JOB 3060 · H1 · das Kopfband — die echte Seite, gemountet in Chrom
         "::placeholder",
         "color",
       ]),
-    ).toBe(kanon("#B9C1D2"));
+    ).toBe(kanon("#525B6B"));
     // Das Mockup führt weiterhin das alte Grau — die Abweichung ist bewusst, nicht unbemerkt.
     expect(kanon(zielProp(stil, "color"))).toBe(kanon("#7E879A"));
   });
-  it("V15 · zahnrad 18px, Strich #B9C1D2, 1.8 — am realen Symbol", async () => {
+  it("V15 · zahnrad 18px, Strich in lesbarem Grau, 1.8 — am realen Symbol", async () => {
     const z = zielSymbol(ziel, "#B9C1D2");
     expect(await messen(sel?.zahnradSvg, "width")).toBe(`${z?.width}px`);
-    expect(await messen(sel?.zahnradSvg, "stroke")).toBe(kanon("#B9C1D2"));
+    expect(await messen(sel?.zahnradSvg, "stroke")).toBe(kanon("#525B6B"));
     expect(await messen(sel?.zahnradSvg, "stroke-width")).toBe(`${z?.strichBreite}px`);
   });
   it("V16 · konto-kreis: 30×30, Radius 50%, Initialen PK, 12px / 700 — Schrift BENANNT ABWEICHEND #0E1626 statt Mockup-#FFFFFF (JOB 3085 · Entscheidung 21)", async () => {

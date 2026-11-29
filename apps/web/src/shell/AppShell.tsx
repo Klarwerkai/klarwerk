@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { matchPath, useLocation } from "react-router-dom";
 // AUFTRAG-mega48 Block A: die Modalgrenze der ganzen App. Sie entsteht hier, weil hier der
 // Hintergrund entsteht — modale Flächen HOLEN sie sich (useModalBoundary), sie bekommen sie nicht
 // mehr als Prop gereicht.
@@ -127,13 +127,11 @@ function KlaraEbene(): JSX.Element {
 // melden sich dort an, das Zahnrad-Menü liest sie. Sie liegt außerhalb der Modalgrenze, weil sie
 // keinen DOM-Anker braucht.
 //
-// FE-003 · DAS SEITENTUTORIAL (TutorialProvider) umfasst ebenfalls Kopfband-Leiste und Inhalt. Der
-// Knopf „Tutorial“ steht in einer eigenen Leiste direkt unter dem Kopfband (links, unter dem
-// Schriftzug), der aufgeklappte Bereich OBEN in `<main>` VOR dem Seiteninhalt. Beide Stellen sind
-// immer im Baum (sie geben ohne Tutorial `null` zurück) — so behält der Seiteninhalt seine Stelle
-// und wird beim Öffnen/Schliessen nie neu montiert: Frage, Antwort und Eingaben bleiben stehen.
+// Auf der Startseite steht der Tutorialknopf bei den Seitenaktionen. Die Tutorialfläche bleibt
+// vor dem Inhalt montiert, damit offene Fragen und Eingaben beim Umschalten erhalten bleiben.
 export function AppShell({ children }: { children: ReactNode }): JSX.Element {
   const location = useLocation();
+  const istStart = Boolean(matchPath("/start", location.pathname));
   const narrow = useMediaQuery(NARROW_QUERY);
   const [drawerOpen, setDrawerOpen] = useState(false);
   // E2E-017 (Block F): Auslöser (Hamburger) für die Fokus-Rückgabe, während der Drawer offen ist.
@@ -208,7 +206,7 @@ export function AppShell({ children }: { children: ReactNode }): JSX.Element {
   return (
     <SeitenhilfeProvider>
       <TutorialProvider>
-        <div className="flex h-full flex-col">
+        <div className={`flex flex-col ${istStart ? "h-dvh" : "h-full"}`}>
           {/* Eine Bauform über alle Breiten: Provider, Portal-Anker, Modalregion und Inhaltskasten
             bleiben an derselben Stelle montiert. Sonst gehen lokale Arbeitsstände (etwa offene
             Anhänge und PP-05-Vorschauen) beim Wechsel über 899 px verloren. Die Modalgrenze umfasst
@@ -224,7 +222,7 @@ export function AppShell({ children }: { children: ReactNode }): JSX.Element {
                   menuButtonRef={hamburgerRef}
                   leisteSichtbar={!narrow && leiste.offen}
                 />
-                <TutorialEinstieg />
+                {istStart ? null : <TutorialEinstieg />}
               </ModalRegion>
               {/* MACOS-20261014 · MAC-03: links die ausblendbare Arbeitsbereichsleiste, rechts `<main>`.
                 Ausgeblendet ist die Leiste NICHT im Baum, und `<main>` nimmt die ganze Breite. Die

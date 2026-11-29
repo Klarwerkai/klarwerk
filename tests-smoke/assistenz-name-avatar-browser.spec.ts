@@ -4,7 +4,7 @@
 //
 // Vier Sonden am gebündelten Produkt mit echtem Server, echter Anmeldung und FIKTIVEN Konten, die
 // der Admin der Suite eigens anlegt (keine Personendaten):
-//   1. Desktop: Erstanmeldung → Band „Wie soll deine Assistenz heißen?" → Feldprüfung → Name und
+//   1. Desktop: Erstanmeldung → Band „Assistenz einrichten“ → Feldprüfung → Name und
 //      Motiv → Speichern → Neuladen → zweites Gerät (frischer Browserkontext) → zweites Konto mit
 //      eigenem, unabhängigem Profil → serverseitige Ablehnung einer fremden Kontokennung.
 //   2. Desktop: Meine Assistenz → Abbrechen → nur Motiv → Speicherfehler (einmal 500) mit
@@ -179,9 +179,7 @@ test("Assistenz · Erstanmeldung → Name/Avatar → Speichern → Neuladen → 
   await hinweisBestaetigen(p);
 
   await expect(band(p)).toBeVisible({ timeout: 15_000 });
-  await expect(
-    band(p).getByRole("heading", { name: "Wie soll deine Assistenz heißen?" }),
-  ).toBeVisible();
+  await expect(band(p).getByRole("heading", { name: "Assistenz einrichten" })).toBeVisible();
   await beleg(p, info, "1 Band nach der ersten Anmeldung");
   await p.getByTestId("assistenz-einrichtung-starten").click();
   await expect(p.getByTestId("assistenz-formular-einrichtung")).toBeVisible();

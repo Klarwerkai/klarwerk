@@ -344,7 +344,7 @@ export function Kopfband({
             data-testid="kopfband-menue"
             aria-label={t("topbar.openMenu")}
             onClick={() => onOpenMenu?.()}
-            className="-ml-3 flex h-9 shrink-0 items-center gap-1.5 rounded-btn px-1.5 text-hairline hover:text-white"
+            className="kw-kopfband-menue -ml-3 flex h-9 shrink-0 items-center gap-1.5 rounded-btn px-1.5 text-hairline hover:text-white"
           >
             <Menu size={20} aria-hidden="true" />
             <span className="text-[13px] leading-none">{t("topbar.menuShort")}</span>

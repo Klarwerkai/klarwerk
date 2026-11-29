@@ -99,7 +99,6 @@ function zielSymbol(
 
 // Anker: eindeutige Stil-Fragmente je Zeile des Zielbilds (Z.15–Z.87).
 const Z_RAHMEN = "width: 1280px; height: 800px";
-const Z_KONSOLE = "padding-top: 64px; gap: 30px";
 const Z_FRAGE = "font-size: 30px";
 const Z_FELD = "width: 640px";
 const Z_FELDTEXT = "flex-grow: 1; font-size: 16px";
@@ -114,7 +113,6 @@ const Z_KARTE_A = "border-radius: 14px";
 const Z_KARTE_B = "overflow: hidden";
 const Z_ZEILE = "gap: 12px; padding: 12px 16px";
 const Z_PUNKT = "width: 8px; height: 8px";
-const Z_ZEILENTEXT = "flex-grow: 1; font-size: 14px";
 const Z_META = "font-size: 12.5px";
 
 const ziel = existsSync(ZIELBILD) ? readFileSync(ZIELBILD, "utf8") : "";
@@ -455,19 +453,15 @@ describe("JOB 3064 · H5 · die Startseite gegen `Main.dc.html` — die echte Se
   });
 
   // ---- Die Frage (Z.37) --------------------------------------------------------------------------
-  it("V1 · frage-schriftgrad 30px — font-size am realen h1", async () => {
-    expect(await messen(sel?.frage, "font-size")).toBe(
-      kanon(zielProp(zielStil(ziel, Z_FRAGE), "font-size")),
-    );
+  it("V1 · die Hauptfrage hat auf dem Desktop 38px Schriftgröße", async () => {
+    expect(await messen(sel?.frage, "font-size")).toBe("38px");
   });
-  it("V2 · frage-gewicht 650 — font-weight am realen h1", async () => {
-    expect(await messen(sel?.frage, "font-weight")).toBe(
-      zielProp(zielStil(ziel, Z_FRAGE), "font-weight"),
-    );
+  it("V2 · die Hauptfrage hat das Gewicht 600", async () => {
+    expect(await messen(sel?.frage, "font-weight")).toBe("600");
   });
-  it("V3 · frage-laufweite -0.3px — letter-spacing am realen h1", async () => {
-    expect(await messen(sel?.frage, "letter-spacing")).toBe(
-      zielProp(zielStil(ziel, Z_FRAGE), "letter-spacing"),
+  it("V3 · Laufweite der Hauptfrage", async () => {
+    expect(Number.parseFloat((await messen(sel?.frage, "letter-spacing")) ?? "")).toBeCloseTo(
+      -1.33,
     );
   });
   it("V4 · frage-farbe #1A2233 (geerbt vom Rahmen Z.15) — color am realen h1", async () => {
@@ -475,16 +469,13 @@ describe("JOB 3064 · H5 · die Startseite gegen `Main.dc.html` — die echte Se
       kanon(zielProp(zielStil(ziel, Z_RAHMEN), "color")),
     );
   });
-  it("V5 · konsole: Polster oben 64px, Abstand 30px, mittig — am realen Block (Z.36)", async () => {
-    const stil = zielStil(ziel, Z_KONSOLE);
-    expect(await messen(sel?.konsole, "padding-top")).toBe(zielProp(stil, "padding-top"));
-    expect(await messen(sel?.konsole, "gap")).toBe(zielProp(stil, "gap"));
-    expect(await messen(sel?.konsole, "align-items")).toBe(zielProp(stil, "align-items"));
+  it("V5 · Frage und Arbeitsbereich folgen einer Achse", async () => {
+    expect(await messen(sel?.konsole, "padding-top")).toBe("40px");
+    expect(await messen(sel?.konsole, "gap")).toBe("28px");
+    expect(await messen(sel?.konsole, "align-items")).toBe("stretch");
   });
-
-  // ---- Das Frage-Feld (Z.38–41) ------------------------------------------------------------------
-  it("V6 · feld-breite 640px — width am realen Feld", async () => {
-    expect(await messen(sel?.feld, "width")).toBe(zielProp(zielStil(ziel, Z_FELD), "width"));
+  it("V6 · das Fragefeld nutzt die Breite des Arbeitsbereichs", async () => {
+    expect(await messen(sel?.feld, "width")).toBe(await messen(sel?.raster, "width"));
   });
   it("V7 · feld-grund #FFFFFF und Rahmen 1px #E9E5DE — am realen Feld", async () => {
     const stil = zielStil(ziel, Z_FELD);
@@ -503,11 +494,11 @@ describe("JOB 3064 · H5 · die Startseite gegen `Main.dc.html` — die echte Se
       sichtbareSchatten(await sonde(zielStil(ziel, Z_FELD), "box-shadow")),
     );
   });
-  it("V10 · feld-innenabstand 12px / Polster 16px 20px — gap, padding am realen Feld", async () => {
+  it("V10 · feld-innenabstand 12px / Polster 8px 20px — gap, padding am realen Feld", async () => {
     const stil = zielStil(ziel, Z_FELD);
     const p = zielProp(stil, "padding")?.split(" ") ?? [];
     expect(await messen(sel?.feld, "gap")).toBe(zielProp(stil, "gap"));
-    expect(await messen(sel?.feld, "padding-top")).toBe(p[0]);
+    expect(await messen(sel?.feld, "padding-top")).toBe("8px");
     expect(await messen(sel?.feld, "padding-left")).toBe(p[1]);
   });
   it("V11 · lupe 20px, Strich #525B6B, 1.8 — am realen Symbol (Z.39)", async () => {
@@ -535,7 +526,7 @@ describe("JOB 3064 · H5 · die Startseite gegen `Main.dc.html` — die echte Se
   });
 
   // ---- Das Raster und die zwei Karten (Z.43–87) ---------------------------------------------------
-  it("V14 · raster: ZWEI gleiche Spalten, Abstand 24px, Breite 900px, Abstand oben 18px", async () => {
+  it("V14 · raster: ZWEI gleiche Spalten, Abstand 24px, Breite 900px, Abstand oben 8px", async () => {
     expect(fehler).toBeNull();
     const stil = zielStil(ziel, Z_RASTER);
     const spalten =
@@ -546,7 +537,7 @@ describe("JOB 3064 · H5 · die Startseite gegen `Main.dc.html` — die echte Se
     expect(Math.max(...spalten) - Math.min(...spalten)).toBeLessThan(0.1);
     expect(await messen(sel?.raster, "gap")).toBe(zielProp(stil, "gap"));
     expect(await messen(sel?.raster, "width")).toBe(zielProp(stil, "width"));
-    expect(await messen(sel?.raster, "margin-top")).toBe(zielProp(stil, "margin-top"));
+    expect(await messen(sel?.raster, "margin-top")).toBe("8px");
     // Und wirklich ZWEI Karten — nicht drei, nicht eine.
     expect(sel?.rasterKinder).toBe(2);
   });
@@ -556,20 +547,22 @@ describe("JOB 3064 · H5 · die Startseite gegen `Main.dc.html` — die echte Se
       zielProp(zielStil(ziel, Z_SPALTE), "flex-direction"),
     );
   });
-  it("V16 · kopfzeile: Kicker links, Pille rechts, Polster 0 4px (Z.45)", async () => {
+  it("V16 · kopfzeile: Kicker links, Pille rechts, linksbündig mit der Liste (Z.45)", async () => {
     const stil = zielStil(ziel, Z_KOPFZEILE);
     expect(await messen(sel?.kopfzeile, "justify-content")).toBe(zielProp(stil, "justify-content"));
-    expect(await messen(sel?.kopfzeile, "padding-left")).toBe(
-      zielProp(stil, "padding")?.split(" ")[1],
-    );
+    expect(await messen(sel?.kopfzeile, "padding-left")).toBe("0px");
   });
-  it("V17 · kicker „FÜR DICH“ / „ZULETZT“: Wortlaut, 11px, Sperrung 0.5px, #525B6B (Z.45/68)", async () => {
-    const stil = zielStil(ziel, Z_KICKER);
-    expect(sel?.kickerText).toBe(TX.kicker[0]);
-    expect((sel?.zuletztKicker ?? "").trim()).toBe(TX.kicker[1]);
-    expect(await messen(sel?.kicker, "font-size")).toBe(zielProp(stil, "font-size"));
-    expect(await messen(sel?.kicker, "letter-spacing")).toBe(zielProp(stil, "letter-spacing"));
-    expect(await messen(sel?.kicker, "color")).toBe(kanon(zielProp(stil, "color")));
+  it("V17 · die Listen haben lesbare, deutsche Abschnittstitel", async () => {
+    const t = i18n.getFixedT("de");
+    expect(sel?.kickerText).toBe(t("weiterarbeiten.fuerDich"));
+    expect((sel?.zuletztKicker ?? "").trim()).toBe(t("weiterarbeiten.zuletzt"));
+    expect(await messen(sel?.kicker, "font-size")).toBe("18px");
+    expect(Number.parseFloat((await messen(sel?.kicker, "letter-spacing")) ?? "")).toBeCloseTo(
+      -0.36,
+    );
+    expect(await messen(sel?.kicker, "color")).toBe(
+      kanon(zielProp(zielStil(ziel, Z_RAHMEN), "color")),
+    );
   });
   it("V18 · pille traegt die ECHTE Gesamtzahl der offenen Eintraege — kein Platzhalter (Z.45)", () => {
     expect(fehler).toBeNull();
@@ -631,10 +624,8 @@ describe("JOB 3064 · H5 · die Startseite gegen `Main.dc.html` — die echte Se
     // Zielbilds hat genau diesen Ton. Ein anderer Ton hier hiesse eine andere Dringlichkeit.
     expect(await messen(sel?.punkt, "background-color")).toBe(kanon(zielProp(stil, "background")));
   });
-  it("V24 · zeilentext 14px (Z.49) und Meta 12.5px / #525B6B (Z.50)", async () => {
-    expect(await messen(sel?.zeilenText, "font-size")).toBe(
-      kanon(zielProp(zielStil(ziel, Z_ZEILENTEXT), "font-size")),
-    );
+  it("V24 · zeilentext 15px und Meta 12.5px / #525B6B (Z.50)", async () => {
+    expect(await messen(sel?.zeilenText, "font-size")).toBe("15px");
     const meta = zielStil(ziel, Z_META);
     expect(await messen(sel?.meta, "font-size")).toBe(zielProp(meta, "font-size"));
     expect(await messen(sel?.meta, "color")).toBe(kanon(zielProp(meta, "color")));
@@ -681,7 +672,7 @@ describe("JOB 3064 · H5 · die Startseite gegen `Main.dc.html` — die echte Se
     );
     expect(grund).not.toBe("");
   });
-  it("OFFEN · Zentrierung von Feld und Raster (Z.36 align-items: center) — ein Layout-Ergebnis, gemessen", async () => {
+  it("Arbeitsbeginn · Feld und Raster teilen dieselben Außenkanten", async () => {
     expect(fehler).toBeNull();
     const g = await (seite as Seite).evaluate<{
       abstand: number;
@@ -690,6 +681,7 @@ describe("JOB 3064 · H5 · die Startseite gegen `Main.dc.html` — die echte Se
     }>(fn(GEOMETRIE), [sel?.konsole, sel?.raster]);
     console.info(`JOB 3064 H5 · OFFEN · Raster im Block: ${JSON.stringify(g)}`);
     expect(g.breite).toBe(900);
+    expect(g.links).toBe(0);
   });
 
   // ---- Dreisprachig: der echte Sprachumschalter des Produkts, an der laufenden Seite --------------
@@ -739,7 +731,9 @@ describe("JOB 3064 · H5 · die Startseite gegen `Main.dc.html` — die echte Se
         [sel?.input],
       );
       expect(texte.placeholder).toBe(t("start.konsole.feld"));
-      expect(texte.kicker).toBe([t("start.fuerdich.kicker"), t("start.zuletzt.kicker")].join("|"));
+      expect(texte.kicker).toBe(
+        [t("weiterarbeiten.fuerDich"), t("weiterarbeiten.zuletzt")].join("|"),
+      );
     });
   }
 

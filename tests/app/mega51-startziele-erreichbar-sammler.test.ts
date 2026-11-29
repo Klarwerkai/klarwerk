@@ -1,3 +1,13 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  GUARDED_ITEMS,
+  ROLES,
+  type Role,
+  routePathAllows,
+} from "../../apps/web/src/app/navigation";
+import { DEMO_PILOT_PATH, captureDemoHref } from "../../apps/web/src/lib/demoPilotPath";
 // ================================================================================================
 // AUFTRAG-mega51 BLOCK A3 — KEIN ZIEL DER STARTSEITE IST FÜR DIE ANGEMELDETE ROLLE UNERREICHBAR.
 // ================================================================================================
@@ -53,20 +63,13 @@
 //     nur am Stufe-2-Schalter hängt, führt nicht auf `/start` zurück, sondern auf die erklärende
 //     Karte (`Stage2Notice`, WP-UX-WOW-1 U9) — das ist keine Sackgasse.
 // ================================================================================================
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import {
-  GUARDED_ITEMS,
-  ROLES,
-  type Role,
-  routePathAllows,
-} from "../../apps/web/src/app/navigation";
-import { DEMO_PILOT_PATH, captureDemoHref } from "../../apps/web/src/lib/demoPilotPath";
+import { draftResumeHref } from "../../apps/web/src/lib/draftForm";
 import { EINSTIEGE } from "../../apps/web/src/lib/einstiege";
 import { FAEHIGKEITEN } from "../../apps/web/src/lib/faehigkeiten";
 import { KNOWLEDGE_CYCLE } from "../../apps/web/src/lib/knowledgeCycle";
 import { knowledgeGuidance } from "../../apps/web/src/lib/knowledgeGuidance";
+import { pruefHref } from "../../apps/web/src/lib/objektbezug";
+import { reworkHref } from "../../apps/web/src/lib/reviewReworkContext";
 import { buildWorkOverview } from "../../apps/web/src/lib/workCenter";
 
 const WEB_SRC = join(__dirname, "../../apps/web/src");
@@ -161,6 +164,7 @@ const AUSDRUCK_HERKUNFT: { muster: RegExp; herkunft: string }[] = [
   // Hier standen `cta.to`/`queueCta.to` aus `lib/startCtas.ts`. Seit JOB 3015 D5 rendert die Seite
   // diese Tabellen nicht mehr; der Aufrufer-Wächter hat sie als tot gemeldet, und die Datei ist mit
   // dem Auftrag „Gebauten Code ohne tatsächliche Verwendung erkennen" (R-1349) entfernt.
+  { muster: /^z\.to$/, herkunft: "Weiterarbeiten: draftResumeHref, pruefHref und reworkHref" },
   { muster: /^step\.to$/, herkunft: "lib/knowledgeCycle.ts + lib/demoPilotPath.ts" },
   { muster: /^item\.to$/, herkunft: "lib/knowledgeGuidance.ts" },
   { muster: /^it\.to$/, herkunft: "lib/workCenter.ts · buildWorkOverview" },
@@ -243,6 +247,10 @@ const ZIELE: { ziel: string; herkunft: string }[] = [
     criticalGaps: 1,
     learningOpenSteps: 1,
   }).map((i) => ({ ziel: i.to, herkunft: `buildWorkOverview/${i.key}` })),
+  { ziel: draftResumeHref("id", false), herkunft: "Weiterarbeiten/draftResumeHref" },
+  { ziel: draftResumeHref("id", true), herkunft: "Weiterarbeiten/draftResumeHref mit Ablauf" },
+  { ziel: pruefHref("id", 1), herkunft: "Weiterarbeiten/pruefHref" },
+  { ziel: reworkHref("id"), herkunft: "Weiterarbeiten/reworkHref" },
   { ziel: captureDemoHref(), herkunft: "captureDemoHref" },
   ...FAEHIGKEITEN.map((f) => ({ ziel: f.to, herkunft: `FAEHIGKEITEN/${f.id}` })),
   ...EINSTIEGE.map((e) => ({ ziel: e.pfad, herkunft: `EINSTIEGE/${e.thema}` })),
@@ -307,8 +315,8 @@ describe("mega51 A3 · Stufe 3 — die Rollenfrage wird an derselben Registry be
     // offen. Gemessen als Lage im gemounteten Fall F2 von
     // `tests/erstnutzerfuehrung/faehigkeitsuebersicht.test.tsx`.
     expect(matrix).toEqual([
-      "viewer: /aufgaben /duplikate /erfassen /erfassen?demo=stage1 /erfassen?entwuerfe=1 /konflikte /lebenszyklus /risiko /validierung /validierung?demo=stage1",
-      "experte: /duplikate /konflikte /lebenszyklus /risiko /validierung /validierung?demo=stage1",
+      "viewer: /aufgaben /duplikate /erfassen /erfassen/ablauf?entwurf=id /erfassen?demo=stage1 /erfassen?draft=id /erfassen?entwuerfe=1 /konflikte /lebenszyklus /risiko /validierung /validierung?demo=stage1 /validierung?ko=id&fassung=1",
+      "experte: /duplikate /konflikte /lebenszyklus /risiko /validierung /validierung?demo=stage1 /validierung?ko=id&fassung=1",
       "controller: ",
       "admin: ",
     ]);

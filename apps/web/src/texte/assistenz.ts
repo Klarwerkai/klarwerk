@@ -17,7 +17,7 @@ export default {
     "assistenz.einrichtung.frage": "Wie soll deine Assistenz heißen?",
     "assistenz.einrichtung.kurz":
       "Gib ihr einen eigenen Namen und wähle eines von dreizehn Motiven – nur für dein Konto.",
-    "assistenz.einrichtung.starten": "Jetzt einrichten",
+    "assistenz.einrichtung.starten": "Assistenz einrichten",
     "assistenz.einrichtung.intro":
       "Gib deiner Assistenz einen Namen und wähle ein Motiv. Das gilt nur für dein Konto – Anmeldung, Rolle und die KI-Einstellungen deiner Organisation bleiben unverändert.",
     "assistenz.einrichtung.speichern": "Einrichtung speichern",
@@ -135,7 +135,7 @@ export default {
     "assistenz.einrichtung.frage": "What should your assistant be called?",
     "assistenz.einrichtung.kurz":
       "Give it a name of your own and choose one of thirteen motifs – for your account only.",
-    "assistenz.einrichtung.starten": "Set up now",
+    "assistenz.einrichtung.starten": "Set up your assistant",
     "assistenz.einrichtung.intro":
       "Give your assistant a name and choose a motif. This only applies to your account – sign-in, role and your organisation's AI settings stay unchanged.",
     "assistenz.einrichtung.speichern": "Save setup",
@@ -253,7 +253,7 @@ export default {
     "assistenz.einrichtung.frage": "Hoe moet je assistent heten?",
     "assistenz.einrichtung.kurz":
       "Geef een eigen naam en kies een van dertien motieven – alleen voor jouw account.",
-    "assistenz.einrichtung.starten": "Nu instellen",
+    "assistenz.einrichtung.starten": "Je assistent instellen",
     "assistenz.einrichtung.intro":
       "Geef je assistent een naam en kies een motief. Dit geldt alleen voor jouw account – aanmelding, rol en de AI-instellingen van je organisatie blijven ongewijzigd.",
     "assistenz.einrichtung.speichern": "Instelling opslaan",

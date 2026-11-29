@@ -4,6 +4,8 @@ export default {
   praefix: "weiterarbeiten.",
   legacySchluessel: [],
   de: {
+    "weiterarbeiten.fuerDich": "Für dich",
+    "weiterarbeiten.zuletzt": "Zuletzt gespeichert",
     "weiterarbeiten.titel": "Weiterarbeiten",
     "weiterarbeiten.pruefen": "Zur Freigabe prüfen",
     "weiterarbeiten.pruefliste": "Prüfliste ansehen",
@@ -14,6 +16,8 @@ export default {
     "weiterarbeiten.fehler": "Deine Entwürfe konnten nicht geladen werden.",
   },
   en: {
+    "weiterarbeiten.fuerDich": "For you",
+    "weiterarbeiten.zuletzt": "Recently saved",
     "weiterarbeiten.titel": "Continue working",
     "weiterarbeiten.pruefen": "Review for approval",
     "weiterarbeiten.pruefliste": "View review list",
@@ -24,6 +28,8 @@ export default {
     "weiterarbeiten.fehler": "Your drafts could not be loaded.",
   },
   nl: {
+    "weiterarbeiten.fuerDich": "Voor jou",
+    "weiterarbeiten.zuletzt": "Recent opgeslagen",
     "weiterarbeiten.titel": "Verder werken",
     "weiterarbeiten.pruefen": "Beoordelen voor vrijgave",
     "weiterarbeiten.pruefliste": "Beoordelingslijst bekijken",

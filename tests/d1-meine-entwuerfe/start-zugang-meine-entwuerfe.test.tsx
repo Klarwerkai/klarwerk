@@ -255,15 +255,14 @@ describe('JOB 3266 D1 · „Meine Entwürfe" steht auf der Startseite', () => {
     expect(flaeche?.textContent ?? "").toContain(NIT.title);
   });
 
-  it("A3: wer die Erfassung nicht betreten darf, bekommt keinen Weg vorgegaukelt", async () => {
-    // `/erfassen` verlangt die Rolle „Experte" (app/navigation.ts). Die Regel ist dieselbe, die auf
-    // dieser Seite für jede andere Zeile gilt (mega51 A2): die Angabe verschwindet nicht, sie hört
-    // auf, ein Weg zu sein — und die Sperre ist benannt.
-    await mount("/start", "leser");
-    const gesperrt = zugang();
-    expect(gesperrt.tagName).not.toBe("A");
-    expect(gesperrt.getAttribute("data-role-no-reach")).toBe("true");
-    expect(gesperrt.textContent ?? "").toContain(i18n.t("roleLink.noReach"));
+  it("A3: wer nur liest, sieht eine einzelne Leseliste ohne Entwurfszugang und ohne gesperrte Handlungsaufforderung", async () => {
+    await mount("/start", "viewer");
+    expect(container.querySelector('[data-testid="h5-start-entwuerfe"]')).toBeNull();
+    expect(container.querySelector('[data-testid="h5-fuerdich"]')).toBeNull();
+    const zuletzt = container.querySelector('[data-testid="h5-zuletzt"]');
+    expect(zuletzt?.textContent?.trim()).toBe(i18n.t("start.zuletzt.leer"));
+    expect(zuletzt?.getAttribute("aria-busy")).toBe("false");
+    expect(container.querySelector("[data-role-no-reach]")).toBeNull();
     unmount();
 
     // Und für die Rolle, die erfassen darf, ist es unverändert ein Weg — sonst prüfte der Fall

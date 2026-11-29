@@ -253,8 +253,9 @@ interface Zeile {
   titelSchrift: number;
   /** Rechte Kante des Titelkastens. */
   titelRechts: number;
+  titelUnten: number;
   /** Die Meta-Angabe der Zeile (Datum bzw. Art) — die zweite Beschriftung hinter dem Titel. */
-  meta: { voll: string; sichtbar: string; links: number; schrift: number } | null;
+  meta: { voll: string; sichtbar: string; links: number; oben: number; schrift: number } | null;
 }
 interface Messung {
   dokumentBreite: number;
@@ -317,10 +318,12 @@ const MESSUNG = `(() => {
       href: z.getAttribute("href"),
       titelSchrift: Number.parseFloat(stil.fontSize),
       titelRechts: kasten.right,
+      titelUnten: kasten.bottom,
       meta: metaEl ? {
         voll: metaEl.textContent ?? "",
         sichtbar: sichtbarerText(metaEl),
         links: metaEl.getBoundingClientRect().left,
+        oben: metaEl.getBoundingClientRect().top,
         schrift: Number.parseFloat(getComputedStyle(metaEl).fontSize),
       } : null,
     };
@@ -500,20 +503,23 @@ for (const breite of [320, 390]) {
 
     it(`${nr}e · das Datum steht NACHRANGIG: hinter dem Titel, kleiner, ganz sichtbar`, async () => {
       const m = await messen("de", breite);
-      // N-0034 verlangt das Datum nachrangig. Bis hierher maß keine Zeile dieser Datei die
-      // Meta-Angabe — weder ob sie dasteht noch wo. Nachrangig heisst hier: sie folgt dem Titel
-      // (rechts daneben, nicht davor oder darüber), ist kleiner als er und wird selbst nicht
-      // abgeschnitten. Für „ZULETZT" ist sie das Datum (vor drei Tagen → Wochentag), für
-      // „FÜR DICH" die Art der Meldung.
+      // Mobil steht das Datum beim Lesehinweis unter dem Titel. Die Dringlichkeit einer Aufgabe
+      // bleibt daneben. Beide Angaben müssen vollständig und innerhalb derselben Zeile lesbar sein.
       for (const z of [...m.zuletzt, ...m.fuerdich]) {
         const meta = z.meta;
         expect(meta, `keine Meta-Angabe an „${z.voll}“`).not.toBeNull();
         if (meta === null) continue;
         expect(meta.voll.trim(), `leere Meta-Angabe an „${z.voll}“`).not.toBe("");
         expect(meta.sichtbar.trim()).toBe(meta.voll.trim());
-        expect(meta.links, `Meta vor dem Titel an „${z.voll}“`).toBeGreaterThanOrEqual(
-          z.titelRechts - 0.5,
-        );
+        if (m.zuletzt.includes(z)) {
+          expect(meta.oben, `Datum über dem Titel an „${z.voll}“`).toBeGreaterThanOrEqual(
+            z.titelUnten - 0.5,
+          );
+        } else {
+          expect(meta.links, `Meta vor dem Titel an „${z.voll}“`).toBeGreaterThanOrEqual(
+            z.titelRechts - 0.5,
+          );
+        }
         expect(meta.schrift).toBeLessThan(z.titelSchrift);
       }
     });

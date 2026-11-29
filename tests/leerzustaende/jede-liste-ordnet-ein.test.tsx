@@ -84,8 +84,8 @@ const LISTEN: readonly (readonly [string, string])[] = [
   ["apps/web/src/components/WissensbeziehungenBereich.tsx", "wb.leer"],
   ["apps/web/src/components/ConflictTargetPicker.tsx", "ko.conflictTargetEmpty"],
   ["apps/web/src/components/AppendToArticleModal.tsx", "xtr.append.none"],
-  ["apps/web/src/components/start/StartKarten.tsx", "task.none"],
-  ["apps/web/src/components/start/StartKarten.tsx", "start.zuletzt.leer"],
+  // Start fasst den bestätigten Leerstand rollenbezogen zusammen. Sein Mount-Test prüft
+  // genau eine Leseliste ohne allgemeinen Erklärblock (d1-meine-entwuerfe).
   ["apps/web/src/components/start/StartPanel.tsx", "start.livewall.savedEmpty"],
   ["apps/web/src/components/start/StartPanel.tsx", "start.livewall.helpedEmpty"],
   ["apps/web/src/components/start/LiveWallValidiert.tsx", "start.livewall.validatedEmpty"],

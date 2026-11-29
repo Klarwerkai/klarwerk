@@ -98,7 +98,7 @@ export function Arbeitsbereichsleiste({
   return (
     <aside
       data-testid="arbeitsbereichsleiste"
-      className="flex w-[216px] shrink-0 flex-col overflow-y-auto border-r border-hairline bg-surface px-2 pb-4 pt-2"
+      className="kw-arbeitsbereichsleiste flex w-[216px] shrink-0 flex-col overflow-y-auto border-r border-hairline bg-surface px-2 pb-4 pt-2"
     >
       <div className="mb-1 flex items-center justify-between pl-2.5">
         <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-2">

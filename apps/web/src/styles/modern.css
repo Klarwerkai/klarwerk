@@ -130,80 +130,76 @@
   color: rgb(var(--kw-funke-deep));
 }
 
-/* ================================================================================================
-   JOB 3060 · H1 — DAS KOPFBAND (Mockup design/klarwerk/Main.dc.html Z.17-34).
-   ================================================================================================
-   Die Seitenleiste (`kw-sidebar`) und die alte Kopfzeile (`kw-topbar`) gibt es nicht mehr; an ihre
-   Stelle tritt EIN Kopfband. Maße (56 px, 32 px Polster, 36/26/16 px Abstände, 13,5 px Punkte,
-   260 px Suchfeld, 30 px Konto-Kreis) stehen als Klassen in shell/Kopfband.tsx und den Bausteinen;
-   HIER stehen nur die Farben des modernen Themas, jede aus einem Token der themes.css:
-     · Fläche Nacht (#0E1626) · KLARWERK und aktiver Punkt Papier (#FAF8F5)
-     · inaktive Punkte, Zahnrad Shell-Gedämpft (#B9C1D2) · Unterstrich Funke (#E8630A)
-     · Zähler Nacht auf Shell-Gedämpft · Suchfeld Nacht-2 (#16213A), Text/Lupe Shell-Meta (#7E879A)
-   Gemessen an der gebauten Seite: tests/design/zielbild-h1-huelle.test.ts. Das klassische Thema
-   zeichnet dieselben Elemente mit seinen Tailwind-Token (bg-ink, text-hairline, …). */
+/* Helle Werkzeugleiste und Seitenleiste im modernen Klarwerk-Hauptfenster. */
 [data-theme="modern"] .kw-kopfband {
-  background-color: rgb(var(--kw-night));
-  color: rgb(var(--kw-shell-fg));
+  background-color: rgb(var(--kw-surface));
+  color: rgb(var(--kw-text));
+  box-shadow: inset 0 -1px rgb(var(--kw-hairline));
 }
-[data-theme="modern"] .kw-kopfband .kw-kopfband-marke {
-  color: rgb(var(--kw-shell-fg));
-}
-[data-theme="modern"] .kw-kopfband .kw-kopfband-punkt {
-  color: rgb(var(--kw-shell-muted));
-  border-bottom-color: transparent;
-}
-[data-theme="modern"] .kw-kopfband .kw-kopfband-punkt:hover {
-  color: rgb(var(--kw-shell-fg));
+[data-theme="modern"] .kw-kopfband .kw-kopfband-marke,
+[data-theme="modern"] .kw-kopfband .kw-kopfband-punkt[aria-current="page"] {
+  color: rgb(var(--kw-ink));
 }
 [data-theme="modern"] .kw-kopfband .kw-kopfband-punkt[aria-current="page"] {
-  color: rgb(var(--kw-shell-fg));
   border-bottom-color: rgb(var(--kw-brand));
 }
+[data-theme="modern"] .kw-kopfband .kw-kopfband-punkt:not([aria-current="page"]) {
+  color: rgb(var(--kw-muted));
+  border-bottom-color: transparent;
+}
 [data-theme="modern"] .kw-kopfband .kw-kopfband-zaehler {
-  color: rgb(var(--kw-night));
-  background-color: rgb(var(--kw-shell-muted));
+  color: rgb(var(--kw-ink));
+  background-color: rgb(var(--kw-hairline-soft));
 }
 [data-theme="modern"] .kw-kopfband .kw-kopfband-suche {
-  background-color: rgb(var(--kw-night-2));
-  color: rgb(var(--kw-shell-muted-2));
-  /* WCAG 1.4.11 (Audit nacharbeit-8): die Suchfläche #16213A hebt sich vom Band #0E1626 nur mit
-     1,13:1 ab — das Feld war als Feld nicht zu erkennen. Ein Innenrand in `shell-muted-2` (≈ 5,0:1
-     gegen das Band) zieht die Grenze, ohne die gemessenen Masse (260 px, Polster) zu verschieben. */
-  box-shadow: inset 0 0 0 1px rgb(var(--kw-shell-muted-2));
+  color: rgb(var(--kw-muted));
+  background-color: rgb(var(--kw-page));
+  box-shadow: inset 0 0 0 1px rgb(var(--kw-muted) / 0.72);
 }
 [data-theme="modern"] .kw-kopfband .kw-kopfband-suche input {
-  color: rgb(var(--kw-shell-fg));
+  color: rgb(var(--kw-text));
 }
-/* WCAG 1.4.3 (Audit nacharbeit-6): `shell-muted-2` (#7E879A) maß als Platzhalter auf `night-2`
-   4,43:1, knapp unter AA. Der Platzhalter ist Text, die Lupe daneben nicht; sie behält das Grau des
-   Mockups. `shell-muted` (#B9C1D2) misst auf `night-2` ≈ 8,9:1. */
-[data-theme="modern"] .kw-kopfband .kw-kopfband-suche input::placeholder {
-  color: rgb(var(--kw-shell-muted));
-}
-[data-theme="modern"] .kw-kopfband .kw-kopfband-suche button {
-  color: rgb(var(--kw-shell-muted-2));
-}
-[data-theme="modern"] .kw-kopfband .kw-kopfband-suche button:hover {
-  color: rgb(var(--kw-shell-fg));
-}
-[data-theme="modern"] .kw-kopfband .kw-kopfband-zahnrad {
-  color: rgb(var(--kw-shell-muted));
-}
-[data-theme="modern"] .kw-kopfband .kw-kopfband-zahnrad:hover {
-  color: rgb(var(--kw-shell-fg));
-}
-/* FE-002: „Arbeitsbereiche" und der Meldungszugang tragen die Farben der Punkte bzw. des
-   Zahnrads — gedämpft, beim Zeigen Papier. Der frühere Punkt am Konto-Kreis ist fort; ungelesene
-   Meldungen zählt jetzt der Meldungszugang selbst (shell/MeldungenMenue.tsx). */
+[data-theme="modern"] .kw-kopfband .kw-kopfband-suche input::placeholder,
+[data-theme="modern"] .kw-kopfband .kw-kopfband-suche button,
+[data-theme="modern"] .kw-kopfband .kw-kopfband-zahnrad,
 [data-theme="modern"] .kw-kopfband .kw-kopfband-bereiche,
-[data-theme="modern"] .kw-kopfband .kw-kopfband-meldungen {
-  color: rgb(var(--kw-shell-muted));
+[data-theme="modern"] .kw-kopfband .kw-kopfband-meldungen,
+[data-theme="modern"] .kw-kopfband .kw-kopfband-ki-lage,
+[data-theme="modern"] .kw-kopfband .kw-kopfband-menue,
+[data-theme="modern"] .kw-kopfband .kw-kopfband-gehezu {
+  color: rgb(var(--kw-muted));
 }
-[data-theme="modern"] .kw-kopfband .kw-kopfband-bereiche:hover,
-[data-theme="modern"] .kw-kopfband .kw-kopfband-bereiche[aria-expanded="true"],
-[data-theme="modern"] .kw-kopfband .kw-kopfband-meldungen:hover {
-  color: rgb(var(--kw-shell-fg));
+[data-theme="modern"] .kw-kopfband .kw-kopfband-gehezu {
+  border-color: rgb(var(--kw-hairline));
+}
+[data-theme="modern"] .kw-kopfband .kw-kopfband-gehezu > span:last-child {
+  background: rgb(var(--kw-hairline-soft));
+  color: inherit;
+}
+[data-theme="modern"]
+  .kw-kopfband
+  :is(
+    .kw-kopfband-bereiche,
+    .kw-kopfband-zahnrad,
+    .kw-kopfband-menue,
+    .kw-kopfband-gehezu,
+    .kw-kopfband-meldungen
+  ):is(:hover, [aria-expanded="true"]) {
+  color: rgb(var(--kw-text));
+  background-color: rgb(var(--kw-hairline-soft));
+}
+[data-theme="modern"] .kw-kopfband .kw-kopfband-punkt:not([aria-current="page"]):hover,
+[data-theme="modern"] .kw-kopfband .kw-kopfband-suche button:hover {
+  color: rgb(var(--kw-text));
+}
+[data-theme="modern"] .kw-arbeitsbereichsleiste {
+  background-color: rgb(var(--kw-page));
+}
+[data-theme="modern"] .kw-arbeitsbereichsleiste a[aria-current="page"] {
+  background-color: rgb(var(--kw-hairline));
+}
+[data-theme="modern"] .kw-arbeitsbereichsleiste a[aria-current="page"] > svg {
+  color: rgb(var(--kw-brand-text));
 }
 
 /* Die Menüs des Kopfbands (Zahnrad, Konto) sind Karten nach Pages-Art: Papier, Linie, Licht

@@ -1,9 +1,8 @@
-import { ChevronRight, FileText, RefreshCw } from "lucide-react";
+import { Check, ChevronRight, FileText, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { LiveWall } from "../../api/types";
 import { validationMineHref } from "../../lib/validationFilters";
-import { leerzustandsZeile } from "../EmptyStateCtas";
 import { RoleLink } from "../RoleLink";
 import {
   FUER_DICH_ZEILEN,
@@ -28,13 +27,13 @@ import { ZULETZT_ZEILEN, wochentagKurz, zuletztTag } from "./zuletzt";
 // Gemessen an der in Chromium gemounteten echten Seite: `tests/design/zielbild-h5-start.test.ts`.
 
 const PUNKT_TON: Record<ForYouSeverity, string> = {
-  critical: "bg-trust-crit-fill",
-  today: "bg-trust-warn-fill",
-  later: "bg-trust-pos-fill",
+  critical: "rotate-45 rounded-[1px] bg-trust-crit-fill",
+  today: "rounded-[50%] bg-trust-warn-fill",
+  later: "rounded-[50%] border-2 border-trust-pos-fill",
 };
 
 const KARTE = "overflow-hidden rounded-[14px] border border-hairline bg-surface shadow-tile";
-const ZEILE = "flex items-center gap-3 border-b border-hairline-soft px-4 py-3";
+const ZEILE = "flex min-h-12 items-center gap-3 border-b border-hairline-soft px-4 py-3";
 
 /**
  * JOB 3118 · UX-17 — DER TITEL BRICHT UM, STATT ZU VERSCHWINDEN (Nutzerproblem N-0034).
@@ -72,7 +71,7 @@ const ZEILE = "flex items-center gap-3 border-b border-hairline-soft px-4 py-3";
  * `min-w-0` BLEIBT: ohne es wächst ein Flex-Kind über seinen Inhalt hinaus und die Karte schiebt
  * waagerecht über den Fensterrand (Lehre JOB 3103 R3, dort gegen den horizontalen Überlauf).
  */
-const ZEILEN_TITEL = "min-w-0 flex-1 break-words text-[14px] text-text";
+const ZEILEN_TITEL = "min-w-0 flex-1 break-words text-[15px] leading-snug text-text";
 
 /**
  * Der Satz über die Datenlage und der Wiederholen-Knopf — EIN Ort für beide Karten (JOB 3118 §7).
@@ -138,6 +137,7 @@ function Datenlagezeile({
 /** Kicker links, optional eine Pille rechts (Zielbild Z.45). */
 function KartenKopf({
   kicker,
+  verlinkt = true,
   to,
   pille,
 }: {
@@ -150,22 +150,25 @@ function KartenKopf({
    * fallen — dieselbe Klasse von Blindheit, gegen die der Sammler gebaut ist.
    */
   to?: string;
+  verlinkt?: boolean;
   pille?: ReactNode;
 }): JSX.Element {
   const beschriftung = (
-    <span data-h5-kicker="true" className="text-[11px] tracking-[0.5px] text-muted-2">
+    <span data-h5-kicker="true" className="text-[18px] font-semibold tracking-[-0.02em] text-text">
       {kicker}
     </span>
   );
   return (
-    <div className="flex items-center justify-between px-1">
-      {to ? (
-        <RoleLink to={to} className="inline-flex items-center" hoverClassName="hover:text-text">
-          {() => beschriftung}
-        </RoleLink>
-      ) : (
-        beschriftung
-      )}
+    <div className="flex min-h-8 items-center justify-between gap-2">
+      <h2 className="min-w-0">
+        {to && verlinkt ? (
+          <RoleLink to={to} className="inline-flex items-center" hoverClassName="hover:text-text">
+            {() => beschriftung}
+          </RoleLink>
+        ) : (
+          beschriftung
+        )}
+      </h2>
       {pille ?? null}
     </div>
   );
@@ -189,6 +192,8 @@ export function FuerDichKarte({
   zeilen,
   gesamt,
   onWiederholen,
+  darfAufgaben = true,
+  entwuerfe,
 }: {
   /**
    * Lage, Onlinezustand und laufender Abruf in EINEM Griff (`forYou.ts`, `Kartenlage`) — als
@@ -200,6 +205,8 @@ export function FuerDichKarte({
   kartenlage: Kartenlage;
   zeilen: readonly ForYouZeile[];
   gesamt: number;
+  darfAufgaben?: boolean;
+  entwuerfe?: ReactNode;
   onWiederholen: () => void;
 }): JSX.Element {
   const { t } = useTranslation();
@@ -208,8 +215,9 @@ export function FuerDichKarte({
   return (
     <div className="flex flex-col gap-2.5">
       <KartenKopf
-        kicker={t("start.fuerdich.kicker")}
+        kicker={t("weiterarbeiten.fuerDich")}
         to="/aufgaben"
+        verlinkt={darfAufgaben}
         pille={
           bestand && gesamt > 0 ? (
             <span
@@ -221,7 +229,11 @@ export function FuerDichKarte({
           ) : null
         }
       />
-      <div className={KARTE} data-testid="h5-fuerdich">
+      <div
+        className={KARTE}
+        data-testid="h5-fuerdich"
+        aria-busy={kartenlage.lage === "laedt" || kartenlage.auffrischung}
+      >
         {sichtbar.map((z) => (
           <FuerDichZeile key={z.id} zeile={z} />
         ))}
@@ -229,15 +241,17 @@ export function FuerDichKarte({
             ist eine Aussage über JETZT und braucht einen frischen, ABGESCHLOSSENEN Abruf. Die WERTE
             oben hängen weiter an `bestand` — REGELN §7, sie werden nie geleert. */}
         {entwarnungErlaubt(kartenlage) && sichtbar.length === 0 ? (
-          <>
-            <div className={ZEILE}>
-              <span data-h5-zeile="true" className="flex-1 text-[14px] text-text">
-                {t("task.none")}
-              </span>
-            </div>
-            {/* R-0956 (Nacharbeit 7): die leere Liste ordnet in den Wissenskreis ein. */}
-            {leerzustandsZeile(t, "start")}
-          </>
+          <div className={ZEILE}>
+            <Check
+              size={16}
+              strokeWidth={1.8}
+              aria-hidden="true"
+              className="shrink-0 text-muted-2"
+            />
+            <span data-h5-zeile="true" className="text-sm text-muted-2">
+              {t("task.none")}
+            </span>
+          </div>
         ) : null}
         <Datenlagezeile
           karte="fuerdich"
@@ -246,6 +260,7 @@ export function FuerDichKarte({
           onWiederholen={onWiederholen}
         />
       </div>
+      {entwuerfe}
     </div>
   );
 }
@@ -256,10 +271,13 @@ function FuerDichZeile({ zeile }: { zeile: ForYouZeile }): JSX.Element {
   const meta = zeile.metaKey ? t(zeile.metaKey) : (zeile.meta ?? "");
   const inhalt = (erreichbar: boolean): ReactNode => (
     <>
-      {/* `rounded-[50%]` und nicht `rounded-full`: das Zielbild schreibt `border-radius: 50%`
-          (Z.48), und die Messung vergleicht den Wert, nicht seine Wirkung. Beide ergeben an einem
-          8×8-Quadrat denselben Kreis — nur einer von beiden ist der Wert des Zielbilds. */}
-      <span className={`h-2 w-2 shrink-0 rounded-[50%] ${PUNKT_TON[zeile.severity]}`} />
+      <span
+        className={`h-2 w-2 shrink-0 ${PUNKT_TON[zeile.severity]}`}
+        role={zeile.count > 0 ? "img" : undefined}
+        aria-hidden={zeile.count > 0 ? undefined : true}
+        aria-label={zeile.count > 0 ? t(`task.${zeile.severity}`) : undefined}
+        title={zeile.count > 0 ? t(`task.${zeile.severity}`) : undefined}
+      />
       <span data-h5-zeile="true" className={ZEILEN_TITEL}>
         {text}
       </span>
@@ -322,8 +340,12 @@ export function ZuletztKarte({
   const eintraege = bestand ? (daten?.saved ?? []).slice(0, ZULETZT_ZEILEN) : [];
   return (
     <div className="flex flex-col gap-2.5">
-      <KartenKopf kicker={t("start.zuletzt.kicker")} />
-      <div className={KARTE} data-testid="h5-zuletzt">
+      <KartenKopf kicker={t("weiterarbeiten.zuletzt")} />
+      <div
+        className={KARTE}
+        data-testid="h5-zuletzt"
+        aria-busy={kartenlage.lage === "laedt" || kartenlage.auffrischung}
+      >
         {eintraege.map((e) => {
           const art = zuletztTag(e.at, jetzt);
           const datum =
@@ -350,18 +372,28 @@ export function ZuletztKarte({
                     aria-hidden="true"
                     className="shrink-0 text-muted-2"
                   />
-                  <span className="min-w-0 flex-1 break-words">
-                    <span data-h5-zeile="true" className="block text-[14px] text-text">
+                  <span className="min-w-0 flex-1 break-words sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-x-3">
+                    <span
+                      data-h5-zeile="true"
+                      className="block text-[15px] font-medium leading-snug text-text"
+                    >
                       {e.title}
                     </span>
-                    {erreichbar ? (
-                      <span className="block text-[12.5px] text-muted-2">
-                        {t("weiterarbeiten.eintragLesen")}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span data-h5-zeile="true" className="shrink-0 text-[12.5px] text-muted-2">
-                    {datum}
+                    <span className="flex flex-wrap items-baseline gap-x-2 text-[12.5px] text-muted-2 sm:contents">
+                      {erreichbar ? (
+                        <span className="sm:col-start-1 sm:row-start-2">
+                          {t("weiterarbeiten.eintragLesen")}
+                        </span>
+                      ) : null}
+                      {datum ? (
+                        <span
+                          data-h5-zeile="true"
+                          className={`sm:col-start-2 sm:row-span-2 sm:row-start-1 ${erreichbar ? "border-l border-hairline pl-2 sm:border-0 sm:pl-0" : ""}`}
+                        >
+                          {datum}
+                        </span>
+                      ) : null}
+                    </span>
                   </span>
                 </>
               )}
@@ -373,14 +405,17 @@ export function ZuletztKarte({
             Auskunft in der einen von beiden. ZWEI SÄTZE, EINE REGEL (JOB 3118): „nichts erfasst"
             ist genauso eine Verneinung wie „Nichts offen." und hängt an derselben Bedingung. */}
         {entwarnungErlaubt(kartenlage) && daten !== undefined && eintraege.length === 0 ? (
-          <>
-            <div className={ZEILE}>
-              <span data-h5-zeile="true" className="flex-1 text-[14px] text-text">
-                {t("start.zuletzt.leer")}
-              </span>
-            </div>
-            {leerzustandsZeile(t, "start")}
-          </>
+          <div className={ZEILE}>
+            <FileText
+              size={16}
+              strokeWidth={1.8}
+              aria-hidden="true"
+              className="shrink-0 text-muted-2"
+            />
+            <span data-h5-zeile="true" className="text-sm text-muted-2">
+              {t("start.zuletzt.leer")}
+            </span>
+          </div>
         ) : null}
         {/* KORREKTURPFLICHT 4 (Ben, JOB 3064 Runde 3): bis dahin sah ein GESCHEITERTER Abruf hier
             genau aus wie „lädt" und wie „nichts erfasst" — drei verschiedene Lagen, ein einziges

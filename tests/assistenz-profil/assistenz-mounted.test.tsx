@@ -269,7 +269,9 @@ describe("E1 · Erstanmeldung: Einrichtung, Feldprüfung, danach Name und Motiv 
     await montiere("/start", createElement("div", { "data-testid": "leere-seite" }));
     await bis(() => Boolean(q(document, "assistenz-einrichtung")), 160);
     const band = q(document, "assistenz-einrichtung");
-    expect(band?.textContent).toContain("Wie soll deine Assistenz heißen?");
+    expect(band?.querySelector("h2")?.textContent).toBe("Assistenz einrichten");
+    expect(band?.querySelectorAll("button")).toHaveLength(2);
+    expect(band?.querySelector("a")).toBeNull();
     // Kein Dialog: die Seite bleibt bedienbar, nichts ist gesperrt.
     expect(band?.getAttribute("aria-modal")).toBeNull();
     expect(q(document, "leere-seite")?.closest("[inert]")).toBeNull();
@@ -281,6 +283,9 @@ describe("E1 · Erstanmeldung: Einrichtung, Feldprüfung, danach Name und Motiv 
 
     await klick(q(document, "assistenz-einrichtung-starten"));
     await bis(() => Boolean(q(document, "assistenz-formular-einrichtung")));
+    const einfuehrung = q(document, "assistenz-einrichtung")?.querySelector("a");
+    expect(einfuehrung?.getAttribute("href")).toBe("/profil?bereich=klara&einfuehrung=1");
+    expect(einfuehrung?.textContent).toBe("Persönliche Einführung und Übungen");
     expect(namensfeld().value).toBe("");
     expect(document.activeElement).toBe(namensfeld());
 

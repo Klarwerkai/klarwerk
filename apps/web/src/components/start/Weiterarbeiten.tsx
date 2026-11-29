@@ -66,15 +66,18 @@ export function Weiterarbeiten({
     <section
       aria-labelledby="weiterarbeiten-titel"
       data-testid="start-weiterarbeiten"
-      className="w-[640px] max-w-full"
+      className="w-full min-w-0"
     >
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="weiterarbeiten-titel" className="text-[17px] font-semibold text-text">
+      <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-2">
+        <h2
+          id="weiterarbeiten-titel"
+          className="text-[18px] font-semibold tracking-[-0.02em] text-text"
+        >
           {t("weiterarbeiten.titel")}
         </h2>
         <GuardedLink
           to="/aufgaben"
-          className="rounded-btn text-sm text-brand-text underline-offset-2 hover:underline"
+          className="rounded-btn text-sm text-muted-2 underline-offset-2 hover:text-brand-text hover:underline"
         >
           {t("weiterarbeiten.alleAufgaben")}
         </GuardedLink>
@@ -88,7 +91,7 @@ export function Weiterarbeiten({
                 className="flex min-h-12 items-center gap-4 px-4 py-2 text-text hover:bg-page focus-visible:outline-offset-[-3px]"
               >
                 <span className="min-w-0 flex-1 break-words">
-                  <span className="block text-sm font-semibold">{z.title}</span>
+                  <span className="block text-[15px] font-medium leading-snug">{z.title}</span>
                   <span className="block text-[13px] text-muted">{t(z.action)}</span>
                 </span>
                 <ArrowRight aria-hidden="true" size={16} className="shrink-0 text-muted" />

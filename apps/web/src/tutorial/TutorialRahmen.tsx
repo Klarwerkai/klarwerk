@@ -245,7 +245,9 @@ export function useTutorialFuerKlara(): {
 }
 
 /** Die Leiste unter dem Kopfband mit dem Knopf „Tutorial“ — nur auf Seiten mit Tutorial. */
-export function TutorialEinstieg(): JSX.Element | null {
+export function TutorialEinstieg({
+  kompakt = false,
+}: { kompakt?: boolean } = {}): JSX.Element | null {
   const { t } = useTranslation();
   const { definition, offen, bereichId, knopfRef, umschalten, unterbrochen } =
     useContext(TutorialCtx);
@@ -258,7 +260,11 @@ export function TutorialEinstieg(): JSX.Element | null {
   return (
     <div
       data-testid="tutorial-leiste"
-      className="print-hide shrink-0 border-b border-hairline bg-surface px-4 py-1.5 min-[1280px]:px-8"
+      className={
+        kompakt
+          ? "print-hide flex min-w-0 flex-wrap items-center gap-1"
+          : "print-hide shrink-0 px-4 py-1 min-[1280px]:px-8"
+      }
     >
       {definition ? (
         <button
@@ -269,7 +275,7 @@ export function TutorialEinstieg(): JSX.Element | null {
           aria-controls={offen ? bereichId : undefined}
           title={t(offen ? "tutorial.knopf.schliessen" : "tutorial.knopf.oeffnen")}
           onClick={umschalten}
-          className="inline-flex items-center gap-1.5 rounded-btn bg-brand px-3 py-1 text-[13px] font-semibold text-ink shadow-tile hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          className="inline-flex min-h-8 items-center gap-1.5 rounded-btn px-2.5 py-1 text-[13px] font-medium text-muted hover:bg-hairline-soft hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         >
           <GraduationCap size={15} strokeWidth={2} aria-hidden="true" />
           {t("tutorial.knopf")}
