@@ -1,7 +1,6 @@
 /* Word can wait for onReady before showing the pane. Start that handshake as soon as its
    async SDK arrives, even if the rest of the interface is still loading. */
 (() => {
-  "use strict";
   const sdkId = "kw-office-sdk";
   const retryDelays = [800, 2500, 6000];
   let waitingFor = null;
