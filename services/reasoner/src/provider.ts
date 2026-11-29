@@ -3,6 +3,7 @@ import { normalizeInterviewTopic, treeInterview } from "./interview-tree";
 import type {
   AnswerResult,
   AssistResult,
+  BelegPruefauftrag,
   CandidateGroup,
   ConflictJudgeResult,
   DescribeImageResult,
@@ -20,7 +21,6 @@ import type {
   ReasonerLocale,
   Relevanztext,
   StructureResult,
-  TeamPruefauftrag,
 } from "./types";
 
 // ================================================================================================
@@ -140,7 +140,7 @@ export interface ReasonerProvider {
     confidential?: boolean,
     relevanz?: Relevanztext,
     dokumenttext?: string,
-    auswahl?: TeamPruefauftrag,
+    auswahl?: BelegPruefauftrag,
   ): Promise<AnswerResult>;
   // FR-RSN-03: Text sprachlich präzisieren (ohne Inhalt zu erfinden).
   // SCRUM-312: optionale, frei-/aktionsbasierte Anweisung (z. B. „klarer", „strukturieren").
@@ -2426,8 +2426,11 @@ export class DeterministicProvider implements ReasonerProvider {
     // JOB 3049: der Relevanztext geht in die EINE Auswahl dieses Wegs und nirgends sonst hin. Die
     // Antwort selbst bleibt `best.statement` — der Text der Quelle, nicht der der Frage.
     relevanz: Relevanztext = [],
+    _dokumenttext?: string,
+    auswahl?: BelegPruefauftrag,
   ): Promise<AnswerResult> {
-    const relevant = this.select(question, context, relevanz);
+    // A lexical overlap alone cannot verify the meaning of a paraphrase.
+    const relevant = auswahl === "quellenfrage" ? [] : this.select(question, context, relevanz);
     // FR-RSN-03: keine Rateantwort ohne belastbares Wissen.
     if (relevant.length === 0) {
       return {

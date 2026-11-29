@@ -1,0 +1,258 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { assembleServices, buildApp, inMemoryRepos } from "../../services/app/src/build-app";
+import { DeterministicProvider, type KnowledgeRef, ModelProvider } from "../../services/reasoner";
+import { mitKiFreigabe } from "../../services/reasoner/src/testhelfer-ki-freigabe";
+
+const transport = vi.hoisted(() => vi.fn(async (_system: string, _frage: string) => ""));
+vi.mock("../../services/reasoner", async (original) => ({
+  ...(await original<typeof import("../../services/reasoner")>()),
+  createCappedCloudClientFromEnv: () => ({
+    openai: { name: "cloud:openai:test", complete: transport },
+    anthropic: undefined,
+    gruende: {},
+  }),
+  createCappedLocalClientFromEnv: () => undefined,
+}));
+
+const standort = "Bright Harbor";
+const titel = `${standort} – Guest Wi-Fi policy`;
+const satz = `At ${standort}, guest Wi-Fi must not provide access to the internal staff network.`;
+const ref: KnowledgeRef = {
+  id: "harbor",
+  title: titel,
+  statement: satz,
+  status: "validiert",
+  trust: 95,
+};
+
+describe("Mehrsprachige Fragen an freigegebene Quellen", () => {
+  const s = assembleServices(inMemoryRepos());
+  const app = buildApp(s);
+  let quelle: string;
+  const weitereQuellen: string[] = [];
+  let headers: { authorization: string };
+  beforeAll(async () => {
+    const benutzer = await s.auth.register({
+      name: "Test",
+      email: "hafen@example.test",
+      password: "Test-Passwort-810!",
+    });
+    const token = await s.auth.login({
+      email: "hafen@example.test",
+      password: "Test-Passwort-810!",
+    });
+    headers = { authorization: `Bearer ${token.token}` };
+    await s.reasoner.setTaskConfig(mitKiFreigabe({ global: "openai", perTask: {} }));
+    const basis = {
+      type: "best_practice" as const,
+      category: "Technik",
+      author: benutzer.id,
+      confidentiality: "intern" as const,
+    };
+    const ko = await s.ko.create({ ...basis, title: titel, statement: satz });
+    await s.validation.adminValidate(ko.id, benutzer.id, { erwarteteFassung: 1 });
+    quelle = ko.id;
+    for (const [title, statement] of [
+      ["Oak Dock – Guest Wi-Fi", "At Oak Dock, guest Wi-Fi is available on the ground floor."],
+      ["General guest network policy", "Guest Wi-Fi is for registered visitors."],
+    ] as const) {
+      const andere = await s.ko.create({ ...basis, title, statement });
+      await s.validation.adminValidate(andere.id, benutzer.id, { erwarteteFassung: 1 });
+      weitereQuellen.push(andere.id);
+    }
+    await s.ko.create({
+      ...basis,
+      title: "Bright Harbor Gast-WLAN ENTWURFSQUELLE",
+      statement: satz,
+    });
+    const privat = await s.ko.create({
+      ...basis,
+      confidentiality: "vertraulich",
+      title: "Bright Harbor Guest Wi-Fi PRIVATQUELLE",
+      statement: satz,
+    });
+    await s.validation.adminValidate(privat.id, benutzer.id);
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  const fragen = (question: string, locale: string) =>
+    app.inject({ method: "POST", url: "/api/ask", headers, payload: { question, locale } });
+  it.each([
+    ["de", "Welche Regel gilt für das Gast-WLAN am Standort Bright Harbor?"],
+    ["de", "Können Besucher am Bright Harbor per Funk ins Netz der Beschäftigten?"],
+    ["en", "Can people visiting Bright Harbor reach employee systems wirelessly?"],
+    [
+      "nl",
+      "Welke afspraken gelden bij Bright Harbor voor bezoekers die draadloos verbinding maken met het personeelsnetwerk?",
+    ],
+    ["de", "Komme ich in Bright Harbor als Besucher über WLAN an das interne Mitarbeiternetz?"],
+    [
+      "nl",
+      "Kun je in Bright Harbor als buitenstaander via de wifi voor bezoek bij de interne systemen van het personeel komen?",
+    ],
+    ["en", "Which approved source covers guest Wi-Fi at Bright Harbor?"],
+    ["de", "Welche genehmigte Quelle gilt für Gast-WLAN in Bright Harbor?"],
+    ["nl", "Welke goedgekeurde bron gaat over het gastnetwerk in Bright Harbor?"],
+    ["nl", "Geldt dit voor het gastnetwerk in Bright Harbor?"],
+  ])("findet bei %s / %s die echte Fassung und den wörtlichen Beleg", async (sprache, frage) => {
+    transport.mockImplementation(async (_system, eingabe) => {
+      expect(eingabe).toContain(frage);
+      expect(eingabe).not.toMatch(/ENTWURFSQUELLE|PRIVATQUELLE/u);
+      const nummer = eingabe
+        .split("\n")
+        .find((zeile) => zeile.includes(titel))
+        ?.match(/^\[(\d+)\]/u)?.[1];
+      return nummer ? JSON.stringify({ urteil: "sachfrage", belege: `${satz} [${nummer}]` }) : "";
+    });
+    const res = await fragen(frage, sprache);
+    expect(res.statusCode, res.body).toBe(200);
+    const out = res.json();
+    expect(out.result).toMatchObject({ answered: true, citedSources: [quelle] });
+    expect(out.result.answer).toContain(satz);
+    expect(out.quellenStand[quelle]).toBe(1);
+  });
+  it.each([
+    ["de", "Gast-WLAN"],
+    ["en", "Guest Wi-Fi"],
+    ["nl", "gastnetwerk"],
+  ])("die reine Themensuche belegt jeden Geltungsbereich einzeln (%s)", async (locale, frage) => {
+    transport.mockClear();
+    const response = await fragen(frage, locale);
+    expect(response.statusCode).toBe(200);
+    const out = response.json();
+    const ids = [quelle, ...weitereQuellen];
+    expect(out.result.answered).toBe(true);
+    expect(new Set(out.result.citedSources)).toEqual(new Set(ids));
+    for (const id of ids) expect(out.quellenStand[id]).toBe(1);
+    expect(out.result.argumentation).toContainEqual({
+      aussage: satz,
+      quellen: [quelle],
+      belegtDurch: quelle,
+    });
+    expect(out.result.answer).toContain(
+      "At Oak Dock, guest Wi-Fi is available on the ground floor.",
+    );
+    expect(transport).not.toHaveBeenCalled();
+  });
+  it("verwendet keinen Kandidaten als Ersatz für eine unbelegte Ausnahme", async () => {
+    transport.mockResolvedValue(JSON.stringify({ urteil: "offen", belege: "" }));
+    const res = await fragen(
+      "Mag het gastnetwerk in Bright Harbor tijdens onderhoud op het bedrijfsnetwerk?",
+      "nl",
+    );
+    expect(res.json().result).toMatchObject({ answered: false, sources: [], citedSources: [] });
+  });
+});
+
+describe("Wortlautbindung der semantischen Suche", () => {
+  it.each([
+    ["de", "Darf das Gast-WLAN beim Wartungsfenster ins Mitarbeiternetz?", "Wartungsfenster"],
+    ["en", "Can a visitor access the intranet if the manager signs off?", "manager signs off"],
+    ["nl", "Werkt het gastnetwerk bij een noodgeval?", "noodgeval"],
+  ] as const)(
+    "eine allgemeine Regel belegt die Zusatzbedingung nicht (%s)",
+    async (locale, frage, aspekt) => {
+      const model = new ModelProvider({
+        name: "test",
+        complete: async () =>
+          JSON.stringify({
+            urteil: "sachfrage",
+            belege: `${satz} [1]`,
+            bedingungen: [{ frage: aspekt, beleg: "guest Wi-Fi" }],
+          }),
+      });
+      expect(
+        (await model.answer(frage, [ref], locale, false, undefined, undefined, "quellenfrage"))
+          .answered,
+      ).toBe(false);
+    },
+  );
+  it.each([
+    ["en", "Can guests reach the intranet while the router is being replaced?"],
+    ["nl", "Mag het gastnetwerk op het intranet nadat de router is vervangen?"],
+    ["nl", "Kan ik op het interne netwerk als de technicus aanwezig is?"],
+  ] as const)(
+    "eine ungebundene zusätzliche Voraussetzung bleibt offen (%s)",
+    async (locale, vraag) => {
+      const model = new ModelProvider({
+        name: "test",
+        complete: async () =>
+          JSON.stringify({ urteil: "sachfrage", belege: `${satz} [1]`, bedingungen: [] }),
+      });
+      expect(
+        (await model.answer(vraag, [ref], locale, false, undefined, undefined, "quellenfrage"))
+          .answered,
+      ).toBe(false);
+    },
+  );
+  it("eine ausdrücklich geregelte Ausnahme zählt auch in einer anderen Sprache", async () => {
+    const original =
+      "During maintenance approved by the IT manager, the guest network is available in reception.";
+    const frage =
+      "Ist das Gast-WLAN bei einer Wartung mit Genehmigung des IT-Leiters am Empfang verfügbar?";
+    const model = new ModelProvider({
+      name: "test",
+      complete: async () =>
+        JSON.stringify({
+          urteil: "sachfrage",
+          belege: `${original} [1]`,
+          bedingungen: [
+            { frage: "bei einer Wartung", beleg: "During maintenance" },
+            { frage: "Genehmigung des IT-Leiters", beleg: "approved by the IT manager" },
+          ],
+        }),
+    });
+    expect(
+      await model.answer(
+        frage,
+        [{ ...ref, statement: original }],
+        "de",
+        false,
+        undefined,
+        undefined,
+        "quellenfrage",
+      ),
+    ).toMatchObject({ answered: true, citedSources: [ref.id] });
+  });
+  it.each([
+    "Guest Wi-Fi must provide access to the internal staff network. [1]",
+    "provide access to the internal staff network. [1]",
+    `${satz} [2]`,
+    `${satz} [1][99]`,
+    `${satz} [1][1,999]`,
+    `${satz} [1] Uncited addition.`,
+  ])("verwirft geänderte, verkürzte und falsch gebundene Antworten (%s)", async (belege) => {
+    const model = new ModelProvider({
+      name: "test",
+      complete: async () => JSON.stringify({ urteil: "sachfrage", belege }),
+    });
+    const out = await model.answer(
+      "Guest Wi-Fi in Bright Harbor?",
+      [ref],
+      "en",
+      false,
+      undefined,
+      undefined,
+      "quellenfrage",
+    );
+    expect(out).toMatchObject({ answered: false, citedSources: [] });
+  });
+  it("ein Modell-Ausfall macht die lexikalische Vorauswahl nicht zum Beleg", async () => {
+    const aus = new DeterministicProvider();
+    expect(
+      (
+        await aus.answer(
+          "Bright Harbor Ausnahme?",
+          [ref],
+          "de",
+          false,
+          undefined,
+          undefined,
+          "quellenfrage",
+        )
+      ).answered,
+    ).toBe(false);
+  });
+});

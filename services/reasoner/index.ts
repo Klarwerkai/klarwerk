@@ -33,6 +33,8 @@ export {
   // SCRUM-360 / AG-03: begrenzte, status-/trust-bewusste Top-K-Kandidatenauswahl.
   DEFAULT_TOP_K,
   selectCandidates,
+  answerStanding,
+  sourceLabel,
   rankCandidates,
   statusTrustBoost,
   type RankedCandidate,

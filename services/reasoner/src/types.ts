@@ -26,6 +26,8 @@ export type ReasonerLocale = "de" | "en" | "nl";
 
 // Minimaler Wissens-Bezug (entkoppelt: reasoner kennt knowledge-object nicht direkt).
 export interface KnowledgeRef {
+  /** Additional applicability conditions supplied to the approved-source comparison. */
+  suchAuflagen?: readonly string[];
   /** Source grouping and field role for the explicitly bounded team comparison. */
   teamBeleg?: { quelle: number; feld: "claim" | "document" | "condition" | "measure" };
   id: string;
@@ -162,6 +164,7 @@ export interface AbbruchBefund {
 }
 
 export type TeamPruefauftrag = "teamfundstellen" | "teamfrageform" | "teamsuche";
+export type BelegPruefauftrag = TeamPruefauftrag | "quellenfrage";
 
 export interface AnswerResult {
   answered: boolean;

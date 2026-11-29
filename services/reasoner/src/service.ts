@@ -63,6 +63,7 @@ import { titelVorschlag } from "./titel-vorschlag";
 import type {
   AnswerResult,
   AssistResult,
+  BelegPruefauftrag,
   ConflictJudgeOutcome,
   ConflictJudgeResult,
   DescribeImageResult,
@@ -118,7 +119,6 @@ import type {
   ReferenzRolle,
   Relevanztext,
   StructureResult,
-  TeamPruefauftrag,
   ZweitmeinungAntwort,
   ZweitmeinungErgebnis,
   ZweitmeinungGrund,
@@ -2950,7 +2950,7 @@ export class Reasoner {
     // getragen hat (`services/ask/src/service.ts`). Ohne ihn ist der Aufruf Zeichen für Zeichen der
     // bisherige.
     dokumenttext?: string,
-    auswahl?: TeamPruefauftrag,
+    auswahl?: BelegPruefauftrag,
   ): Promise<AnswerResult> {
     // REF-02: das Glied, das GENAU DIESE Antwort geliefert hat (s. `ANTWORT_ROLLEN`).
     // PV-03-01: dazu der letzte gescheiterte Versuch davor (s. `mitErsatzGrund`).
@@ -2963,7 +2963,7 @@ export class Reasoner {
       "answer",
       locale,
       (p) =>
-        dokumenttext === undefined
+        dokumenttext === undefined && auswahl === undefined
           ? p.answer(question, context, locale, confidential, relevanz)
           : auswahl === undefined
             ? p.answer(question, context, locale, confidential, relevanz, dokumenttext)
@@ -3062,11 +3062,14 @@ export class Reasoner {
     runContext?: ModelRunContext,
     relevanz?: Relevanztext,
     dokumenttext?: string,
+    auswahl?: BelegPruefauftrag,
   ): Promise<{ erste: AnswerResult; zweitmeinung: ZweitmeinungErgebnis }> {
     const frage = (p: ReasonerProvider): Promise<AnswerResult> =>
-      dokumenttext === undefined
-        ? p.answer(question, context, locale, confidential, relevanz)
-        : p.answer(question, context, locale, confidential, relevanz, dokumenttext);
+      auswahl !== undefined
+        ? p.answer(question, context, locale, confidential, relevanz, dokumenttext, auswahl)
+        : dokumenttext === undefined
+          ? p.answer(question, context, locale, confidential, relevanz)
+          : p.answer(question, context, locale, confidential, relevanz, dokumenttext);
     // Ein Behälter statt `let`: die Zuweisung geschieht im Rückruf, und eine Variable verengte der
     // Typprüfer danach fälschlich auf `undefined`.
     const ersterLauf: { provider?: ReasonerProvider; fehler?: unknown } = {};

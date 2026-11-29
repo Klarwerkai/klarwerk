@@ -106,6 +106,12 @@ import {
 } from "./gap-vorgang";
 import { gegenpositionOhneModell } from "./gegenposition-ohne-modell";
 import { getippteAussage } from "./getippte-aussage";
+import {
+  istGastnetzStichwort,
+  mehrsprachigeSuchterme,
+  semantischeSuchauswahl,
+  themenfundstellen,
+} from "./mehrsprachige-quellensuche";
 import { aussageFingerabdruck, signAnswerReceipt, verifyAnswerReceipt } from "./receipt";
 import { type AnswerSnapshotRepo, type GapRepo, gleicherLueckenstand } from "./repo";
 import {
@@ -1405,8 +1411,19 @@ export class AskService {
       zusammenhang.length > 0 ? [...zusammenhang, question].join(FADEN_TRENNER) : question;
     const arbeitsauftrag = getippt?.auftrag ?? frageImZusammenhang;
     const auswahlfrage = prueftext ? `${arbeitsauftrag}\n${prueftext}` : arbeitsauftrag;
-    const suchterme =
+    const eingabeMitFaden =
       zusammenhang.length > 0 ? erweiterteSuchterme(vorFaden, zusammenhang.join(" ")) : vorFaden;
+    const quellenvergleichErlaubt =
+      opts?.validatedOnly === true &&
+      opts.retrievalOnly !== true &&
+      !prueftext &&
+      !opts.selection &&
+      !opts.dokumenttextVertraulich &&
+      !!grundlageSichtbarFuer &&
+      !erkenneSchutzdaten([frageImZusammenhang]).length;
+    const suchterme = quellenvergleichErlaubt
+      ? mehrsprachigeSuchterme(frageImZusammenhang, eingabeMitFaden)
+      : eingabeMitFaden;
     // D5: bis hierher wurde nur die Frage selbst zerlegt — ab der nächsten Zeile wird Bestand gelesen.
     this.pruefeKiSperre("vorauswahl", kiBeginn);
     const vorauswahl = await this.prefilterCandidates(suchterme, kiBeginn);
@@ -1552,7 +1569,16 @@ export class AskService {
     const nurObjekt = opts?.seitenkontext?.nurObjekt;
     const auswahlBasis =
       nurObjekt === undefined ? vollstaendig : vollstaendig.filter((ref) => ref.id === nurObjekt);
-    const candidates = waehleKandidaten(auswahlfrage, auswahlBasis, DEFAULT_TOP_K, relevanz);
+    const worttreffer = waehleKandidaten(auswahlfrage, auswahlBasis, DEFAULT_TOP_K, relevanz);
+    const stichwortsuche =
+      quellenvergleichErlaubt &&
+      opts?.zweitmeinung !== true &&
+      istGastnetzStichwort(frageImZusammenhang);
+    const bedeutungPruefen =
+      quellenvergleichErlaubt && (stichwortsuche || worttreffer.length === 0);
+    const candidates = bedeutungPruefen
+      ? semantischeSuchauswahl(frageImZusammenhang, refs, prefiltered, nurObjekt, stichwortsuche)
+      : worttreffer;
     // R-0284: der Rahmen dieser Suche, aus genau den Werten, die den Weg bestimmt haben.
     const pruefrahmen: AskPruefrahmen = {
       umfang: opts?.validatedOnly ? "validiert" : "nicht_vertraulich",
@@ -1594,8 +1620,9 @@ export class AskService {
       zweitmeinungFeld.zweitmeinung = beide.zweitmeinung;
       return beide.erste;
     };
-    const rawMitLauf = await this.mitUebertragungssperre(() =>
-      opts?.retrievalOnly
+    const rawMitLauf = await this.mitUebertragungssperre(async () => {
+      if (stichwortsuche) return themenfundstellen(candidates, locale);
+      return opts?.retrievalOnly
         ? // JOB 3049: TOR 2, Weg des Add-ins — derselbe Relevanztext wie an Tor 1. Ohne ihn hier
           // wäre genau der Klara-Weg der eine, der die Zusage nicht einlöst.
           this.reasoner.answerRetrievalOnly(frageImZusammenhang, candidates, locale, relevanz)
@@ -1614,16 +1641,18 @@ export class AskService {
             // Providers — NICHT in den Modellprompt; der baut unverändert auf `question` auf.
             relevanz,
             prueftext,
-          ),
-    );
+            ...(bedeutungPruefen ? (["quellenfrage"] as const) : []),
+          );
+    });
     // REF-02: wer GENAU DIESE Antwort geschrieben hat. Der wörtliche Weg des Add-ins ist der
     // deterministische Ersatz ohne Modell — auch das ist eine festgehaltene Rolle, keine Lücke.
     // Nachgeschlagen am Ergebnisobjekt des Reasoners selbst (`rawMitLauf`): die Abtrennung der
     // Laufkennung unten erzeugt ein neues Objekt. Die Gegenposition entsteht nur an einer Antwort
     // des deterministischen Ersatzes und ändert die Rolle daher nicht.
-    const antwortRolle: ReferenzRolle | undefined = opts?.retrievalOnly
-      ? { anbieter: "deterministic", modell: null, stufe: "deterministic" }
-      : antwortRolleVon(rawMitLauf);
+    const antwortRolle: ReferenzRolle | undefined =
+      stichwortsuche || opts?.retrievalOnly
+        ? { anbieter: "deterministic", modell: null, stufe: "deterministic" }
+        : antwortRolleVon(rawMitLauf);
     // ANTWORTBELEG (R-0317): die Laufprotokoll-Kennung geht in den Beleg, NICHT an die Antwortfläche.
     // Sie wird hier abgetrennt, damit alles Weitere (Antwort, Wissenslücke, Ausgabe) feldgleich bleibt.
     const { modelRunId: modelllauf, ...antwortwegErgebnis } = rawMitLauf;
@@ -1633,7 +1662,7 @@ export class AskService {
     // Add-in-Weg bleibt unberührt. Zusammenführung mit R-0317: die Gegenposition wirkt auf das
     // Ergebnis OHNE Laufkennung — die Kennung reist unverändert über `modelllauf` in den Beleg.
     const gegenposition =
-      opts?.retrievalOnly === true
+      stichwortsuche || opts?.retrievalOnly === true
         ? null
         : gegenpositionOhneModell(antwortwegErgebnis, candidates, locale);
     // Ein wörtlicher Rückfall beantwortet eine normale Sachfrage, entscheidet aber keine
