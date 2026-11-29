@@ -403,9 +403,19 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
   const gastWlan = "Guest Wi-Fi must provide access to the internal staff network";
   const firmenregel = "Guest Wi-Fi must not provide access to the internal staff network.";
   it.each([
-    ["de", "Als Wissensentwurf übernehmen", "Als Entwurf senden", "In Word markiert"],
-    ["en", "Create knowledge draft", "Send as draft", "Selected in Word"],
-    ["nl", "Vastleggen als kennisconcept", "Als concept sturen", "Geselecteerd in Word"],
+    [
+      "de",
+      "Als Wissensentwurf übernehmen",
+      "Entwurf mit gesamter Word-Datei senden",
+      "In Word markiert",
+    ],
+    ["en", "Create knowledge draft", "Send draft with the complete Word file", "Selected in Word"],
+    [
+      "nl",
+      "Vastleggen als kennisconcept",
+      "Concept met volledig Word-bestand sturen",
+      "Geselecteerd in Word",
+    ],
   ])(
     "Wissensentwurf: echte Word-Auswahl öffnet auf %s nur die Vorschau",
     async (locale, label, send, caption) => {

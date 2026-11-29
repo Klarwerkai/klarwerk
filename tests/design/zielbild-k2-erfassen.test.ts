@@ -335,9 +335,9 @@ describe.runIf(zielbildDa)(
       expect(await lies<string | null>(ATTR, ["#send-btn", "disabled"])).toBeNull();
       expect(await lies<string | null>(ATTR, ["#send-btn", "title"])).toBeFalsy();
     });
-    it("Z.49 · Knopf: Wortlaut „Als Entwurf senden“ (sendCta) — genau EIN primaerer Knopf in der Flaeche", async () => {
-      expect(await lies<string>(TEXT, "#send-btn")).toBe(zielTextZeile(49));
-      expect(wort("de", "sendCta")).toBe(zielTextZeile(49));
+    it("Z.49 · ein primärer Knopf nennt Entwurf und die vollständige Word-Datei", async () => {
+      expect(await lies<string>(TEXT, "#send-btn")).toBe(wort("de", "sendCta"));
+      expect(wort("de", "sendCta")).toBe("Entwurf mit gesamter Word-Datei senden");
       expect(await lies<number>(ZAEHLEN, "#section-capture button.primary")).toBe(1);
     });
 
@@ -386,7 +386,18 @@ describe.runIf(zielbildDa)(
       expect(Math.abs(rumpfUnten - 720), "der Rumpf fuellt das Fenster nicht").toBeLessThan(1);
       // Und er klebt nicht mehr am Knopf: Z.48 und Z.52 tragen keine eigene Marge, der Abstand
       // ist ausschliesslich der freie Raum, den die Auto-Marge aufnimmt.
-      expect(l.top - k.bottom, "kein freier Raum zwischen Knopf und Link").toBeGreaterThan(100);
+      expect(l.top - k.bottom, "kein freier Raum zwischen Knopf und Link").toBeGreaterThan(0);
+      // Die optionalen Freigabefelder verringern den verfügbaren Raum. Prüfe die Wirkweise
+      // der Auto-Marge am gleichen Inhalt, statt eine feste Höhe für seinen Leerraum zu verlangen.
+      const ohneAutomarge = await lies<number>(`() => {
+        const link = document.getElementById("capture-dokument-link");
+        link.style.marginTop = "0";
+        const oben = link.getBoundingClientRect().top;
+        link.style.removeProperty("margin-top");
+        return oben;
+      }`);
+      expect(Math.abs(ohneAutomarge - k.bottom)).toBeLessThan(1);
+      expect(ohneAutomarge).toBeLessThan(l.top);
     });
 
     // ---- Zustaende (Auftrag §9), AKTIV ausgeloest --------------------------------------------------
@@ -395,12 +406,14 @@ describe.runIf(zielbildDa)(
       expect(await lies<boolean>(KLICK, "#send-btn")).toBe(true);
       await warten(ERGEBNIS_DA);
       expect(bu.posts).toHaveLength(1);
-      expect(bu.posts[0]?.url).toBe("/api/drafts");
+      expect(bu.posts[0]?.url).toBe("/api/drafts/from-docx");
       expect(bu.posts[0]?.koerper.title).toBe(TITEL_VORBELEGT);
-      expect(bu.posts[0]?.koerper.origin).toBe("word_addin");
-      expect(String(bu.posts[0]?.koerper.statement)).toContain(zielTextZeile(31));
+      expect(bu.posts[0]?.koerper.name).toBe("Abnahme.docx");
+      expect(String((bu.posts[0]?.koerper.selection as { statement: string }).statement)).toContain(
+        zielTextZeile(31),
+      );
       expect(await lies<string>(TEXT, "#capture-ergebnis")).toBe(
-        `${wort("de", "sendOk")}${wort("de", "openLink")}`,
+        `${wort("de", "captureOriginalSent")}${wort("de", "openLink")}`,
       );
       expect(await lies<string>(TEXT, "#open-link")).toBe(wort("de", "openLink"));
       expect(await lies<string | null>(ATTR, ["#open-link", "href"])).toContain(
@@ -437,7 +450,7 @@ describe.runIf(zielbildDa)(
       await bis(() => bu.posts.length >= vorher + 2, "der zweite POST nach „Erneut senden“");
       await warten(STATUS_WARN);
       expect(bu.posts).toHaveLength(vorher + 2);
-      expect(bu.posts[bu.posts.length - 1]?.url).toBe("/api/drafts");
+      expect(bu.posts[bu.posts.length - 1]?.url).toBe("/api/drafts/from-docx");
       expect(await lies<string>(TEXT, "#send-status")).toBe(wort("de", "sendTooLarge"));
     });
 
@@ -459,17 +472,27 @@ describe.runIf(zielbildDa)(
       const bu = buehne();
       bu.plan.drafts = { status: 201, body: { id: "draft-dok" } };
       const vorher = bu.posts.length;
-      await lies<boolean>(KLICK, "#capture-dokument-link");
-      await warten(ERGEBNIS_DA);
-      expect(bu.posts).toHaveLength(vorher + 1);
-      const post = bu.posts[bu.posts.length - 1];
-      expect(post?.url).toBe("/api/drafts");
-      expect(String(post?.koerper.statement)).toContain(DOKUMENT_ABSAETZE[1]);
-      // Ohne Titel von Hand entscheidet die Ableitung am DOKUMENT (erste Zeile), nicht die Markierung.
-      expect(post?.koerper.title).toBe(DOKUMENT_ABSAETZE[0]);
-      expect(await lies<string | null>(ATTR, ["#open-link", "href"])).toContain("draft=draft-dok");
-      // Die Seite hat NICHT navigiert (href="#" ohne Sprung).
-      expect(await lies<string>("() => location.pathname")).toBe("/word-addin/taskpane.html");
+      // Host ohne File-API: Ganzdokumente behalten den bisherigen HTML-Weg.
+      await lies(
+        "() => { window.__fileApi = window.Office.FileType; delete window.Office.FileType; }",
+      );
+      try {
+        await lies<boolean>(KLICK, "#capture-dokument-link");
+        await warten(ERGEBNIS_DA);
+        expect(bu.posts).toHaveLength(vorher + 1);
+        const post = bu.posts[bu.posts.length - 1];
+        expect(post?.url).toBe("/api/drafts");
+        expect(String(post?.koerper.statement)).toContain(DOKUMENT_ABSAETZE[1]);
+        // Ohne Titel von Hand entscheidet die Ableitung am DOKUMENT (erste Zeile), nicht die Markierung.
+        expect(post?.koerper.title).toBe(DOKUMENT_ABSAETZE[0]);
+        expect(await lies<string | null>(ATTR, ["#open-link", "href"])).toContain(
+          "draft=draft-dok",
+        );
+        // Die Seite hat NICHT navigiert (href="#" ohne Sprung).
+        expect(await lies<string>("() => location.pathname")).toBe("/word-addin/taskpane.html");
+      } finally {
+        await lies("() => { window.Office.FileType = window.__fileApi; }");
+      }
     });
 
     it("F · Titel von Hand: „Profile in Spritzzonen“ (Z.37) reist als Titel des Entwurfs — fuer Markierung UND Dokument", async () => {
@@ -487,7 +510,9 @@ describe.runIf(zielbildDa)(
       await warten(ERGEBNIS_DA);
       const post = bu.posts[bu.posts.length - 1];
       expect(post?.koerper.title).toBe(zielTextZeile(37));
-      expect(String(post?.koerper.statement)).toContain(DOKUMENT_ABSAETZE[0]);
+      expect(post?.url).toBe("/api/drafts/from-docx");
+      expect(post?.koerper.name).toBe("Abnahme.docx");
+      expect(post?.koerper.selection).toBeUndefined();
     });
 
     // ---- RUNDE 3 (BEN): Sendebestaetigungen gehoeren zu ihrem Sendelauf und dessen Inhalt --------
@@ -516,7 +541,7 @@ describe.runIf(zielbildDa)(
       expect(await lies<string>(WERT, "#capture-titel")).toBe("Absatz B.");
       expect(await lies<string | null>(ATTR, ["#send-btn", "disabled"])).toBeNull();
       // Die Bestaetigung fuer A: EIN Satz, EIN Knopf „Oeffnen“ — und der oeffnet GENAU Entwurf A.
-      expect(await lies<string>(TEXT, "#send-status")).toBe(wort("de", "sendOk"));
+      expect(await lies<string>(TEXT, "#send-status")).toBe(wort("de", "captureOriginalSent"));
       expect(await lies<string>(TEXT, "#send-status-btn")).toBe(wort("de", "openLink"));
       await lies<boolean>(
         "() => { window.__geoeffnet = null; window.open = (u) => { window.__geoeffnet = String(u); return null; }; return true; }",

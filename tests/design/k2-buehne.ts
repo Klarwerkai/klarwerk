@@ -214,8 +214,8 @@ export const DOKUMENT_ABSAETZE = ["Dokumenttext Absatz eins.", "Dokumenttext Abs
 /**
  * Die Office-Attrappe — Form wie `buildFakeOffice` der Panel-Fixture, dazu das Ereignis
  * DocumentSelectionChanged (Handler werden gesammelt und bei `__k2.setMarkierung` gerufen) und ein
- * `Word.run` mit festem Dokumentkoerper. KEIN `Office.FileType`: der .docx-Weg faellt damit ehrlich
- * auf den Word.run-Weg zurueck (holeGanzeDatei → beiFehlschlag).
+ * `Word.run` mit festem Dokumentkoerper. Die Dateischnittstelle liefert komprimierte Word-Bytes.
+ * Der Ganzdokument-Fall fuer aeltere Hosts schaltet sie gezielt aus.
  */
 function officeAttrappe(markierung: string): string {
   const absaetze = JSON.stringify(DOKUMENT_ABSAETZE);
@@ -232,12 +232,20 @@ function officeAttrappe(markierung: string): string {
     handlerAnzahl: function () { return handler.length; }
   };
   window.Office = {
+    FileType: { Compressed: "compressed" },
     CoercionType: { Html: "html", Text: "text" },
     AsyncResultStatus: { Succeeded: "succeeded", Failed: "failed" },
     EventType: { DocumentSelectionChanged: "documentSelectionChanged" },
     onReady: function (cb) { cb(); },
     context: { document: {
-      url: "",
+      url: "https://firma.test/Abnahme.docx",
+      getFileAsync: function (_type, _options, cb) {
+        cb({status: "succeeded", value: {
+          sliceCount: 1, size: 3,
+          getSliceAsync: function (_index, next) { next({status: "succeeded", value: {data: [80, 75, 3]}}); },
+          closeAsync: function (next) { next(); }
+        }});
+      },
       addHandlerAsync: function (typ, fn) { handler.push(fn); },
       getSelectedDataAsync: function (type, cb) {
         if (type === "html") { cb({ status: "succeeded", value: alsHtml(markierung) }); return; }
@@ -251,7 +259,7 @@ function officeAttrappe(markierung: string): string {
       load: function () {},
       getHtml: function () { return { value: alsHtml(absaetze.join("\\n")) }; }
     };
-    var context = { document: { body: body }, sync: function () { return Promise.resolve(); } };
+    var context = { document: { body: body, getSelection: function () { return {text: markierung, load: function () {}, getHtml: function () { return {value: alsHtml(markierung)}; }}; } }, sync: function () { return Promise.resolve(); } };
     return Promise.resolve().then(function () { return cb(context); });
   } };
 })();`;
@@ -377,6 +385,25 @@ export async function buehneBauen(teil: Partial<Plan> = {}): Promise<Buehne> {
       // Der Plan wird BEIM EINGANG festgehalten — ein spaeter geaenderter Plan trifft nur spaetere
       // Anfragen. So bekommt Lauf A seine Antwort, auch wenn B laengst einen anderen Plan hat.
       const antwort = { status: plan.drafts.status, body: plan.drafts.body };
+      const selection = koerper.selection as { quote?: string } | undefined;
+      if (
+        selection?.quote &&
+        antwort.status < 300 &&
+        typeof antwort.body === "object" &&
+        antwort.body !== null &&
+        "id" in antwort.body
+      ) {
+        antwort.body = {
+          ...antwort.body,
+          selectionEvidence: true,
+          payload: {
+            anchorDocuments: [{ objectId: "archiv" }],
+            pendingSources: [
+              { objectId: "archiv", sourceProvider: "word_selection", excerpt: selection.quote },
+            ],
+          },
+        };
+      }
       if (plan.drafts.halten) {
         await new Promise<void>((los) => {
           zurueckgehalten.push(los);

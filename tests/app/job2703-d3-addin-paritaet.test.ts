@@ -28,6 +28,7 @@ import { mapConfluencePageToImportItem } from "../../services/confluence/src/map
 import type { ConfluencePage } from "../../services/confluence/src/rest-client";
 import { KERNAUSSAGE_MAX, kernaussageAusKlartext } from "../../services/structure";
 import { type Bruecke, bruecke } from "../library/job2703-bruecke";
+import { fiktivesDocx } from "../office-wopi-code/werkzeug";
 import { panelQuelleAus } from "../support/panelquelle";
 import { type KlaraPanel, createKlaraPanel } from "./klara-panel-fixture";
 
@@ -87,13 +88,33 @@ afterEach(async () => {
  * Fixture setzt beim Start ihren eigenen Fake-Fetch; hier wird er durch die Bruecke ersetzt und
  * jeder Anlage-Rumpf mitgeschrieben. `restore()` der Fixture stellt danach den Vorzustand her.
  */
-function panelAnDieEchteApp(selectionHtml: string): KlaraPanel {
+function panelAnDieEchteApp(selectionHtml: string, bytes?: Buffer): KlaraPanel {
   const bridge = globalThis.fetch;
-  const p = createKlaraPanel({ selectionHtml });
+  const p = createKlaraPanel({
+    selectionHtml,
+    ...(bytes
+      ? ({
+          selectionText: TEXT,
+          docxDatei: { bytes: [...bytes] },
+          wordMarkierung: {
+            lage: "sofort",
+            html: selectionHtml,
+            absaetze: [{ text: TEXT }],
+          },
+        } as const)
+      : {}),
+  });
+  if (bytes) {
+    p.setTab("capture");
+  }
   const mitschrift = (async (eingabe: unknown, init?: RequestInit) => {
     const url = String(eingabe);
-    if ((init?.method ?? "GET").toUpperCase() === "POST" && url === "/api/drafts") {
-      eingaenge.push(JSON.parse(String(init?.body ?? "{}")));
+    if (
+      (init?.method ?? "GET").toUpperCase() === "POST" &&
+      ["/api/drafts", "/api/drafts/from-docx"].includes(url)
+    ) {
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      eingaenge.push(body.selection ?? body);
     }
     return bridge(eingabe as string, init);
   }) as typeof globalThis.fetch;
@@ -133,12 +154,15 @@ describe("JOB 2703 · D3 · der ausgelieferte Add-in-Weg kuerzt nicht mehr — d
     // waehrend der Mapper den ersten Block nimmt; das waere ein anderer Ausgangstext, keine
     // andere Kuerzung.)
     const html = `<html><body><p>${TEXT}</p></body></html>`;
-    panel = panelAnDieEchteApp(html);
+    panel = panelAnDieEchteApp(html, await fiktivesDocx(TEXT));
     await panel.flush();
     panel.sendSelection();
     await abwarten(panel, () => eingaenge.length > 0, "das Panel schickt POST /api/drafts");
-    await panel.flush();
-    await panel.flush();
+    await abwarten(
+      panel,
+      () => panel?.q("#capture-ergebnis")?.className === "",
+      "der echte Server bestätigt den Auswahlbeleg",
+    );
 
     // (a) DER SERVEREINGANG: der Rumpf, den das Panel gebaut hat, traegt den ganzen Text.
     const eingang = eingaenge[0];

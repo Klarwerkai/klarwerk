@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import type { AuditService } from "../../../audit";
 import { meldung, sprache, weisungsbefugnisDeckt } from "../../../auth";
@@ -394,9 +395,15 @@ export interface DraftPromotionSource {
      * `stale` mit dem jetzt gespeicherten Stand (Antwort 409 `DRAFT_STALE`, wie am Promote).
      */
     expectedUpdatedAt?: string,
+    documentIds?: readonly string[],
+    includeUnanchoredDraftSources?: boolean,
   ): Promise<
     | { ok: true; input: CreateKoInput }
-    | { ok: false; reason: "not-found" | "forbidden" | "invalid"; message?: string }
+    | {
+        ok: false;
+        reason: "not-found" | "forbidden" | "invalid" | "word-original-fehlt";
+        message?: string;
+      }
     | { ok: false; reason: "stale"; message: string; currentUpdatedAt: string }
     /** JOB 2684 D4: sichtbarer Entwurf, aber kein Stand mitgeschickt — weggelassen, nicht neu. */
     | { ok: false; reason: "stand-fehlt" }
@@ -417,6 +424,7 @@ interface FromDocumentEntry {
 }
 
 interface FromDocumentBody {
+  includeUnanchoredDraftSources?: boolean;
   /**
    * Fortsetzung eines gespeicherten Entwurfs. Ist das Feld gesetzt, kommen Titel, Aussage, Body und
    * Metadaten AUS DEM ENTWURF (FR-CAP-07: Originalautor bleibt) — nicht aus `create`.
@@ -505,6 +513,9 @@ interface FromDocumentBody {
 function fromDocumentFingerprintInput(body: FromDocumentBody): unknown {
   const entwurfsweg = body.draftId !== undefined && body.draftId !== null && body.draftId !== "";
   return {
+    ...(entwurfsweg && body.includeUnanchoredDraftSources === true
+      ? { includeUnanchoredDraftSources: true }
+      : {}),
     // K8: die Schreibladung als vorserialisierter, semantiktreuer Text — nicht als Objekt, das der
     // äussere K2-Lauf wieder ausdünnen würde (document-create.ts, Abschnitt K8).
     inhalt: alsSchreibpatch(entwurfsweg ? body.draftPayload : (body.create ?? null)),
@@ -2605,6 +2616,8 @@ export function koRoutes(deps: KoRoutesDeps, guards: Guards): FastifyPluginAsync
             body.draftPayload,
             user,
             expectedUpdatedAt,
+            entries.map((entry) => entry.anchor?.objectId ?? ""),
+            body.includeUnanchoredDraftSources === true,
           );
           if (!loaded.ok) {
             if (loaded.reason === "stand-fehlt") {
@@ -2625,6 +2638,8 @@ export function koRoutes(deps: KoRoutesDeps, guards: Guards): FastifyPluginAsync
               });
               return;
             }
+            if (loaded.reason === "word-original-fehlt")
+              return badRequest(meldung("WORD_ORIGINAL_REQUIRED", sprache(request)));
             if (loaded.reason === "invalid") {
               return badRequest(loaded.message ?? "Entwurfsinhalt ungueltig.");
             }
@@ -2725,7 +2740,7 @@ export function koRoutes(deps: KoRoutesDeps, guards: Guards): FastifyPluginAsync
         if (entries.length > limits.maxAttachments) {
           return badRequest(`Maximal ${limits.maxAttachments} Anhänge je Objekt.`);
         }
-        const storedSizes: number[] = [];
+        const originals: { size: number; verbatimEvidence: boolean }[] = [];
         for (const entry of entries) {
           const anchor = entry.anchor as { objectId: string };
           // AUFTRAG-mega22 Block B: die frühere Größenprüfung der Client-Vorschau ist ersatzlos
@@ -2733,13 +2748,32 @@ export function koRoutes(deps: KoRoutesDeps, guards: Guards): FastifyPluginAsync
           // `objects.metadata` ist der Beleg, dass es das Objekt WIRKLICH gibt — nicht bloß eine
           // Client-Behauptung. Maßgeblich ist die GESPEICHERTE Größe.
           const stored = await objects.metadata(anchor.objectId);
-          if (!stored) {
+          if (
+            !stored ||
+            (stored.lifecycle?.wordSelection &&
+              (stored.lifecycle.draftId !== body.draftId || stored.lifecycle.owner !== user.id))
+          ) {
             return badRequest("Unbekannte objectId.");
+          }
+          if (stored.lifecycle?.wordSelection) {
+            const passage = (entry.points ?? []).map((point) => point.excerpt).join("");
+            const digest = createHash("sha256").update(passage).digest("hex");
+            if (
+              entry.anchor?.name !== stored.name ||
+              entry.anchor.mime !== stored.mime ||
+              (entry.points ?? []).some((point) => point.label !== stored.name || point.url) ||
+              digest !== stored.lifecycle.wordSelection.quoteSha256
+            ) {
+              return badRequest(meldung("WORD_EVIDENCE_MISMATCH", sprache(request)));
+            }
           }
           if (stored.size > limits.maxAttachmentBytes) {
             return badRequest("Anhang zu groß (Upload-Grenze überschritten).");
           }
-          storedSizes.push(stored.size);
+          originals.push({
+            size: stored.size,
+            verbatimEvidence: !!stored.lifecycle?.wordSelection,
+          });
         }
         // ---- (I) DIE STUFENREGEL, je Belegstelle ------------------------------------------------
         // Der Anker gilt als BELEGT, weil DIESELBE Operation das nachgeschlagene Dokument als
@@ -2808,12 +2842,15 @@ export function koRoutes(deps: KoRoutesDeps, guards: Guards): FastifyPluginAsync
               name: string;
               mime: string;
             };
+            const original = originals[index];
+            if (!original) throw new Error("Geprüftes Original fehlt.");
             return {
+              verbatimEvidence: original.verbatimEvidence,
               anchor: {
                 objectId: anchor.objectId,
                 name: anchor.name,
                 mime: anchor.mime,
-                size: storedSizes[index] as number,
+                size: original.size,
               },
               sources: (entry.points ?? []).map((p) => ({
                 label: p.label as string,
@@ -4433,7 +4470,7 @@ export function koRoutes(deps: KoRoutesDeps, guards: Guards): FastifyPluginAsync
               //
               // Jetzt entscheidet die GESPEICHERTE Größe des Objekts, nicht die Angabe des Clients.
               const stored = await objects.metadata(att.objectId);
-              if (!stored) {
+              if (!stored || stored.lifecycle?.wordSelection) {
                 return badRequest("Unbekannte objectId.");
               }
               if (stored.size > limits.maxAttachmentBytes) {
@@ -4712,7 +4749,7 @@ export function koRoutes(deps: KoRoutesDeps, guards: Guards): FastifyPluginAsync
               return badRequest("Vorschau zu groß (Upload-Grenze überschritten).");
             }
             const stored = await objects.metadata(anchorInput.objectId);
-            if (!stored) {
+            if (!stored || stored.lifecycle?.wordSelection) {
               return badRequest("Unbekannte objectId.");
             }
             if (stored.size > limits.maxAttachmentBytes) {

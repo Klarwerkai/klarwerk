@@ -40,7 +40,12 @@ import {
 import { normalizeSearchFragment, normalizeSearchTerms } from "../../services/knowledge-object";
 import { queryTokens } from "../../services/reasoner";
 import { panelQuelleAus } from "../support/panelquelle";
-import { type KlaraPanel, createKlaraPanel, reply } from "./klara-panel-fixture";
+import {
+  type KlaraPanel,
+  bestaetigterWordEntwurf,
+  createKlaraPanel,
+  reply,
+} from "./klara-panel-fixture";
 
 function read(rel: string): string {
   // Das Aufgabenfenster liegt seit dem Drei-Datei-Schnitt (R-1611) in drei Dateien; gelesen wird es
@@ -798,38 +803,24 @@ describe("WP-KLARA-2: Taskpane-Verdrahtung (Umfang, HTML, Deep-Link, ehrliche Gr
     expect(html).toContain('"/capture/frontdoor?draft=" + encodeURIComponent(draft.id)');
   });
 
-  it("Befund 2: die Auswahl reist als HTML (Office.CoercionType.Html) — der Server-Sanitizer bleibt autoritativ", () => {
-    expect(html).toContain("Office.CoercionType.Html");
-    // JOB 3057 K2: der dritte Parameter ist der Titel aus der Zeile „Titel" der Erfassen-Flaeche.
+  it("Befund 2: die Auswahl reist als HTML und Klartext, der Server prüft den Beleg", () => {
     expect(html).toContain("prepareWordDraftRequest(html, text, titelWunsch)");
-    // Klartext bleibt erhalten (statement + Fallback) — WP-SHIP8-FINAL: aus dem EINEN
-    // HTML-Snapshot abgeleitet; der Text-Aufruf existiert nur noch als Fallback aelterer Hosts.
-    expect(html).toContain("Office.CoercionType.Text");
-    expect(html).toContain("body: prepared.payload");
+    expect(html).toContain(
+      "koerper.selection = { quote: original.quote, statement: auswahl.statement, bodyHtml: auswahl.bodyHtml }",
+    );
   });
 
-  // WP-SHIP8-FINAL (bens Bedingung 4): EIN Auswahl-Snapshot — im HTML-Pfad GENAU EIN
-  // Office-Aufruf; der Klartext wird abgeleitet, der Text-Aufruf lebt NUR im Fallback-Zweig.
-  it("Bedingung 4: Snapshot-Konsistenz — HTML zuerst, Klartext daraus abgeleitet, Text-Aufruf nur im Fallback", () => {
+  it("Bedingung 4: Text und HTML stammen aus derselben Range und demselben Word-Snapshot", () => {
     const readSel = html.slice(
-      html.indexOf("function readSelection(done)"),
-      // Aufnahme 20260922: die Signatur traegt seit Runde 2 einen optionalen `fehlschlag`.
+      html.indexOf("function readSelection("),
       html.indexOf("function readWholeDocument("),
     );
-    // HTML-Aufruf kommt VOR dem Text-Aufruf; der Erfolgszweig leitet den Klartext ab und returned.
-    const htmlCall = readSel.indexOf("Office.CoercionType.Html");
-    const derive = readSel.indexOf("done(wordHtmlToPlainText(html), html");
-    const textCall = readSel.indexOf("Office.CoercionType.Text");
-    expect(htmlCall).toBeGreaterThan(0);
-    expect(derive).toBeGreaterThan(htmlCall);
-    expect(textCall).toBeGreaterThan(derive); // Fallback-Zweig NACH dem Erfolgs-return
-    // Genau EIN Text-Aufruf (der Fallback) und EIN HTML-Aufruf in readSelection.
-    expect(readSel.match(/getSelectedDataAsync\(Office\.CoercionType\.Html/g) ?? []).toHaveLength(
-      1,
-    );
-    expect(readSel.match(/getSelectedDataAsync\(Office\.CoercionType\.Text/g) ?? []).toHaveLength(
-      1,
-    );
+    expect(readSel.match(/context\.document\.getSelection\(\)/g)).toHaveLength(1);
+    expect(readSel).toContain('range.load("text")');
+    expect(readSel).toContain("range.getHtml()");
+    expect(readSel.match(/context\.sync\(\)/g)).toHaveLength(1);
+    expect(readSel).toContain('text: String(range.text || "")');
+    expect(readSel.match(/getSelectedDataAsync\(Office\.CoercionType\.Text/g)).toHaveLength(1);
   });
 
   it("Befund 3: Umfang — der Knopf sendet die Markierung, der Textlink das ganze Dokument via Word.run; Seiten ehrlich nur als Satz", () => {
@@ -967,12 +958,21 @@ describe("AUFTRAG-JOB507-D4: sichtbare Panelzustaende (413/201, Retry-After, DE/
   });
 
   function openPanel(draftReply: ReturnType<typeof reply>): KlaraPanel {
-    panel = createKlaraPanel({ routes: { "/api/drafts": draftReply } });
+    const text = "Ventil entlasten vor der Wartung";
+    panel = createKlaraPanel({
+      selectionText: text,
+      wordMarkierung: { lage: "sofort", html: `<p>${text}</p>`, absaetze: [{ text }] },
+      docxDatei: {},
+      routes: { "/api/drafts/from-docx": draftReply },
+    });
+    panel.setTab("capture");
     return panel;
   }
 
   function draftPosts(open: KlaraPanel): number {
-    return open.calls.filter((call) => call.url === "/api/drafts" && call.method === "POST").length;
+    return open.calls.filter(
+      (call) => call.url === "/api/drafts/from-docx" && call.method === "POST",
+    ).length;
   }
 
   it("Fixture-Vertrag: `q` ist im dynamischen Skriptrumpf deklariert, das Rueckgabeobjekt traegt die fuenf Bedienstellen", () => {
@@ -992,18 +992,20 @@ describe("AUFTRAG-JOB507-D4: sichtbare Panelzustaende (413/201, Retry-After, DE/
   // danach leer. Bis JOB 3057 stand „Entwurf angelegt: <Titel>" im Statusfeld und der Link in
   // `#open-block` — beides ist ERSETZT, nicht daneben belassen.
   it("201 → Create-1: genau ein POST mit dem Titel im Payload, Ergebniszeile mit Entwurf-Link sichtbar, Statusfeld leer", async () => {
-    const open = openPanel(reply(201, { id: "draft-42" }));
+    const open = openPanel(
+      reply(201, bestaetigterWordEntwurf("draft-42", "Ventil entlasten vor der Wartung")),
+    );
     await open.flush();
     open.sendSelection();
     await open.flush();
     expect(draftPosts(open)).toBe(1);
-    const post = open.calls.find((c) => c.url === "/api/drafts" && c.method === "POST");
+    const post = open.calls.find((c) => c.url === "/api/drafts/from-docx" && c.method === "POST");
     expect((JSON.parse(post?.body ?? "{}") as { title?: string }).title).toBe(
       "Ventil entlasten vor der Wartung",
     );
     // Der Entwurf ist wirklich da → die Ergebniszeile steht, der Deep-Link zeigt auf ihn.
     expect(open.q("#capture-ergebnis")?.className).toBe("");
-    expect(open.text("#capture-ergebnis")).toContain(open.t("sendOk"));
+    expect(open.text("#capture-ergebnis")).toContain(open.t("captureOriginalSent"));
     expect(open.q("#open-link")?.href).toContain("/capture/frontdoor?draft=draft-42");
     expect(open.q("#send-status")?.className).toBe("status hidden");
     expect(open.text("#send-status")).toBe("");
@@ -1027,7 +1029,7 @@ describe("AUFTRAG-JOB507-D4: sichtbare Panelzustaende (413/201, Retry-After, DE/
     expect(draftPosts(open)).toBe(2);
     // Die entscheidende Zusage: nichts behauptet, nichts verlinkt.
     expect(open.q("#capture-ergebnis")?.className).toBe("hidden");
-    expect(open.text("#send-status")).not.toContain(open.t("sendOk"));
+    expect(open.text("#send-status")).not.toContain(open.t("captureOriginalSent"));
   });
 
   it("403 → fehlendes Recht statt Anmeldeaufforderung; 401 → Anmeldeweg mit Knopf „Anmelden“", async () => {

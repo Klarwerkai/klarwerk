@@ -204,7 +204,7 @@ const MITFAHRER: Readonly<Record<string, string>> = {
   "tests/app/mega45-word-textrueckfall.test.ts": "pfad,panelquelle",
   "tests/app/mega52-vertrauenswert-sammler.test.ts": "pfad,zusammengesetzt,panelquelle",
   "tests/app/mega69-klara-auslieferung.test.ts": "pfad,zusammengesetzt",
-  "tests/app/mega69-klara-merkmale.test.ts": "pfad,zusammengesetzt,rueckweg,panelquelle",
+  "tests/app/mega69-klara-merkmale.test.ts": "pfad,zusammengesetzt,rueckweg,marken,panelquelle",
   // Der Inhalts-Pin des Aufgabenfensters — er wird bei JEDER Änderung an der Datei rot und muss
   // vom Ändernden nachgeführt werden. Ein Schnitt trifft ihn als Ersten.
   // R-1611: seit dem Drei-Datei-Schnitt hasht er das zusammengefügte Fenster — der Pin blieb stehen.
@@ -233,6 +233,11 @@ const MITFAHRER: Readonly<Record<string, string>> = {
   "tests/app/word-addin-csp.test.ts": "pfad,panelquelle",
   "tests/app/word-addin-taskpane-cache.test.ts": "pfad",
   "tests/app/word-addin-taskpane-version-contract.test.ts": "zusammengesetzt,marken,panelquelle",
+  "tests/app/word-auswahl-originalbeleg.test.ts": "fixture",
+  "tests/office-web-anmeldung/sitzungsablauf-im-seitenfenster.test.tsx": "fixture",
+  "tests/klara-kontext/frage-zur-word-markierung.test.ts": "pfad,marken,panelquelle",
+  "tests/klara-office/begleiter-adapter.test.tsx": "pfad",
+  "tests/security/route-guard-tupelschleife.test.ts": "pfad",
   "tests/app/word-addin.test.ts": "pfad,marken,fixture,panelquelle",
   // JOB 3004 (Nachzug): der Chromium-Vergleich der Antwortkarte gegen das Zielbild „Main“ liest
   // die AUSGELIEFERTE Datei aus `apps/web/dist/word-addin/taskpane.html` (Pfadliteral) und laedt

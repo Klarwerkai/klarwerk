@@ -53,7 +53,10 @@ interface OfficeFake {
  * dieses Modul den `Authorization`-Kopf mit. Die Fixture selbst schreibt nur URL, Methode und
  * Rumpf mit (`panel.calls`) — sie bleibt deshalb unverändert, und der Kopf wird hier gemessen.
  */
-export function fahreSeitenfenster(routen: Record<string, () => FakeAntwort>): Dialoglauf {
+export function fahreSeitenfenster(
+  routen: Record<string, () => FakeAntwort>,
+  wordAuswahl?: string,
+): Dialoglauf {
   const spur: Kopfspur[] = [];
   const geoeffnet: string[] = [];
   let geschlossen = 0;
@@ -92,7 +95,10 @@ export function fahreSeitenfenster(routen: Record<string, () => FakeAntwort>): D
     };
   }
 
-  const panel = createKlaraPanel({ routes: gebaut as never });
+  const panel = createKlaraPanel({
+    routes: gebaut as never,
+    ...(wordAuswahl ? { selectionText: wordAuswahl, docxDatei: {} } : {}),
+  });
 
   // Der `ui`-Teil des Office-Fakes. Die Fixture kennt ihn nicht (sie braucht ihn für keinen
   // anderen Fall); ohne ihn fiele der Anmeldeknopf auf `window.open`, und das ist in jsdom nicht

@@ -48,7 +48,12 @@
 // Kategorienliste lieferte; `GET /api/categories` (JOB 3507) liefert sie seither. I16 misst die
 // ganze Kette am laufenden Fenster: Abruf → Zeile → Wahl → `category` in der Nutzlast.
 import { afterEach, describe, expect, it } from "vitest";
-import { type KlaraPanel, createKlaraPanel, reply } from "../app/klara-panel-fixture";
+import {
+  type KlaraPanel,
+  bestaetigterWordEntwurf,
+  createKlaraPanel,
+  reply,
+} from "../app/klara-panel-fixture";
 
 const MARKIERUNG = "Erster Absatz der Markierung.\nZweiter Absatz der Markierung.";
 const DOKUMENT = ["Dokumenttext eins.", "Dokumenttext zwei."];
@@ -61,7 +66,20 @@ afterEach(() => {
 });
 
 function oeffnen(opts: Parameters<typeof createKlaraPanel>[0] = {}): KlaraPanel {
-  panel = createKlaraPanel({ selectionText: MARKIERUNG, ...opts });
+  panel = createKlaraPanel({
+    selectionText: MARKIERUNG,
+    ...(opts.routes?.["/api/drafts/from-docx"] ? { docxDatei: {} } : {}),
+    ...(opts.selectionHtml
+      ? {
+          wordMarkierung: {
+            lage: "sofort",
+            html: opts.selectionHtml,
+            absaetze: MARKIERUNG.split("\n").map((text) => ({ text })),
+          },
+        }
+      : {}),
+    ...opts,
+  });
   return panel;
 }
 function posts(p: KlaraPanel): Array<Record<string, unknown>> {
@@ -172,7 +190,9 @@ describe("JOB 3057 · K2 · Funktionsinventar „heute → neuer Ort“ — jede
   });
 
   it("I7/I8 · Knopf und Entwurf-Link → Klick sendet (Titel im Payload), Ergebniszeile mit „Oeffnen“ statt Statusfeld und #open-block", async () => {
-    const p = oeffnen({ routes: { "/api/drafts": reply(201, { id: "d-1" }) } });
+    const p = oeffnen({
+      routes: { "/api/drafts/from-docx": reply(201, bestaetigterWordEntwurf("d-1", MARKIERUNG)) },
+    });
     await p.flush();
     expect(p.q("#send-btn")?.disabled).toBe(false);
     p.q("#send-btn")?.click();
@@ -181,9 +201,9 @@ describe("JOB 3057 · K2 · Funktionsinventar „heute → neuer Ort“ — jede
     const gesendet = posts(p);
     expect(gesendet).toHaveLength(1);
     expect(gesendet[0]?.title).toBe("Erster Absatz der Markierung.");
-    expect(gesendet[0]?.origin).toBe("word_addin");
+    expect(gesendet[0]?.selection).toMatchObject({ quote: MARKIERUNG });
     expect(p.q("#capture-ergebnis")?.className).toBe("");
-    expect(p.text("#capture-ergebnis")).toBe(`${p.t("sendOk")}${p.t("openLink")}`);
+    expect(p.text("#capture-ergebnis")).toBe(`${p.t("captureOriginalSent")}${p.t("openLink")}`);
     expect(p.q("#open-link")?.href).toContain("/capture/frontdoor?draft=d-1");
     expect(p.q("#open-block")).toBeNull();
     expect(p.q("#send-status")?.className).toBe("status hidden");
@@ -191,7 +211,7 @@ describe("JOB 3057 · K2 · Funktionsinventar „heute → neuer Ort“ — jede
   });
 
   it("I9 · Fehlersatz → EIN Satz + Knopf „Erneut senden“, der denselben Umfang erneut sendet", async () => {
-    const p = oeffnen({ routes: { "/api/drafts": reply(413, {}) } });
+    const p = oeffnen({ routes: { "/api/drafts/from-docx": reply(413, {}) } });
     await p.flush();
     p.q("#send-btn")?.click();
     await p.flush();
@@ -207,7 +227,7 @@ describe("JOB 3057 · K2 · Funktionsinventar „heute → neuer Ort“ — jede
   });
 
   it("I10 · Nicht angemeldet (401) → Satz sendAuth + Knopf „Anmelden“", async () => {
-    const p = oeffnen({ routes: { "/api/drafts": reply(401, {}) } });
+    const p = oeffnen({ routes: { "/api/drafts/from-docx": reply(401, {}) } });
     await p.flush();
     p.q("#send-btn")?.click();
     await p.flush();
@@ -236,7 +256,12 @@ describe("JOB 3057 · K2 · Funktionsinventar „heute → neuer Ort“ — jede
     const p = oeffnen({
       selectionHtml:
         '<html><body><p>Erster Absatz der Markierung.</p><img src="cid:bild1"><p>Zweiter Absatz der Markierung.</p></body></html>',
-      routes: { "/api/drafts": reply(201, { id: "d-bild" }) },
+      routes: {
+        "/api/drafts/from-docx": reply(
+          201,
+          bestaetigterWordEntwurf("d-bild", MARKIERUNG.replace("\n", "\r")),
+        ),
+      },
     });
     await p.flush();
     p.q("#send-btn")?.click();
@@ -250,7 +275,7 @@ describe("JOB 3057 · K2 · Funktionsinventar „heute → neuer Ort“ — jede
     // Sprachwechsel: der gehaltene Zustand wird in der neuen Sprache neu geschrieben.
     p.setLang("en");
     expect(p.text("#capture-bilder-satz")).toBe(p.t("sendImagesMissingOne"));
-    expect(p.text("#capture-ergebnis")).toBe(`${p.t("sendOk")}${p.t("openLink")}`);
+    expect(p.text("#capture-ergebnis")).toBe(`${p.t("captureOriginalSent")}${p.t("openLink")}`);
   });
 
   it("I13 · Kartentitel → Vorlese-Ueberschrift (Hilfstechnik), nicht im Bild", async () => {
@@ -260,7 +285,9 @@ describe("JOB 3057 · K2 · Funktionsinventar „heute → neuer Ort“ — jede
   });
 
   it("I14 · NEU: die Zeile „Titel“ ist editierbar und reist als Titel; geleert nimmt die Vorbelegung wieder ueber", async () => {
-    const p = oeffnen({ routes: { "/api/drafts": reply(201, { id: "d-t" }) } });
+    const p = oeffnen({
+      routes: { "/api/drafts/from-docx": reply(201, bestaetigterWordEntwurf("d-t", MARKIERUNG)) },
+    });
     await p.flush();
     tippen(p, "#capture-titel", "  Profile in Spritzzonen  ");
     p.q("#send-btn")?.click();
@@ -302,7 +329,7 @@ describe("JOB 3057 · K2 · Funktionsinventar „heute → neuer Ort“ — jede
             { name: "Recht", count: 1 },
           ],
         }),
-        "/api/drafts": reply(201, { id: "d-b" }),
+        "/api/drafts/from-docx": reply(201, bestaetigterWordEntwurf("d-b", MARKIERUNG)),
       },
     });
     await p.flush();
@@ -336,7 +363,7 @@ describe("JOB 3057 · K2 · Funktionsinventar „heute → neuer Ort“ — jede
     const zweiter = posts(p)[1] ?? {};
     expect(zweiter.category).toBe("Technik");
     expect(zweiter.title).toBe(posts(p)[0]?.title);
-    expect(zweiter.origin).toBe("word_addin");
+    expect(zweiter.selection).toEqual(posts(p)[0]?.selection);
   });
 
   it("I16b · die Zeile sagt in jeder Lage die Wahrheit: leere Antwort ≠ Fehler, und beide sperren das Senden nicht", async () => {
@@ -368,7 +395,7 @@ describe("JOB 3057 · K2 · Funktionsinventar „heute → neuer Ort“ — jede
     const p = oeffnen({
       routes: {
         "/api/categories": reply(200, { categories: [] }),
-        "/api/drafts": reply(201, { id: "d-c" }),
+        "/api/drafts/from-docx": reply(201, bestaetigterWordEntwurf("d-c", MARKIERUNG)),
       },
     });
     await p.flush();

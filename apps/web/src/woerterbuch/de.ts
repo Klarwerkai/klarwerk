@@ -7139,6 +7139,8 @@ const de = {
   "fd.confirmOpenDraft":
     "Anderen Entwurf öffnen? Der nicht gespeicherte Inhalt dieses Blatts wird dabei ersetzt.",
   "fd.errSaveFailed": "Speichern fehlgeschlagen.",
+  "fd.downloadOriginal": "Originaldatei herunterladen",
+  "fd.wordPassage": "Markierte Stelle in „{{name}}“",
   "fd.errLoadFailed": "Der Entwurf konnte nicht geladen werden. Es wurde nichts gespeichert.",
   // JOB 3141 (CAP-P1): Der Satz, der an der Stelle der Schreibfläche steht, solange ein Entwurf
   // geholt wird — und über `aria-describedby` auch am gesperrten Titelfeld. Er sagt zweierlei, weil

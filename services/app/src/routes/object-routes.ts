@@ -231,6 +231,7 @@ export function objectRoutes(
       // ist: die Person, die es erzeugt hat. `lifecycle.owner` kommt serverseitig aus der
       // Anmeldung (object-routes POST), nie aus dem Body — er ist damit belastbar.
       author: ref.lifecycle?.owner ?? null,
+      wordEntwurfId: ref.lifecycle?.wordSelection ? ref.lifecycle.draftId : undefined,
     };
     // mega76 A, zweite Linie unter dem Pflichtparameter: ein Aufrufer, den der Compiler nicht
     // sieht (JavaScript, `as never`, ein aus JSON gebautes Deps-Objekt), bekommt ein NEIN — nicht

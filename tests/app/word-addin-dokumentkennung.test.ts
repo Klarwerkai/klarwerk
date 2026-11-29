@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   type FakeDokumentEinstellungen,
   type KlaraPanel,
+  bestaetigterWordEntwurf,
   createKlaraPanel,
   reply,
 } from "./klara-panel-fixture";
@@ -45,11 +46,14 @@ function draftServer(scheitertBeiAufruf?: number) {
     }
     const rumpf = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as {
       dokumentId?: string;
+      selection?: { quote: string };
     };
     vergeben += 1;
     const dokumentId = rumpf.dokumentId ?? `dok-${vergeben}`;
     return reply(201, {
-      id: `entwurf-${vergeben}`,
+      ...(rumpf.selection
+        ? bestaetigterWordEntwurf(`entwurf-${vergeben}`, rumpf.selection.quote)
+        : { id: `entwurf-${vergeben}` }),
       dokumentHerkunft: { dokumentId, fassung: vergeben, fassungId: `fassung-${vergeben}` },
     });
   };
@@ -57,10 +61,11 @@ function draftServer(scheitertBeiAufruf?: number) {
 
 function oeffnen(einstellungen?: FakeDokumentEinstellungen): KlaraPanel {
   panel = createKlaraPanel({
+    docxDatei: DOCX,
     selectionText: MARKIERUNG,
     routes: {
       "/api/categories": reply(200, { categories: [] }),
-      "/api/drafts": draftServer(),
+      "/api/drafts/from-docx": draftServer(),
     },
     ...(einstellungen ? { dokumentEinstellungen: einstellungen } : {}),
   });
@@ -74,7 +79,7 @@ async function senden(p: KlaraPanel): Promise<void> {
 
 function gesendeteKennungen(p: KlaraPanel): Array<unknown> {
   return p.calls
-    .filter((c) => c.method === "POST" && c.url === "/api/drafts")
+    .filter((c) => c.method === "POST" && c.url === "/api/drafts/from-docx")
     .map((c) => (JSON.parse(c.body ?? "{}") as { dokumentId?: unknown }).dokumentId);
 }
 
@@ -150,16 +155,17 @@ const WEGE: readonly Weg[] = ["auswahl", "ganzdokument"];
 const DOCX = { bytes: [0x50, 0x4b, 0x03, 0x04, 0x14, 0x00], scheibenBytes: 4 };
 
 function oeffnenAuf(
-  weg: Weg,
+  _weg: Weg,
   einstellungen: FakeDokumentEinstellungen,
   scheitertBeiAufruf?: number,
 ): KlaraPanel {
   const server = draftServer(scheitertBeiAufruf);
-  const ziel = weg === "auswahl" ? "/api/drafts" : "/api/drafts/from-docx";
+  const ziel = "/api/drafts/from-docx";
   panel = createKlaraPanel({
+    docxDatei: DOCX,
     selectionText: MARKIERUNG,
     routes: { "/api/categories": reply(200, { categories: [] }), [ziel]: server },
-    ...(weg === "ganzdokument" ? { docxDatei: DOCX } : {}),
+
     dokumentEinstellungen: einstellungen,
   });
   return panel;
@@ -191,8 +197,13 @@ async function rueckmelden(p: KlaraPanel, e: FakeDokumentEinstellungen): Promise
 }
 
 function wegAufrufe(p: KlaraPanel, weg: Weg): number {
-  const ziel = weg === "auswahl" ? "/api/drafts" : "/api/drafts/from-docx";
-  return p.calls.filter((c) => c.method === "POST" && c.url === ziel).length;
+  const ziel = "/api/drafts/from-docx";
+  return p.calls.filter(
+    (c) =>
+      c.method === "POST" &&
+      c.url === ziel &&
+      Boolean(JSON.parse(c.body ?? "{}").selection) === (weg === "auswahl"),
+  ).length;
 }
 
 for (const weg of WEGE) {
@@ -274,8 +285,13 @@ for (const weg of WEGE) {
 }
 
 function gesendeteKennungenAuf(p: KlaraPanel, weg: Weg): Array<unknown> {
-  const ziel = weg === "auswahl" ? "/api/drafts" : "/api/drafts/from-docx";
+  const ziel = "/api/drafts/from-docx";
   return p.calls
-    .filter((c) => c.method === "POST" && c.url === ziel)
+    .filter(
+      (c) =>
+        c.method === "POST" &&
+        c.url === ziel &&
+        Boolean(JSON.parse(c.body ?? "{}").selection) === (weg === "auswahl"),
+    )
     .map((c) => (JSON.parse(c.body ?? "{}") as { dokumentId?: unknown }).dokumentId);
 }

@@ -17,7 +17,12 @@
 //   · Ohne Anmeldung: kein Ruf, keine Aussage.
 // RED-FIRST: vor dem Umbau geht kein `POST /api/check-text` hinaus und `#capture-dubletten` fehlt.
 import { afterEach, describe, expect, it } from "vitest";
-import { type KlaraPanel, createKlaraPanel, reply } from "../app/klara-panel-fixture";
+import {
+  type KlaraPanel,
+  bestaetigterWordEntwurf,
+  createKlaraPanel,
+  reply,
+} from "../app/klara-panel-fixture";
 
 const MARKIERUNG =
   "Ventil vor jeder Wartung drucklos schalten und gegen Wiedereinschalten sichern.\nDanach den Druck protokollieren.";
@@ -30,7 +35,18 @@ afterEach(() => {
 });
 
 function oeffnen(opts: Parameters<typeof createKlaraPanel>[0] = {}): KlaraPanel {
-  panel = createKlaraPanel({ selectionText: MARKIERUNG, ...opts });
+  panel = createKlaraPanel({
+    selectionText: MARKIERUNG,
+    docxDatei: {},
+    ...opts,
+    routes: {
+      "/api/drafts/from-docx": reply(
+        201,
+        bestaetigterWordEntwurf("d-1", opts.selectionText ?? MARKIERUNG),
+      ),
+      ...opts.routes,
+    },
+  });
   return panel;
 }
 
@@ -41,7 +57,7 @@ function checkTextRufe(p: KlaraPanel): Array<Record<string, unknown>> {
 }
 
 function drafts(p: KlaraPanel): number {
-  return p.calls.filter((c) => c.method === "POST" && c.url === "/api/drafts").length;
+  return p.calls.filter((c) => c.method === "POST" && c.url.startsWith("/api/drafts")).length;
 }
 
 /** Die Trefferzeilen (je <li>), leerraumnormiert. Der Gate-tsc ist Node-rein (keine DOM-lib) —

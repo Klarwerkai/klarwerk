@@ -30,6 +30,7 @@ export function mediaRoutes(
     const eigen: SichtbarkeitsFakten = {
       confidentiality: isValidConfidentiality(ref.confidentiality) ? ref.confidentiality : null,
       author: ref.lifecycle?.owner ?? null,
+      wordEntwurfId: ref.lifecycle?.wordSelection ? ref.lifecycle.draftId : undefined,
     };
     // mega76 A: ein Aufrufer, den der Compiler nicht sieht, bekommt ein NEIN — nicht ein Ja.
     if (typeof quellen?.kos !== "function") {

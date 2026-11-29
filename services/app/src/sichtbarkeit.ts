@@ -55,6 +55,8 @@ import type { SessionUser } from "./http";
 // die Frage wird auch für Projektionen gestellt (Suchtreffer, Nachbarn, Anhänge), die das volle
 // Objekt gar nicht tragen. Wer weniger als diese zwei Felder hat, kann die Frage nicht stellen.
 export interface SichtbarkeitsFakten {
+  /** Vom Objektspeicher gesetzte Bindung eines Word-Originals. */
+  wordEntwurfId?: string | undefined;
   confidentiality?: Confidentiality | null | undefined;
   author?: string | null | undefined;
   // AUFNAHME 20260922 · confluence-import-rechte (R-0549): die Leser aus der Quelle. Optional in
@@ -912,6 +914,7 @@ export interface AnhangFassung {
  * die an ihm arbeiten.
  */
 export interface AnhangEntwurf {
+  id?: string;
   originalAuthor?: string | null | undefined;
   lastEditor?: string | null | undefined;
   bodyHtml?: string | null | undefined;
@@ -1384,11 +1387,15 @@ async function beurteileAnhangKern(
   // Aussage „intern", sondern „unbekannt" (mega76 Block B).
   const stufeUnbekannt = objekt.confidentiality === null || objekt.confidentiality === undefined;
   const ruecklage: AnhangUrteil = {
-    sichtbar: darfSehen(
-      user,
-      stufeUnbekannt ? { confidentiality: STUFE_FUER_UNBEKANNT, author: objekt.author } : objekt,
-    ),
-    vertraulich: stufeUnbekannt || isConfidential(objekt.confidentiality),
+    sichtbar: objekt.wordEntwurfId
+      ? user.id === hochladender
+      : darfSehen(
+          user,
+          stufeUnbekannt
+            ? { confidentiality: STUFE_FUER_UNBEKANNT, author: objekt.author }
+            : objekt,
+        ),
+    vertraulich: !!objekt.wordEntwurfId || stufeUnbekannt || isConfidential(objekt.confidentiality),
   };
 
   // JOB 2706 D1: die Kennung reist mit, damit die Quelle vorsortieren kann (Vertrag am Interface).
@@ -1419,7 +1426,10 @@ async function beurteileAnhangKern(
   // haben. Die bereits gefundenen Behauptungen reisen mit: sie öffnen nichts, tragen aber ihre
   // Vertraulichkeit weiter.
   for (const entwurf of await quellen.entwuerfe()) {
-    if (!entwurfNenntObjekt(entwurf, objectId)) {
+    if (
+      (objekt.wordEntwurfId && objekt.wordEntwurfId !== entwurf.id) ||
+      !entwurfNenntObjekt(entwurf, objectId)
+    ) {
       continue;
     }
     // Ein Entwurf weist die Zuordnung nur nach, wenn er dem Hochladenden GEHÖRT. Sonst ist auch

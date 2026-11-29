@@ -115,6 +115,19 @@ export function reply(
   return init;
 }
 
+/** Serverantwort nach atomar gespeichertem Auswahlentwurf mit Archivdatei und zugehöriger Quellenstelle. */
+export function bestaetigterWordEntwurf(id: string, quote: string) {
+  const objectId = `original-${id}`;
+  return {
+    id,
+    selectionEvidence: true,
+    payload: {
+      anchorDocuments: [{ objectId }],
+      pendingSources: [{ objectId, excerpt: quote, sourceProvider: "word_selection" }],
+    },
+  };
+}
+
 function toResponse(init: FakeReplyInit): FakeResponse {
   const headers = init.headers ?? {};
   const body = init.body ?? {};
@@ -164,6 +177,8 @@ interface FakeOfficeResult {
  * (`readWholeDocument`) uebernimmt. So verhaelt sich die Fixture ohne die Option unveraendert.
  */
 export interface FakeDocxDatei {
+  /** Gespeicherte Office-Dokumentadresse; leer bedeutet ungespeichert. */
+  url?: string;
   /**
    * Die Bytes der Datei. Ohne Angabe die vier Zip-Kopfbytes einer `.docx` — der INHALT ist fuer
    * den gemessenen Weg gleichgueltig, die Route ist ein Fake; die Bytes belegen nur, dass wirklich
@@ -391,6 +406,7 @@ function buildFakeOffice(
     };
   }
   if (docx !== undefined) {
+    dokument.url = docx.url ?? "Beispiel.docx";
     const bytes = docx.bytes ?? [0x50, 0x4b, 0x03, 0x04];
     const fileType = { Compressed: "compressed", Text: "text" };
     office.FileType = fileType;

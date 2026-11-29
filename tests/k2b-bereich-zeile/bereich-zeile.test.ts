@@ -156,7 +156,7 @@ async function sendenUndLesen(): Promise<Record<string, unknown>> {
   }
   expect(await lies<boolean>(KNOPF_ZU), "der Sendeknopf blieb nach dem Lauf gesperrt").toBe(false);
   const post = bu.posts[vorher];
-  expect(post?.url).toBe("/api/drafts");
+  expect(post?.url).toBe("/api/drafts/from-docx");
   return (post as { koerper: Record<string, unknown> }).koerper;
 }
 
@@ -331,7 +331,7 @@ describe.runIf(zielbildDa)(
       // (a) ohne Wahl: die Nutzlast ist die von vorher — kein `""`, kein `null`, kein Feld.
       const ohne = await sendenUndLesen();
       expect(Object.keys(ohne)).not.toContain("category");
-      expect(ohne.origin).toBe("word_addin");
+      expect(ohne.name).toBe("Abnahme.docx");
       // (b) mit Wahl: genau dieser Wert.
       expect(await lies<boolean>(WAEHLEN, ["#capture-bereich", "Recht"])).toBe(true);
       const mit = await sendenUndLesen();
@@ -339,9 +339,8 @@ describe.runIf(zielbildDa)(
       expect(mit.category).toBe("Recht");
       // Sonst hat sich an der Nutzlast nichts geaendert: Titel, Text, Herkunft, Rumpf stehen.
       expect(mit.title).toBe(ohne.title);
-      expect(mit.statement).toBe(ohne.statement);
-      expect(mit.bodyHtml).toBe(ohne.bodyHtml);
-      expect(mit.origin).toBe("word_addin");
+      expect(mit.selection).toEqual(ohne.selection);
+      expect(mit.name).toBe("Abnahme.docx");
       // (c) zurueck auf den Platzhalter: das Feld verschwindet wieder.
       expect(await lies<boolean>(WAEHLEN, ["#capture-bereich", ""])).toBe(true);
       const wiederOhne = await sendenUndLesen();
@@ -520,7 +519,7 @@ describe.runIf(zielbildDa)(
         // Die EINE Aussage von F5 kippt — und nur sie: der Rest der Nutzlast steht unveraendert.
         expect(Object.keys(koerper)).not.toContain("category");
         expect(koerper.title).toBe("Erster Absatz der Markierung.");
-        expect(koerper.origin).toBe("word_addin");
+        expect(koerper.name).toBe("Abnahme.docx");
       } finally {
         bu.plan.html = HTML;
       }
@@ -661,7 +660,7 @@ describe.runIf(zielbildDa)(
         );
         expect(Object.keys(koerper)).not.toContain("category");
         expect(koerper.title).toBe("Erster Absatz der Markierung.");
-        expect(koerper.origin).toBe("word_addin");
+        expect(koerper.name).toBe("Abnahme.docx");
         // (5) Der Beleg, dass hier wirklich die BESTANDSFASSUNG laeuft und keine kaputte: das Panel
         //     wirft keinen Fehler. Ein Rest, der ins Leere greift, waere hier zu sehen.
         expect(bu.seitenfehler.slice(fehlerVorher)).toEqual([]);

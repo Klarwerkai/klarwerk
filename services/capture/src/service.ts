@@ -45,7 +45,7 @@ export interface CaptureServiceDeps {
    * bewusst kein künstlicher Fehler, aber auch keine erfundene Zusage: `verifyDraftAnchors` sagt
    * dann ehrlich, dass es nichts geprüft hat.
    */
-  objectExists?: (objectId: string) => Promise<boolean>;
+  objectExists?: (objectId: string, draftId: string) => Promise<boolean>;
   /**
    * JOB 3934 RUNDE 3 — DIE STUFENREGEL FÜR BELEGSTELLEN, injiziert wie `objectExists`.
    *
@@ -667,7 +667,9 @@ export class CaptureService {
   private readonly pruefeVerbrauch: CaptureServiceDeps["pruefeVerbrauch"];
 
   // AUFTRAG-mega20 Block D: injizierte Existenzprüfung des Objektspeichers (s. Deps).
-  private readonly objectExists: ((objectId: string) => Promise<boolean>) | undefined;
+  private readonly objectExists:
+    | ((objectId: string, draftId: string) => Promise<boolean>)
+    | undefined;
 
   // JOB 3934 R3: die injizierte Stufenregel für Belegstellen (s. Deps) — sie wirft bei Sperre.
   private readonly pruefeBelegstelle: CaptureServiceDeps["pruefeBelegstelle"];
@@ -869,7 +871,11 @@ export class CaptureService {
     rawPayload: DraftPayload,
     author: string,
     vorgangsId?: string,
-    optionen: { fortschreiben?: boolean } = {},
+    optionen: {
+      fortschreiben?: boolean;
+      /** Serverinterne Bindung: die Originaldatei wurde bereits für genau diesen Entwurf gespeichert. */
+      originalAnlage?: { entwurfId: string; fingerprint: string; objectId: string };
+    } = {},
   ): Promise<{ draft: Draft; angelegt: boolean; fortgeschrieben?: boolean }> {
     validateMetadata(rawPayload);
     // E2E-004: leere/Whitespace-only Entwürfe ablehnen — ein Entwurf braucht mindestens Titel ODER
@@ -888,7 +894,8 @@ export class CaptureService {
     const payload = normalizeDraftPayload(sanitizeDraftPayload(rawPayload));
     const at = new Date(this.now()).toISOString();
     const draft: Draft = {
-      id: this.genId(),
+      id: optionen.originalAnlage?.entwurfId ?? this.genId(),
+      ...(optionen.originalAnlage ? { wordOriginalId: optionen.originalAnlage.objectId } : {}),
       payload,
       originalAuthor: author,
       lastEditor: author,
@@ -923,7 +930,9 @@ export class CaptureService {
       this.indexiere(draft);
       return { draft, angelegt: true };
     }
-    const fingerprint = createOperationFingerprint({ weg: "draft-create", inhalt: payload });
+    const fingerprint =
+      optionen.originalAnlage?.fingerprint ??
+      createOperationFingerprint({ weg: "draft-create", inhalt: payload });
     const mitVorgang: Draft = {
       ...draft,
       createOperation: { id: vorgangsId, actor: author, fingerprint },
@@ -1084,7 +1093,7 @@ export class CaptureService {
     }
     const missing: string[] = [];
     for (const id of ids) {
-      if (!(await this.objectExists(id))) {
+      if (!(await this.objectExists(id, draft.id))) {
         missing.push(id);
       }
     }
@@ -1317,6 +1326,18 @@ export class CaptureService {
         this.pruefeStand(draft, opts.expectedUpdatedAt);
         // AUFTRAG-mega6 Block B: Merge mit eindeutiger Löschsemantik (s. mergeDraftPayload).
         const merged: DraftPayload = mergeDraftPayload(draft.payload, changes);
+        if (draft.wordOriginalId) {
+          const original = (entry: { objectId?: string }) =>
+            entry.objectId === draft.wordOriginalId;
+          merged.anchorDocuments = [
+            ...(draft.payload.anchorDocuments ?? []).filter(original),
+            ...(merged.anchorDocuments ?? []).filter((entry) => !original(entry)),
+          ];
+          merged.pendingSources = [
+            ...(draft.payload.pendingSources ?? []).filter(original),
+            ...(merged.pendingSources ?? []).filter((entry) => !original(entry)),
+          ];
+        }
         validateMetadata(merged);
         // R-0632: eine gespeicherte Stufe eines Word-Entwurfs wird nie gesenkt (s. Funktion).
         // BEN, Nacharbeit 5: die Sperre hängt an der UNVERÄNDERLICHEN Marke am Entwurf, nicht an
@@ -1575,8 +1596,11 @@ export class CaptureService {
    * die nichts Verbotenes tun. Der Schalter macht aus „nimm sie nicht mit" und „prüfe sie nicht"
    * EINE Entscheidung an EINER Stelle, statt zwei, die auseinanderlaufen können.
    */
-  async toKoInput(id: string, opts?: { belegstellen?: boolean }): Promise<CreateKoInput> {
-    const mitBelegstellen = opts?.belegstellen !== false;
+  async toKoInput(
+    id: string,
+    opts?: { belegstellen?: boolean | "ohne-anker" },
+  ): Promise<CreateKoInput> {
+    const belegmodus = opts?.belegstellen ?? true;
     const draft = await this.require(id);
     // Vor ko.create an BEIDEN Bestandsaufrufern; eine offene Mailannahme erzeugt kein KO.
     await this.pruefeVerbrauch?.(draft);
@@ -1697,8 +1721,11 @@ export class CaptureService {
     // eine Objektkennung trägt. Ist die Auflösung nicht verdrahtet, gilt die Belegstelle als NICHT
     // verankert — „konnte nicht geprüft werden" ist nicht „in Ordnung" (derselbe Unterschied, den
     // `DraftAnchorCheck` im Typ festhält).
+    const pending = p.pendingSources ?? [];
+    const quellen =
+      belegmodus === "ohne-anker" ? pending.filter((s) => !s.objectId && !s.anchorKey) : pending;
     const belegstellen =
-      mitBelegstellen && p.pendingSources?.length ? await this.belegstellen(draft, anker) : [];
+      belegmodus && quellen.length ? await this.belegstellen(draft, anker, quellen) : [];
     return {
       title: p.title,
       statement: p.statement,
@@ -1829,10 +1856,14 @@ export class CaptureService {
    * der Satz stammt, und kann der Adresse folgen, falls es eine gibt. Die Bindung an das gesicherte
    * Original ist weiterhin keine maschinelle, sondern der Dateiname (Punkt 1). Steht als REST.
    */
-  private async belegstellen(draft: Draft, anker: DraftAnchorCheck): Promise<KoSource[]> {
+  private async belegstellen(
+    draft: Draft,
+    anker: DraftAnchorCheck,
+    quellen: NonNullable<DraftPayload["pendingSources"]>,
+  ): Promise<KoSource[]> {
     const at = new Date(this.now()).toISOString();
     const gebaut: KoSource[] = [];
-    for (const quelle of draft.payload.pendingSources ?? []) {
+    for (const quelle of quellen) {
       // DIE PRÜFUNG JE BELEGSTELLE, vor dem Bauen. Sie wirft bei Sperre; nichts wird still
       // übersprungen. Fehlt die Verdrahtung, prüft niemand — s. `pruefeBelegstelle` in den Deps.
       //

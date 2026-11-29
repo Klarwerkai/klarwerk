@@ -12,6 +12,7 @@ import JSZip from "jszip";
 import {
   MAX_INLINE_BODY_HTML_BYTES,
   extractDocxRich,
+  extractDocxText,
   isDocxDocumentLike,
 } from "../../../../apps/web/src/lib/docx";
 // JOB 3956 (Q9): der Meldungskatalog und die EINE Lesestelle des Sprachkopfes — derselbe Zugang,
@@ -26,8 +27,10 @@ import {
   validateDraftPayloadShape,
 } from "../../../capture";
 import {
+  DEFAULT_UPLOAD_LIMITS,
   type DokumentaktenService,
   type KoService,
+  type UploadLimitsRepo,
   alsMenge,
   alsSchreibpatch,
   createOperationFingerprint,
@@ -35,6 +38,7 @@ import {
   inSchutzdatenQuarantaene,
   isValidConfidentiality,
 } from "../../../knowledge-object";
+import type { ObjectStore } from "../../../object-store";
 // JOB 2703 D2: DIE EINE Kuerzungsregel fuer die Kernaussage — dieselbe Funktion wie im
 // Confluence-Mapper (services/confluence/src/mapper.ts). Der Server kuerzt; der Client nicht mehr.
 import { kernaussageAusKlartext, mitKanonischerAussage, sanitizeHtml } from "../../../structure";
@@ -55,6 +59,7 @@ import {
   type VorlagenEinreichungPort,
   VorlagenSpaceFehler,
 } from "../vorlagen";
+import { WordSelectionError, createWordSelectionDraft } from "../word-selection-draft";
 
 // AUFTRAG-mega19 Block B: EXPORTIERT, damit die Composition-Root den Entwurfs-Zugang der
 // Dokumentübernahme (ko-routes, `DraftPromotionSource`) aus DERSELBEN Regel bildet. Zwei
@@ -417,6 +422,9 @@ const WORD_UEBERNAHME_STANDARD = "intern" as const;
 
 /** Was das Panel schickt: die `.docx` als Base64 plus die Angaben, die es ohnehin kennt. */
 export interface DocxDraftRequest {
+  expectedOwner?: string;
+  category?: string;
+  selection?: { quote: string; statement: string; bodyHtml: string };
   /** Dateiname, für Titel und Formatprüfung. */
   name?: string;
   /** Die `.docx`-Bytes, Base64-kodiert. */
@@ -933,6 +941,8 @@ function draftBodyTooLargeErrorHandler(
 // Entwürfe (§2.4 / FR-CAP). Admin sieht den gemeinsamen Pool; normale Nutzer nur eigene Entwürfe.
 // Autor bleibt erhalten; Promote → KO.
 export interface CaptureRoutesDeps {
+  objects?: ObjectStore;
+  uploadLimits?: UploadLimitsRepo;
   capture: CaptureService;
   ko: KoService;
   chatEntwurfAusgabe?: ChatEntwurfAusgabe;
@@ -1462,6 +1472,18 @@ export function captureRoutes(deps: CaptureRoutesDeps, guards: Guards): FastifyP
           dokumentId: rohDokumentId,
           operationId,
         } = request.body ?? ({} as DocxDraftRequest);
+        const expectedOwner = request.body?.expectedOwner;
+        if (
+          typeof expectedOwner === "string" &&
+          expectedOwner.trim() &&
+          expectedOwner.trim() !== user.id
+        ) {
+          reply.code(409).send({
+            error: DRAFT_OWNER_MISMATCH,
+            message: meldung("DRAFT_OWNER_MISMATCH", sprache(request)),
+          });
+          return;
+        }
         if (operationId !== undefined && typeof operationId !== "string") {
           reply.code(400).send({ error: "BAD_REQUEST", message: "operationId muss Text sein." });
           return;
@@ -1512,7 +1534,7 @@ export function captureRoutes(deps: CaptureRoutesDeps, guards: Guards): FastifyP
         // JOB 2671 D1: die Umwandlung laeuft im Slot mit Timeout; ein mammoth-Fehler ist eine
         // kaputte Datei (415), kein 500. Nur der Entwurfs-Anlage-Fehler darunter bleibt bei
         // `sendError` — der ist wirklich ein Serverfehler.
-        let reich: Awaited<ReturnType<typeof extractDocxRich>>;
+        let inhalt: Awaited<ReturnType<typeof extractDocxRich>> | string;
         // JOB 3229: derselbe Figure-/Beschriftungsweg wie beim Browser-Import.
         // "enabled" ist nur der Schalter für wrapImagesInFigures; der Wert wird nie gespeichert.
         //
@@ -1526,10 +1548,13 @@ export function captureRoutes(deps: CaptureRoutesDeps, guards: Guards): FastifyP
         // Budgetzweig (docx.ts:1199-1216) LÄSST überzählige Bilder WEG, statt sie zu verkleinern.
         // Verkleinern ist das Ziel, Weglassen war nie eines.
         const verkleinerung = bildVerkleinerung();
-        const job = docxUmwandeln(puffer as ArrayBuffer, {
-          mapImage: verkleinerung.mapImage,
-          imageCaptionPlaceholder: "enabled",
-        });
+        const job =
+          request.body.selection !== undefined
+            ? extractDocxText(puffer as ArrayBuffer)
+            : docxUmwandeln(puffer as ArrayBuffer, {
+                mapImage: verkleinerung.mapImage,
+                imageCaptionPlaceholder: "enabled",
+              });
         docxJob = job;
         let timer: NodeJS.Timeout | null = null;
         const timeout = new Promise<"timeout">((resolve) => {
@@ -1547,7 +1572,7 @@ export function captureRoutes(deps: CaptureRoutesDeps, guards: Guards): FastifyP
             });
             return;
           }
-          reich = ausgang.reich;
+          inhalt = ausgang.reich;
         } catch (error) {
           request.log.warn(
             { reason: error instanceof Error ? error.name : "unknown" },
@@ -1560,6 +1585,39 @@ export function captureRoutes(deps: CaptureRoutesDeps, guards: Guards): FastifyP
             clearTimeout(timer);
           }
         }
+        if (typeof inhalt === "string") {
+          try {
+            if (!deps.objects) throw new Error("Objektspeicher für das Word-Original fehlt.");
+            const erzeugt = await createWordSelectionDraft(
+              capture,
+              deps.objects,
+              user.id,
+              request.body,
+              bytes,
+              inhalt,
+              ((await deps.uploadLimits?.get()) ?? DEFAULT_UPLOAD_LIMITS).maxAttachmentBytes,
+            );
+            const draft = erzeugt.draft.dokumentHerkunft
+              ? erzeugt.draft
+              : await anWordDokumentBinden(
+                  { capture, dokumente },
+                  erzeugt.draft,
+                  dokumentId,
+                  user.id,
+                );
+            reply.code(erzeugt.angelegt ? 201 : 200).send({ ...draft, selectionEvidence: true });
+          } catch (error) {
+            if (error instanceof WordSelectionError) {
+              reply
+                .code(error.status)
+                .send({ error: error.code, message: meldung(error.code, sprache(request)) });
+            } else {
+              sendError(reply, error);
+            }
+          }
+          return;
+        }
+        const reich = inhalt;
         // JOB 3400 — DER AUSFALL WIRD BENANNT, NICHT GESCHLUCKT.
         //
         // ZUERST DIE WICHTIGSTE TATSACHE, und sie ist gemessen (Fälle F und G in
@@ -2294,32 +2352,23 @@ export function captureRoutes(deps: CaptureRoutesDeps, guards: Guards): FastifyP
             }
             // Pool-Auftrag (297afc57): Einreichen bleibt beim Autor, auch bei einem Pool-Entwurf —
             // geprüft VOR jedem Schreiben, ein abgewiesener Aufruf ändert weder Entwurf noch Bestand.
-            if (
-              !(await requireVisibleDraft(capture, request.params.id, user, reply, request, {
-                nurAutor: true,
-              }))
-            ) {
+            const currentDraft = await requireVisibleDraft(
+              capture,
+              request.params.id,
+              user,
+              reply,
+              request,
+              { nurAutor: true },
+            );
+            if (!currentDraft) return;
+            if (currentDraft.wordOriginalId) {
+              reply.code(409).send({
+                error: "WORD_ORIGINAL_REQUIRED",
+                message: meldung("WORD_ORIGINAL_REQUIRED", sprache(request)),
+              });
               return;
             }
-            // RC1: vor jedem Clientmerge entscheiden. Ein alter Tab darf den entzogenen Wortlaut
-            // weder zurückschreiben noch in ein neues Wissensobjekt übertragen; der eigene Entwurf
-            // bleibt einschließlich belegter Eigenarbeit und voller gespeicherter Fassung erhalten.
-            if (
-              await chatVerarbeitungGesperrt(
-                await capture.getDraft(request.params.id),
-                user,
-                reply,
-                request,
-              )
-            )
-              return;
-            // AUFTRAG-mega22 Block H: liegt ein Stand bei, wird er HIER geschrieben — im selben
-            // Vorgang, hinter dem Nachschlag. Damit braucht die Oberfläche kein vorgeschaltetes
-            // `PUT /api/drafts/:id` mehr, das nach einem gelungenen ersten Lauf mit 404 abfinge.
-            // Die Gestaltprüfung läuft am RAND (mega22 Block D) — ein Formfehler wird hier 400 und
-            // entsteht nicht in der Tiefe von `continueDraft`.
-            // JOB 2684 D1: derselbe Standvergleich wie beim Speichern — VOR jedem Schreiben und vor
-            // dem Wissensobjekt. Ein veralteter Tab bekommt 409 und legt nichts an.
+            if (await chatVerarbeitungGesperrt(currentDraft, user, reply, request)) return;
             const expectedUpdatedAt = erwarteterStand(body.expectedUpdatedAt);
             if (body.draftPayload !== undefined) {
               const gestalt = validateDraftPayloadShape(body.draftPayload);

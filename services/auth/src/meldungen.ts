@@ -238,6 +238,41 @@ export const MELDUNGEN = {
     en: "This entry was created by a different account. Nothing was saved — sign in with the account it belongs to.",
     nl: "Dit item is met een ander account gemaakt. Er is niets opgeslagen — meld je aan met het account waar het bij hoort.",
   },
+  WORD_ORIGINAL_REQUIRED: {
+    de: "Reiche diesen Word-Entwurf zusammen mit seiner Originaldatei ein.",
+    en: "Submit this Word draft together with its original document.",
+    nl: "Dien dit Word-concept samen met het oorspronkelijke document in.",
+  },
+  WORD_SELECTION_INVALID: {
+    de: "Originaldatei, Markierung oder Vorgangskennung fehlt oder ist ungültig.",
+    en: "The original document, selection or operation ID is missing or invalid.",
+    nl: "Het oorspronkelijke document, de selectie of de bewerkingscode ontbreekt of is ongeldig.",
+  },
+  SELECTION_TOO_LONG: {
+    de: "Der markierte Auszug ist zu groß. Wähle eine kürzere Stelle.",
+    en: "The selected passage is too large. Select a shorter passage.",
+    nl: "De geselecteerde passage is te groot. Selecteer een kortere passage.",
+  },
+  SELECTION_NOT_IN_ORIGINAL: {
+    de: "Die Markierung wurde im Word-Original nicht gefunden. Wähle die Stelle erneut aus.",
+    en: "The selected passage could not be found in the original document. Select it again in Word.",
+    nl: "De geselecteerde passage is niet gevonden in het oorspronkelijke document. Selecteer deze opnieuw in Word.",
+  },
+  DOCX_TOO_LARGE: {
+    de: "Die Originaldatei überschreitet die eingestellte Anhanggrenze.",
+    en: "The original document exceeds the attachment size limit.",
+    nl: "Het oorspronkelijke document overschrijdt de maximale bijlagegrootte.",
+  },
+  WORD_EVIDENCE_CHANGED: {
+    de: "Der gespeicherte Entwurf trägt einen anderen Originalbeleg.",
+    en: "The saved draft has different source evidence.",
+    nl: "Het opgeslagen concept heeft ander bronbewijs.",
+  },
+  WORD_EVIDENCE_MISMATCH: {
+    de: "Der Originalbeleg muss die in Word markierte Stelle enthalten.",
+    en: "The source evidence must contain the passage selected in Word.",
+    nl: "Het bronbewijs moet de in Word geselecteerde passage bevatten.",
+  },
   // Aufnahme entwurf-in-gemeinsamen-pool-geben (R-2099) · der Eingabefehler des Pool-Schalters
   // (`PUT /api/drafts/:id/pool`): der Rumpf trägt keinen Wahrheitswert `imPool`. Es ändert sich
   // nichts am Entwurf. Gemessen in EN und NL in `tests/entwurf-pool/pool-rechte.test.ts` (A3b/A3c).

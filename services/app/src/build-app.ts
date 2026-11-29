@@ -2282,7 +2282,10 @@ export function assembleServices(
     capture: new CaptureService({
       repo: repos.drafts,
       pruefeVerbrauch: (draft) => pruefeEmailVerbrauch(draft, audit),
-      objectExists: async (objectId) => (await objects.metadata(objectId)) !== undefined,
+      objectExists: async (objectId, draftId) => {
+        const ref = await objects.metadata(objectId);
+        return !!ref && (!ref.lifecycle?.wordSelection || ref.lifecycle.draftId === draftId);
+      },
       // ==========================================================================================
       // JOB 3934 RUNDE 3 — DIE QUELLENSPERRE GILT AUCH FÜR DEN PROMOTE.
       // ==========================================================================================
@@ -5288,7 +5291,14 @@ export function buildApp(
           // schreiben darf. `continueDraft` ist derselbe Aufruf, den auch die Entwurfsroute
           // benutzt, samt seiner Merge- und Löschsemantik (mergeDraftPayload) und seiner
           // Formprüfung; deren Fehler wird als `invalid` durchgereicht statt als 500 verschluckt.
-          applyAndLoad: async (draftId, payload, user, expectedUpdatedAt) => {
+          applyAndLoad: async (
+            draftId,
+            payload,
+            user,
+            expectedUpdatedAt,
+            documentIds,
+            includeUnanchoredDraftSources,
+          ) => {
             const draft = await services.capture.getDraft(draftId);
             // aufnahme:20260922:gesamt-leserechte: dieselbe 404-Regel wie in `load` oben.
             const betrachter = { id: user.id, role: user.role as SessionUser["role"] };
@@ -5308,6 +5318,12 @@ export function buildApp(
             // entsteht nur ueber das Laden. Fehlender Stand ist „weggelassen", nicht „neu" — und
             // hier, HINTER der Sichtbarkeitsregel, damit ein fremder Entwurf 403/404 bleibt.
             // Nichts wird geschrieben.
+            if (draft.wordOriginalId && !documentIds?.includes(draft.wordOriginalId)) {
+              return {
+                ok: false as const,
+                reason: "word-original-fehlt" as const,
+              };
+            }
             if (expectedUpdatedAt === undefined) {
               return { ok: false as const, reason: "stand-fehlt" as const };
             }
@@ -5397,7 +5413,10 @@ export function buildApp(
             // nicht verwendet — der Dokumentweg hätte Anfragen abgewiesen, die nichts Verbotenes
             // tun (und seine eigenen `points` sind oben schon geprüft). Mit `belegstellen: false`
             // sind „nimm sie nicht mit" und „prüfe sie nicht" EINE Entscheidung an EINER Stelle.
-            const input = await services.capture.toKoInput(draftId, { belegstellen: false });
+            const input = await services.capture.toKoInput(draftId, {
+              belegstellen:
+                draft.wordOriginalId && includeUnanchoredDraftSources ? "ohne-anker" : false,
+            });
             // Dieselbe Autorregel wie in `load` (WP-RETEST7 R6) — der Entwurfsautor bleibt der
             // Autor des Wissensobjekts, auch wenn ein Admin einreicht. Der EIGENTÜMER des
             // Vorgangs ist davon getrennt und ist der einreichende Nutzer (mega21 Block A).
@@ -6851,6 +6870,7 @@ export function buildApp(
     belege: (koId) => services.ko.evidenceOf(koId),
     entwuerfe: async () =>
       (await services.capture.listDrafts()).map((draft) => ({
+        id: draft.id,
         originalAuthor: draft.originalAuthor,
         lastEditor: draft.lastEditor,
         // Pool-Auftrag (R-2099): ein bewusst geteilter Entwurf öffnet seine Anhänge für die

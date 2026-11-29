@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError } from "../../api/client";
-import { endpoints } from "../../api/endpoints";
+import { type CreateFromDocumentRequest, endpoints } from "../../api/endpoints";
 import { useDrafts, useGaps, useKos } from "../../api/hooks";
 import type {
   AssistResult,
@@ -41,6 +41,7 @@ import {
   structureProposalTitleOnly,
   withDecidedKnowledgeType,
 } from "../../lib/bodyAiAssist";
+import { objectRawHref } from "../../lib/bodyFileLink";
 import {
   ASSIST_ACTIONS,
   type AssistAction,
@@ -541,6 +542,11 @@ export function Blatt({
 
   // ---- Entwurf ---------------------------------------------------------------------------------
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
+  const [wordEvidence, setWordEvidence] = useState<{
+    draftId: string;
+    documents: CreateFromDocumentRequest["documents"];
+  } | null>(null);
+  const wordDocuments = wordEvidence?.draftId === activeDraftId ? wordEvidence.documents : [];
   // Aufnahme entwurf-in-gemeinsamen-pool-geben (Pedi, entscheidung:297afc57): ist der geladene
   // Entwurf ein FREMDER Pool-Entwurf? Dann darf dieses Blatt ihn fortsetzen und sichern, aber nicht
   // einreichen — der Knopf steht nicht da (der Server weist den Aufruf ohnehin ab). Kennung und
@@ -1306,6 +1312,29 @@ export function Blatt({
           : undefined;
         setActiveDraftId(draft.id);
         setGeladenVon({ id: draft.id, autor: draft.originalAuthor, imPool: draft.imPool === true });
+        const sources = draft.payload.pendingSources ?? [];
+        const documents = (draft.payload.anchorDocuments ?? []).flatMap(({ key, ...anchor }) => {
+          const points = sources.filter(
+            (source) => source.anchorKey === key && source.objectId === anchor.objectId,
+          );
+          return points.length > 0
+            ? [
+                {
+                  anchor,
+                  points: points.map(({ label, excerpt, url }) => ({
+                    label,
+                    ...(excerpt !== undefined ? { excerpt } : {}),
+                    ...(url ? { url } : {}),
+                  })),
+                },
+              ]
+            : [];
+        });
+        setWordEvidence(
+          documents.length && sources.some((point) => point.sourceProvider === "word_selection")
+            ? { draftId: draft.id, documents }
+            : null,
+        );
         setTitle(loadedTitle);
         setBodyHtml(loadedBody);
         setKategorie(draft.payload.category ?? "");
@@ -1694,11 +1723,17 @@ export function Blatt({
           // (`createOperationFingerprint`) enthält den Payload — zwei verschieden gebaute Rümpfe
           // wären für den Server zwei Vorgänge und die Wiederholung liefe ins IDEMPOTENCY-Nein.
           createDraft: (payload) => endpoints.drafts.create(mitBereich(payload)),
-          promoteDraft: (id, vorgang) =>
-            endpoints.drafts.promote(id, {
-              ...vorgang,
-              draftPayload: mitBereich(vorgang.draftPayload),
-            }),
+          promoteDraft: (id, vorgang) => {
+            const request = { ...vorgang, draftPayload: mitBereich(vorgang.draftPayload) };
+            return wordDocuments.length > 0 && wordEvidence?.draftId === id
+              ? endpoints.ko.createFromDocument({
+                  ...request,
+                  draftId: id,
+                  documents: wordDocuments,
+                  includeUnanchoredDraftSources: true,
+                })
+              : endpoints.drafts.promote(id, request);
+          },
         },
         { id: submitOperationRef.current, draftRef: submitDraftRef },
       );
@@ -3782,6 +3817,30 @@ export function Blatt({
               </output>
             )}
           </div>
+
+          {blattNimmtAn &&
+            wordDocuments.map(({ anchor, points }) => (
+              <details
+                key={anchor.objectId}
+                className="my-4 rounded-xl border border-hairline px-4 py-3"
+              >
+                <summary className="cursor-pointer text-[14px] font-semibold text-text">
+                  {t("fd.wordPassage", { name: anchor.name })}
+                </summary>
+                <blockquote className="mt-3 whitespace-pre-wrap border-l-2 border-accent pl-3 text-[14px] leading-relaxed text-text">
+                  {points.map((point) => point.excerpt).join("")}
+                </blockquote>
+                {objectRawHref(anchor.objectId) && (
+                  <a
+                    className="mt-3 inline-block text-[13px] font-semibold underline"
+                    href={objectRawHref(anchor.objectId) ?? undefined}
+                    download={anchor.name}
+                  >
+                    {t("fd.downloadOriginal")}
+                  </a>
+                )}
+              </details>
+            ))}
 
           {/* Die Galerie steht UNTER dem Text im Blatt (§5.2). */}
           <DraftBodyGallery

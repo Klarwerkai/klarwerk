@@ -5662,6 +5662,8 @@ const en: typeof de = {
   "fd.confirmDiscard": "Discard input? Unsaved content will be lost.",
   "fd.confirmOpenDraft": "Open a different draft? Unsaved content on this sheet will be replaced.",
   "fd.errSaveFailed": "Saving failed.",
+  "fd.downloadOriginal": "Download original file",
+  "fd.wordPassage": "Selected passage in “{{name}}”",
   "fd.errLoadFailed": "The draft could not be loaded. Nothing was saved.",
   "erfassen.laden.nichtBereit":
     "The draft is being fetched. Until it is here, this sheet accepts nothing — otherwise the loaded text would overwrite what you wrote.",

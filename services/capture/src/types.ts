@@ -189,6 +189,8 @@ export interface Draft {
    * wie bisher. Die anderen Aufrufer (Mobil, Offline-Queue, `from-docx`) hängen daran.
    */
   createOperation?: DraftCreateOperation;
+  /** Serverseitig gebundene Original-DOCX eines Word-Auswahlentwurfs. */
+  wordOriginalId?: string;
   /**
    * R-0632 (BEN-Befund, Nacharbeit 5) — AM `Draft`, NICHT IM `DraftPayload`, aus demselben Grund
    * wie `createOperation`: kein Rumpf erreicht dieses Feld (`continueDraft` mischt nur die

@@ -2,6 +2,7 @@ import { ArrowUp, ChevronDown, FileText, Image as ImageIcon } from "lucide-react
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { KoAttachment, KoSource } from "../../api/types";
+import { objectRawHref } from "../../lib/bodyFileLink";
 import { quellHinweise, quellennachweis } from "../../lib/koSource";
 import { ExterneQuelleKennung } from "../ko/ExterneQuelleKennung";
 
@@ -24,6 +25,7 @@ export function Pruefquellen({
   const bereich = useRef<HTMLElement>(null);
   const quelle = quellen.find((q) => q.id === offen);
   const beleg = quelle && quellennachweis(quelle, anhaenge, i18n.language);
+  const originalHref = beleg?.datei ? objectRawHref(quelle?.objectId) : null;
   const geloeschtAm = quelle && quellHinweise(quelle, i18n.language).geloeschtAm;
 
   useEffect(() => {
@@ -125,9 +127,18 @@ export function Pruefquellen({
               <span className="min-w-0 [overflow-wrap:anywhere]">{quelle.label}</span>
               <ExterneQuelleKennung source={quelle} />
             </div>
-            <blockquote className="my-3 border-l-2 border-brand pl-3 text-[16px] leading-relaxed text-text [overflow-wrap:anywhere]">
-              {beleg.auszug}
+            <blockquote className="my-3 whitespace-pre-wrap border-l-2 border-brand pl-3 text-[16px] leading-relaxed text-text [overflow-wrap:anywhere]">
+              {quelle.excerpt}
             </blockquote>
+            {originalHref && beleg.datei && (
+              <a
+                href={originalHref}
+                download={beleg.datei}
+                className="mb-2 block w-fit text-sm font-semibold text-brand-text underline"
+              >
+                {t("fd.downloadOriginal")}
+              </a>
+            )}
             {geloeschtAm ? (
               <p className="mb-2 text-sm text-trust-warn-text">
                 {t("ko.source.removedInOrigin", { zeit: geloeschtAm })}

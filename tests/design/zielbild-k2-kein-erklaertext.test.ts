@@ -203,7 +203,9 @@ describe.runIf(zielbildDa)(
         wort("de", "captureStufeStandard"),
       ]);
       for (const sprache of ["de", "en", "nl"] as const) {
-        expect(wort(sprache, "captureStufeStandard").length).toBeLessThanOrEqual(GRENZE);
+        for (const key of ["captureStufeStandard", "sendCta", "captureOriginalSent"]) {
+          expect(wort(sprache, key).length, `${sprache}.${key}`).toBeLessThanOrEqual(GRENZE);
+        }
       }
       // JOB 3555 K2b: die vier Lagensaetze der Bereich-Zeile sind Feldwerte, keine Erklaersaetze —
       // und bleiben in allen drei Sprachen unter der Grenze dieses Auftrags.
@@ -277,9 +279,12 @@ describe.runIf(zielbildDa)(
       const traeger = await lies<Traeger[]>(TRAEGER);
       expect(verstoesse(traeger)).toEqual([]);
       // In Dokumentordnung: erst die Ergebniszeile in der Karte, dann die Beschriftung „Titel“.
-      const zeile = traeger.filter((t) => t.sel.startsWith("span") && t.rolle === "beschriftung");
+      const zeile = traeger.filter(
+        (t) =>
+          (t.sel === "#capture-gesendet" || t.sel.startsWith("span")) && t.rolle === "beschriftung",
+      );
       expect(zeile.map((t) => t.text)).toEqual([
-        wort("de", "sendOk"),
+        wort("de", "captureOriginalSent"),
         wort("de", "captureTitleLabel"),
         // JOB 3555 K2b: die dritte Span-Beschriftung der Flaeche — „Bereich".
         wort("de", "captureBereichLabel"),

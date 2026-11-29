@@ -47,6 +47,7 @@ export function lmsExportRoutes(
       {
         confidentiality: isValidConfidentiality(ref.confidentiality) ? ref.confidentiality : null,
         author: ref.lifecycle?.owner ?? null,
+        wordEntwurfId: ref.lifecycle?.wordSelection ? ref.lifecycle.draftId : undefined,
       },
       quellen,
     );

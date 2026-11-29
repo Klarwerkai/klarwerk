@@ -639,6 +639,8 @@ export interface DocumentAppendResponse {
  * Wissensobjekt vollständig steht.
  */
 export interface CreateFromDocumentRequest {
+  /** Das einfache Blatt reicht zusätzliche Quellen des Word-Entwurfs im selben Vorgang mit ein. */
+  includeUnanchoredDraftSources?: boolean;
   /**
    * AUFTRAG-mega20 Block A: der WIEDERHOLSCHLÜSSEL. PFLICHT. Derselbe Schlüssel liefert denselben
    * Vorgang: entweder wird das Wissensobjekt jetzt angelegt (201) oder das bereits angelegte

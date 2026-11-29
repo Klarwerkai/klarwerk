@@ -51,7 +51,12 @@
 // das Zustandsmodell des Auftrags (§9: *laedt* → nicht bedienbar, Satz `sendBusy`), N5 die Zusage
 // im Quelltext („Ein spaeter Ruecklauf eines aelteren Abrufs veraendert nichts").
 import { afterEach, describe, expect, it } from "vitest";
-import { type KlaraPanel, createKlaraPanel, reply } from "../app/klara-panel-fixture";
+import {
+  type KlaraPanel,
+  bestaetigterWordEntwurf,
+  createKlaraPanel,
+  reply,
+} from "../app/klara-panel-fixture";
 
 /** Die Markierung, mit der die Erfassen-Flaeche ihren Ruhezustand zeigt (zwei Absaetze). */
 const MARKIERUNG = "Erster Absatz der Markierung.\nZweiter Absatz der Markierung.";
@@ -211,7 +216,7 @@ function wordAnhalten(): { angefragt: () => number; freigeben: () => void } {
 // ------------------------------------------------------------------------------------------------
 
 function oeffnen(opts: Parameters<typeof createKlaraPanel>[0] = {}): KlaraPanel {
-  panel = createKlaraPanel({ selectionText: MARKIERUNG, ...opts });
+  panel = createKlaraPanel({ selectionText: MARKIERUNG, docxDatei: {}, ...opts });
   return panel;
 }
 
@@ -271,10 +276,10 @@ describe("JOB 3594 · A · zwei Klicks auf „Senden“ duerfen keine zwei Entwu
     const p = oeffnen({
       routes: {
         "/api/categories": reply(200, bereiche()),
-        "/api/drafts": reply(201, { id: "d-1" }),
+        "/api/drafts/from-docx": reply(201, bestaetigterWordEntwurf("d-1", MARKIERUNG)),
       },
     });
-    const tor = torAuf("/api/drafts");
+    const tor = torAuf("/api/drafts/from-docx");
     await p.flush();
     p.setTab("capture");
     await p.flush();
@@ -297,11 +302,10 @@ describe("JOB 3594 · A · zwei Klicks auf „Senden“ duerfen keine zwei Entwu
     const p = oeffnen({
       routes: {
         "/api/categories": reply(200, bereiche()),
-        "/api/drafts": reply(201, { id: "d-1" }),
-        "/api/drafts/from-docx": reply(201, { id: "d-2" }),
+        "/api/drafts/from-docx": reply(201, bestaetigterWordEntwurf("d-1", MARKIERUNG)),
       },
     });
-    const tor = torAuf("/api/drafts");
+    const tor = torAuf("/api/drafts/from-docx");
     await p.flush();
     p.setTab("capture");
     await p.flush();
@@ -328,10 +332,10 @@ describe("JOB 3594 · A · zwei Klicks auf „Senden“ duerfen keine zwei Entwu
     const p = oeffnen({
       routes: {
         "/api/categories": reply(200, bereiche()),
-        "/api/drafts": reply(201, { id: "d-1" }),
+        "/api/drafts/from-docx": reply(201, bestaetigterWordEntwurf("d-1", MARKIERUNG)),
       },
     });
-    const tor = torAuf("/api/drafts");
+    const tor = torAuf("/api/drafts/from-docx");
     await p.flush();
     p.setTab("capture");
     await p.flush();
@@ -361,10 +365,10 @@ describe("JOB 3594 · A · zwei Klicks auf „Senden“ duerfen keine zwei Entwu
     const p = oeffnen({
       routes: {
         "/api/categories": reply(200, bereiche()),
-        "/api/drafts": reply(201, { id: "d-1" }),
+        "/api/drafts/from-docx": reply(201, bestaetigterWordEntwurf("d-1", MARKIERUNG)),
       },
     });
-    const tor = torAuf("/api/drafts");
+    const tor = torAuf("/api/drafts/from-docx");
     await p.flush();
     p.setTab("capture");
     await p.flush();
@@ -397,7 +401,7 @@ describe("JOB 3594 · A · zwei Klicks auf „Senden“ duerfen keine zwei Entwu
     tor.beantworten(0, { art: "durch" });
     await p.flush();
     await p.flush();
-    expect(p.text("#capture-ergebnis")).toBe(`${p.t("sendOk")}${p.t("openLink")}`);
+    expect(p.text("#capture-ergebnis")).toBe(`${p.t("captureOriginalSent")}${p.t("openLink")}`);
     expect(p.q("#send-btn")?.disabled, "der Knopf haengt nach dem Abschluss").toBe(false);
     expect(p.q("#capture-dokument-link")?.getAttribute("aria-disabled")).toBeNull();
   });
@@ -406,10 +410,10 @@ describe("JOB 3594 · A · zwei Klicks auf „Senden“ duerfen keine zwei Entwu
     const p = oeffnen({
       routes: {
         "/api/categories": reply(200, bereiche()),
-        "/api/drafts": reply(201, { id: "d-1" }),
+        "/api/drafts/from-docx": reply(201, bestaetigterWordEntwurf("d-1", MARKIERUNG)),
       },
     });
-    const tor = torAuf("/api/drafts");
+    const tor = torAuf("/api/drafts/from-docx");
     await p.flush();
     p.setTab("capture");
     await p.flush();
@@ -419,7 +423,7 @@ describe("JOB 3594 · A · zwei Klicks auf „Senden“ duerfen keine zwei Entwu
     tor.beantworten(0, { art: "durch" });
     await p.flush();
     await p.flush();
-    expect(p.text("#capture-ergebnis")).toBe(`${p.t("sendOk")}${p.t("openLink")}`);
+    expect(p.text("#capture-ergebnis")).toBe(`${p.t("captureOriginalSent")}${p.t("openLink")}`);
     expect(p.q("#send-btn")?.disabled, "nach dem Erfolg ist der Knopf wieder frei").toBe(false);
     expect(p.q("#capture-dokument-link")?.getAttribute("aria-disabled")).toBeNull();
 
@@ -432,10 +436,10 @@ describe("JOB 3594 · A · zwei Klicks auf „Senden“ duerfen keine zwei Entwu
     const p = oeffnen({
       routes: {
         "/api/categories": reply(200, bereiche()),
-        "/api/drafts": reply(201, { id: "d-1" }),
+        "/api/drafts/from-docx": reply(201, bestaetigterWordEntwurf("d-1", MARKIERUNG)),
       },
     });
-    const tor = torAuf("/api/drafts");
+    const tor = torAuf("/api/drafts/from-docx");
     await p.flush();
     p.setTab("capture");
     await p.flush();
@@ -461,10 +465,10 @@ describe("JOB 3594 · A · zwei Klicks auf „Senden“ duerfen keine zwei Entwu
     const p = oeffnen({
       routes: {
         "/api/categories": reply(200, bereiche()),
-        "/api/drafts": reply(201, { id: "d-1" }),
+        "/api/drafts/from-docx": reply(201, bestaetigterWordEntwurf("d-1", MARKIERUNG)),
       },
     });
-    const tor = torAuf("/api/drafts");
+    const tor = torAuf("/api/drafts/from-docx");
     await p.flush();
     p.setTab("capture");
     await p.flush();
@@ -483,22 +487,23 @@ describe("JOB 3594 · A · zwei Klicks auf „Senden“ duerfen keine zwei Entwu
   });
 
   it("A7 · der fruehe Ausgang ohne Text (`sendEmpty`) loest die Sperre — obwohl gar kein POST lief", async () => {
-    // Word gibt HTML OHNE Text heraus (`selectionHtml: ""`), die Karte traegt aber eine Markierung
-    // (`selectionText`) — also ist der Knopf frei, und `finish` steigt bei der Leerpruefung aus,
-    // lange vor dem `fetch`. Auch dieser Ausgang hat einen offenen Lauf zu schliessen.
+    // Der Cursor ist beim Senden schon aus der zuvor angezeigten Auswahl gerutscht.
     const p = oeffnen({
       selectionHtml: "",
       routes: {
         "/api/categories": reply(200, bereiche()),
-        "/api/drafts": reply(201, { id: "d-1" }),
+        "/api/drafts/from-docx": reply(201, bestaetigterWordEntwurf("d-1", MARKIERUNG)),
       },
     });
-    const tor = torAuf("/api/drafts");
+    const tor = torAuf("/api/drafts/from-docx");
     await p.flush();
     p.setTab("capture");
     await p.flush();
     expect(p.q("#send-btn")?.disabled).toBe(false);
 
+    const doc = (globalThis as unknown as { Office: { context: { document: OfficeDokument } } })
+      .Office.context.document;
+    doc.getSelectedDataAsync = (_typ, callback) => callback({ status: "succeeded", value: "" });
     p.sendSelection();
     await p.flush();
     expect(tor.gestellt.length, "ohne Text geht nichts hinaus").toBe(0);
@@ -514,14 +519,19 @@ describe("JOB 3594 · A · zwei Klicks auf „Senden“ duerfen keine zwei Entwu
     const p = oeffnen({
       routes: {
         "/api/categories": reply(200, bereiche()),
-        "/api/drafts": reply(201, { id: "d-1" }),
+        "/api/drafts/from-docx": reply(201, bestaetigterWordEntwurf("d-1", MARKIERUNG)),
       },
     });
-    const tor = torAuf("/api/drafts");
+    const tor = torAuf("/api/drafts/from-docx");
     await p.flush();
     p.setTab("capture");
     await p.flush();
 
+    const doc = (
+      globalThis as unknown as { Office: { context: { document: { getFileAsync?: unknown } } } }
+    ).Office.context.document;
+    const reader = doc.getFileAsync;
+    doc.getFileAsync = undefined;
     p.sendDocument();
     await p.flush();
     expect(tor.gestellt.length).toBe(0);
@@ -530,6 +540,7 @@ describe("JOB 3594 · A · zwei Klicks auf „Senden“ duerfen keine zwei Entwu
     expect(p.q("#capture-dokument-link")?.getAttribute("aria-disabled")).toBeNull();
 
     // Und der Auswahl-Weg ist danach wirklich wieder offen.
+    doc.getFileAsync = reader;
     p.sendSelection();
     await p.flush();
     expect(tor.gestellt.length).toBe(1);
@@ -542,7 +553,9 @@ describe("JOB 3594 · A · zwei Klicks auf „Senden“ duerfen keine zwei Entwu
 
 describe("JOB 3594 · N · ein spaeter Ruecklauf eines aelteren Abrufs veraendert nichts", () => {
   it("N1 · der juengere antwortet zuerst, der aeltere danach: Liste, Lage und Wahl bleiben die des juengeren", async () => {
-    const p = oeffnen({ routes: { "/api/drafts": reply(201, { id: "d-1" }) } });
+    const p = oeffnen({
+      routes: { "/api/drafts/from-docx": reply(201, bestaetigterWordEntwurf("d-1", MARKIERUNG)) },
+    });
     const tor = torAuf("/api/categories");
     await p.flush();
 
@@ -568,7 +581,9 @@ describe("JOB 3594 · N · ein spaeter Ruecklauf eines aelteren Abrufs veraender
   });
 
   it("N2a · der aeltere scheitert spaet mit Nicht-200: die Liste des juengeren bleibt, die Wahl bleibt, die Lage wird nicht „fehler“", async () => {
-    const p = oeffnen({ routes: { "/api/drafts": reply(201, { id: "d-1" }) } });
+    const p = oeffnen({
+      routes: { "/api/drafts/from-docx": reply(201, bestaetigterWordEntwurf("d-1", MARKIERUNG)) },
+    });
     const tor = torAuf("/api/categories");
     await p.flush();
 
@@ -588,7 +603,9 @@ describe("JOB 3594 · N · ein spaeter Ruecklauf eines aelteren Abrufs veraender
   });
 
   it("N2b · der aeltere scheitert spaet mit einem Wurf: derselbe Befund — ein toter Abruf zerstoert keine frische Liste", async () => {
-    const p = oeffnen({ routes: { "/api/drafts": reply(201, { id: "d-1" }) } });
+    const p = oeffnen({
+      routes: { "/api/drafts/from-docx": reply(201, bestaetigterWordEntwurf("d-1", MARKIERUNG)) },
+    });
     const tor = torAuf("/api/categories");
     await p.flush();
 
@@ -607,7 +624,9 @@ describe("JOB 3594 · N · ein spaeter Ruecklauf eines aelteren Abrufs veraender
   });
 
   it("N3 · der aeltere liefert spaet eine LEERE Liste: die Wahl des juengeren Laufs faellt NICHT", async () => {
-    const p = oeffnen({ routes: { "/api/drafts": reply(201, { id: "d-1" }) } });
+    const p = oeffnen({
+      routes: { "/api/drafts/from-docx": reply(201, bestaetigterWordEntwurf("d-1", MARKIERUNG)) },
+    });
     const tor = torAuf("/api/categories");
     await p.flush();
 
@@ -636,7 +655,9 @@ describe("JOB 3594 · N · ein spaeter Ruecklauf eines aelteren Abrufs veraender
     // erreichte nie ein ueberholter Lauf die dritte Pruefung. Sie sah dadurch redundant aus, war es
     // aber nicht: hier kommt der aeltere Lauf am Kopf VORBEI (er ist zu diesem Zeitpunkt noch der
     // aktuelle) und haengt dann im Inhalt fest, waehrend ihn ein juengerer ueberholt.
-    const p = oeffnen({ routes: { "/api/drafts": reply(201, { id: "d-1" }) } });
+    const p = oeffnen({
+      routes: { "/api/drafts/from-docx": reply(201, bestaetigterWordEntwurf("d-1", MARKIERUNG)) },
+    });
     const tor = torAuf("/api/categories");
     await p.flush();
 
@@ -682,7 +703,9 @@ describe("JOB 3594 · N · ein spaeter Ruecklauf eines aelteren Abrufs veraender
   });
 
   it("N4 · die Nutzlast traegt den Namen des juengsten Laufs — und ohne sichtbare Wahl KEINEN vierten Parameter", async () => {
-    const p = oeffnen({ routes: { "/api/drafts": reply(201, { id: "d-1" }) } });
+    const p = oeffnen({
+      routes: { "/api/drafts/from-docx": reply(201, bestaetigterWordEntwurf("d-1", MARKIERUNG)) },
+    });
     const tor = torAuf("/api/categories");
     await p.flush();
 
@@ -707,6 +730,6 @@ describe("JOB 3594 · N · ein spaeter Ruecklauf eines aelteren Abrufs veraender
     await p.flush();
     const zweiter = posts(p)[1] ?? {};
     expect(zweiter.category, "der Name des ueberholten Laufs ist mitgereist").toBe("Recht");
-    expect(zweiter.origin).toBe("word_addin");
+    expect(zweiter.selection).toMatchObject({ quote: MARKIERUNG });
   });
 });

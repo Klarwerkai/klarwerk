@@ -146,6 +146,7 @@ export function meetingDokumentbezugRoutes(
             ? obj.ref.confidentiality
             : null,
           author: obj.ref.lifecycle?.owner ?? null,
+          wordEntwurfId: obj.ref.lifecycle?.wordSelection ? obj.ref.lifecycle.draftId : undefined,
         },
         quellen,
       );
@@ -176,6 +177,7 @@ export function meetingDokumentbezugRoutes(
           ? obj.ref.confidentiality
           : null,
         author: obj.ref.lifecycle?.owner ?? null,
+        wordEntwurfId: obj.ref.lifecycle?.wordSelection ? obj.ref.lifecycle.draftId : undefined,
       },
       quellen,
     );

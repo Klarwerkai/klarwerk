@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { type KlaraPanel, createKlaraPanel, reply } from "../app/klara-panel-fixture";
+import {
+  type KlaraPanel,
+  bestaetigterWordEntwurf,
+  createKlaraPanel,
+  reply,
+} from "../app/klara-panel-fixture";
 // @vitest-environment jsdom
 import { baueFrischeBuehne, schliesseBuehnen } from "../beta-rollenabnahme/buehne";
 import { type Abruf, type ExcelStand, abbauen, starte } from "../office-addin/buehne";
@@ -14,14 +19,15 @@ describe("W4.5 tatsächlich ausgelieferte Office-Sendewege", () => {
   it("Word-Auswahl hält nach Antwortverlust dieselbe Kennung und wechselt sie mit dem Inhalt", async () => {
     let versuch = 0;
     panel = createKlaraPanel({
+      docxDatei: {},
       selectionText: "Auswahltext",
       selectionHtml: "<p>Auswahltext</p>",
       routes: {
         "/api/categories": reply(200, { categories: [] }),
-        "/api/drafts": () => {
+        "/api/drafts/from-docx": () => {
           versuch++;
           if (versuch < 3) throw new Error("Antwort verloren");
-          return reply(200, { id: "vorhanden" });
+          return reply(200, bestaetigterWordEntwurf("vorhanden", "Auswahltext"));
         },
       },
     });
@@ -34,7 +40,7 @@ describe("W4.5 tatsächlich ausgelieferte Office-Sendewege", () => {
     await panel.flush();
     const lasten = () =>
       panel!.calls
-        .filter((c) => c.url === "/api/drafts" && c.method === "POST")
+        .filter((c) => c.url === "/api/drafts/from-docx" && c.method === "POST")
         .map((c) => JSON.parse(c.body!));
     expect(lasten()).toHaveLength(2);
     expect(lasten()[0].operationId).toMatch(/^office-/);

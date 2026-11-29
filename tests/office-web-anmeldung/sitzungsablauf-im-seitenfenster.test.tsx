@@ -16,6 +16,9 @@
 // Der Server-Teil desselben Ablaufs — die Frist läuft wirklich ab, und der erste Entwurf ist
 // danach unverändert da — steht in `sitzungsablauf-am-draht.test.ts`.
 import { afterEach, describe, expect, it } from "vitest";
+import { bestaetigterWordEntwurf } from "../app/klara-panel-fixture";
+
+const AUSWAHL = "Der Wartungsplan liegt bereit.";
 import {
   type Dialoglauf,
   anmeldenDruecken,
@@ -51,30 +54,33 @@ function starte(): { lauf: Dialoglauf; server: Server } {
   const server: Server = { gueltig: new Set(), angelegt: [], naechsterSchluessel: ALT };
   let gefahren: Dialoglauf | null = null;
   const letzterKopf = (): string | undefined => gefahren?.spur.at(-1)?.authorization;
-  gefahren = fahreSeitenfenster({
-    "/api/auth/me": () =>
-      istGueltig(server, letzterKopf())
-        ? { status: 200, body: { id: "u-1", name: "Anna", role: "experte" } }
-        : { status: 401, body: { error: "INVALID_CREDENTIALS" } },
-    "/api/auth/office-handover/redeem": () => {
-      const schluessel = server.naechsterSchluessel;
-      server.gueltig.add(schluessel);
-      return { status: 200, body: { token: schluessel, user: { id: "u-1", name: "Anna" } } };
+  gefahren = fahreSeitenfenster(
+    {
+      "/api/auth/me": () =>
+        istGueltig(server, letzterKopf())
+          ? { status: 200, body: { id: "u-1", name: "Anna", role: "experte" } }
+          : { status: 401, body: { error: "INVALID_CREDENTIALS" } },
+      "/api/auth/office-handover/redeem": () => {
+        const schluessel = server.naechsterSchluessel;
+        server.gueltig.add(schluessel);
+        return { status: 200, body: { token: schluessel, user: { id: "u-1", name: "Anna" } } };
+      },
+      "/api/drafts/from-docx": () => {
+        if (!istGueltig(server, letzterKopf())) {
+          return { status: 401, body: { error: "UNAUTHORIZED" } };
+        }
+        const id = `draft-${server.angelegt.length + 1}`;
+        server.angelegt.push(id);
+        return { status: 201, body: bestaetigterWordEntwurf(id, AUSWAHL) };
+      },
     },
-    "/api/drafts": () => {
-      if (!istGueltig(server, letzterKopf())) {
-        return { status: 401, body: { error: "UNAUTHORIZED" } };
-      }
-      const id = `draft-${server.angelegt.length + 1}`;
-      server.angelegt.push(id);
-      return { status: 201, body: { id } };
-    },
-  });
+    AUSWAHL,
+  );
   return { lauf: gefahren, server };
 }
 
 function draftPosts(gefahren: Dialoglauf): { authorization: string | undefined }[] {
-  return gefahren.spur.filter((a) => a.url === "/api/drafts" && a.methode === "POST");
+  return gefahren.spur.filter((a) => a.url === "/api/drafts/from-docx" && a.methode === "POST");
 }
 
 describe("Aufnahme m365-anmeldung · Sitzungsablauf im Seitenfenster (Word für das Web)", () => {
@@ -112,7 +118,7 @@ describe("Aufnahme m365-anmeldung · Sitzungsablauf im Seitenfenster (Word für 
     // Der abgelaufene Schlüssel reist nicht weiter: nach dem 401 trägt kein Abruf ihn mehr.
     const posts = lauf.spur
       .map((a, i) => ({ a, i }))
-      .filter(({ a }) => a.url === "/api/drafts" && a.methode === "POST");
+      .filter(({ a }) => a.url === "/api/drafts/from-docx" && a.methode === "POST");
     expect(posts).toHaveLength(2);
     expect(posts[1]?.a.authorization, "der abgelehnte Versuch trug den alten Schlüssel").toBe(
       `Bearer ${ALT}`,

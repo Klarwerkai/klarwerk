@@ -116,6 +116,27 @@
       }
     }
 
+    function wordOriginalDateiname(url) {
+      var pfad = String(url || "");
+      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(pfad)) {
+        try { pfad = decodeURIComponent(new URL(pfad).pathname); } catch (_) { return ""; }
+      }
+      var name = pfad.split(/[\\/]/).pop() || "";
+      return /.+\.docx$/i.test(name) ? name : "";
+    }
+
+    function liesOriginalDateiname(done) {
+      var doc = Office.context.document;
+      var name = wordOriginalDateiname(doc.url);
+      if (name || typeof doc.getFilePropertiesAsync !== "function") { done(name); return; }
+      try {
+        doc.getFilePropertiesAsync(function (result) {
+          done(result.status === Office.AsyncResultStatus.Succeeded && result.value
+            ? wordOriginalDateiname(result.value.url) : "");
+        });
+      } catch (_) { done(""); }
+    }
+
     function extractWordBodyHtml(html) {
       var match = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(html);
       var inner = match && match[1] !== undefined ? match[1] : html;
@@ -1488,7 +1509,16 @@
         // JOB 2620 D5: der Bilder-Halbsatz ist in den gemessenen Kasten (sendImagesNote) umgezogen —
         // EINE Bilder-Aussage in Tab 2, nicht zwei.
         sendHint: "Sende den gewählten Umfang als neuen Wissens-ENTWURF — mit Formatierung (Überschriften, Listen, Tabellen). Nichts wird automatisch veröffentlicht — du prüfst alles in KLARWERK.",
-        sendCta: "Als Entwurf senden",
+        sendCta: "Entwurf mit gesamter Word-Datei senden",
+        captureOriginalTooLarge: "Die Originaldatei überschreitet die Anhanggrenze. Wähle eine kleinere Word-Datei.",
+        captureSelectionTooLong: "Die markierte Stelle ist zu lang. Wähle eine kürzere Passage.",
+        captureOriginalConflict: "Der ursprüngliche Beleg wurde inzwischen geändert. Öffne den bestehenden Entwurf in Klarwerk.",
+        captureOriginalSave: "Speichere dieses Dokument als .docx und sende die Markierung erneut.",
+        captureOriginalUnavailable: "Word konnte die Originaldatei nicht lesen. Schließe den Speichervorgang ab und versuche es erneut.",
+        captureOriginalChanged: "Die Markierung hat sich geändert. Prüfe den angezeigten Text und sende erneut.",
+        captureOriginalRejected: "Klarwerk konnte die Markierung im Original nicht als Beleg übernehmen. Prüfe die Auswahl und versuche es erneut.",
+        captureOriginalUnconfirmed: "Der Beleg wurde nicht bestätigt. Prüfe den Entwurf in Klarwerk, bevor du erneut sendest.",
+        captureOriginalSent: "Entwurf mit DOCX und Beleg gesendet.",
         // JOB 3057 K2: die Erfassen-Flaeche nach Zielbild Erfassen.dc.html — Beschriftungen statt
         // Erklaertext. Die Vorlese-Ueberschrift der Karte, der EINE Satz ohne Markierung, der Kicker
         // (Einzahl/Mehrzahl getrennt: „1 ABSAETZE" waere falsch), die Zeile „Titel", der Textlink,
@@ -2003,7 +2033,16 @@
         sendTitle: "Send to KLARWERK",
         // JOB 2620 D5: the image clause moved into the measured note box (sendImagesNote) — one statement, not two.
         sendHint: "Send the chosen scope as a new knowledge DRAFT — with formatting (headings, lists, tables). Nothing is published automatically — you review everything in KLARWERK.",
-        sendCta: "Send as draft",
+        sendCta: "Send draft with the complete Word file",
+        captureOriginalTooLarge: "The original file exceeds the attachment size limit. Choose a smaller Word file.",
+        captureSelectionTooLong: "The selected passage is too long. Select a shorter passage.",
+        captureOriginalConflict: "The original evidence has changed. Open the existing draft in Klarwerk.",
+        captureOriginalSave: "Save this document as a .docx file, then send the selection again.",
+        captureOriginalUnavailable: "Word could not read the original file. Finish saving the document, then try again.",
+        captureOriginalChanged: "The selection changed. Review the text shown and send it again.",
+        captureOriginalRejected: "Klarwerk could not link the selection to the original file. Check the passage and try again.",
+        captureOriginalUnconfirmed: "The evidence was not confirmed. Check the draft in Klarwerk before sending again.",
+        captureOriginalSent: "Draft sent with DOCX and cited passage.",
         // JOB 3057 K2: the capture surface per Erfassen.dc.html — labels instead of explanations.
         captureCardTitle: "Capture selection",
         captureSelectionDraft: "Create knowledge draft",
@@ -2389,7 +2428,16 @@
         sendTitle: "Naar KLARWERK sturen",
         // JOB 2620 D5: de afbeeldingenclausule is verhuisd naar het gemeten kader (sendImagesNote) — één uitspraak, niet twee.
         sendHint: "Stuur de gekozen omvang als nieuw kennis-CONCEPT — met opmaak (koppen, lijsten, tabellen). Er wordt niets automatisch gepubliceerd — je controleert alles in KLARWERK.",
-        sendCta: "Als concept sturen",
+        sendCta: "Concept met volledig Word-bestand sturen",
+        captureOriginalTooLarge: "Het oorspronkelijke bestand is te groot voor een bijlage. Kies een kleiner Word-bestand.",
+        captureSelectionTooLong: "De geselecteerde passage is te lang. Selecteer een kortere passage.",
+        captureOriginalConflict: "Het oorspronkelijke bewijs is intussen gewijzigd. Open het bestaande concept in Klarwerk.",
+        captureOriginalSave: "Sla dit document op als .docx en verstuur de selectie opnieuw.",
+        captureOriginalUnavailable: "Word kon het oorspronkelijke bestand niet lezen. Rond het opslaan af en probeer het opnieuw.",
+        captureOriginalChanged: "De selectie is gewijzigd. Controleer de getoonde tekst en verstuur de selectie opnieuw.",
+        captureOriginalRejected: "Klarwerk kon de selectie niet koppelen aan het oorspronkelijke bestand. Controleer de passage en probeer het opnieuw.",
+        captureOriginalUnconfirmed: "Het bewijs is niet bevestigd. Controleer het concept in Klarwerk voordat je het opnieuw verstuurt.",
+        captureOriginalSent: "Concept met DOCX en citaat verstuurd.",
         // JOB 3057 K2: het vastleg-vlak volgens Erfassen.dc.html — labels in plaats van uitleg.
         captureCardTitle: "Selectie vastleggen",
         captureSelectionDraft: "Vastleggen als kennisconcept",
@@ -2814,6 +2862,8 @@
     var captureLeseLauf = 0;
     var captureAngeschlossen = false;
     var captureLetzterUmfang = "selection";
+    // Nur bis zur geklärten Antwort: ein weiterer Word-Export kann neue ZIP-Zeitstempel haben.
+    var offenerAuswahlversand = null;
     // JOB 3057 Runde 3 (BEN): jeder Sendelauf traegt eine Nummer und die Markierung, die beim
     // Senden auf der Karte stand. Ein Ruecklauf eines AELTEREN Laufs (inzwischen wurde erneut
     // gesendet) veraendert weder Karte noch Status noch Link; ein Ruecklauf des aktuellen Laufs
@@ -4098,7 +4148,10 @@
           var kontoId = user && typeof user.id === "string" ? user.id : null;
           var kontoGewechselt = klaraS4KontoId !== null && kontoId !== null && klaraS4KontoId !== kontoId;
           signedIn = name !== null;
-          if (!signedIn || kontoGewechselt) { klaraS4Verwerfen(); }
+          if (!signedIn || kontoGewechselt) {
+            offenerAuswahlversand = null;
+            klaraS4Verwerfen();
+          }
           klaraS4KontoId = signedIn ? kontoId : null;
           if (window.kwWordUi) window.kwWordUi.setAccount(signedIn ? user : null);
           // JOB 3093 Runde 3: der Bestandsstand („Haben wir das schon?") haengt an DIESER Sitzung —
@@ -4276,6 +4329,7 @@
         kicker.textContent = "";
         leer.className = "hidden";
         ergebnis.className = "";
+        document.getElementById("capture-gesendet").textContent = t(captureErgebnis.mitOriginal ? "captureOriginalSent" : "sendOk");
         var satz = bilderText(captureErgebnis.bilder);
         document.getElementById("capture-bilder-satz").textContent = satz;
         bilder.className = satz ? "" : "hidden";
@@ -4861,16 +4915,16 @@
     // erscheinen, obwohl sie es nicht ist. Die Bestaetigung gehoert dann zum gesendeten Inhalt und
     // steht als EIN Satz + EIN Knopf „Oeffnen" im Statusfeld; die Karte behaelt die neue Markierung.
     // Ohne `gesendet` (Aufruf am gehaltenen Zustand) gilt die aktuelle Markierung.
-    function zeigeEntwurfsErgebnis(url, bilder, gesendet) {
+    function zeigeEntwurfsErgebnis(url, bilder, gesendet, mitOriginal) {
       var signatur = typeof gesendet === "string" ? gesendet : captureMarkierung.join("\n");
       if (signatur !== captureMarkierung.join("\n")) {
         captureErgebnis = null;
         renderCapture();
         var satz = bilderText(bilder);
-        showSendStatus("ok", t("sendOk") + (satz ? " " + satz : ""), "open", url);
+        showSendStatus("ok", t(mitOriginal ? "captureOriginalSent" : "sendOk") + (satz ? " " + satz : ""), "open", url);
         return;
       }
-      captureErgebnis = { url: url, bilder: bilder || null };
+      captureErgebnis = { url: url, bilder: bilder || null, mitOriginal: Boolean(mitOriginal) };
       captureGesendet = signatur;
       document.getElementById("open-link").href = url;
       document.getElementById("capture-bilder-link").href = url;
@@ -5148,6 +5202,8 @@
       // und genau in dieser Wartezeit klickt ein Mensch ein zweites Mal.
       captureSendeLauf = {};
       var lauf = captureSendeLauf;
+      var sendekonto = klaraS4KontoId;
+      if (scope !== "selection") { offenerAuswahlversand = null; }
       // JOB 3594 K2b RUNDE 2 (BEN, Korrekturpflicht 1) — DER SATZ STEHT, BEVOR WORD GEFRAGT WIRD.
       // Bis Runde 1 wurde `sendBusy` erst in `finish` gesetzt, also NACH dem Word-Zugriff (und nach
       // dem Nachholen der Bilder). Bei einem langsamen Word sah der Mensch in genau dieser Spanne
@@ -5189,6 +5245,30 @@
         // seit dieser Runde schon am Eingang von `sendeEntwurf` — ein zweites Setzen waere eine
         // zweite Stelle fuer denselben Zustand und koennte den ersten nur noch wiederholen.
         // R-0169 (Nacharbeit 5): die im Dokument gespeicherte Kennung reist mit (falls vorhanden).
+        if (scope === "selection") {
+          if (captureAbsaetze(text).join("\n") !== gesendeteMarkierung) {
+            showSendStatus("warn", t("captureOriginalChanged"), "retry");
+            captureMarkierungLesen();
+            return;
+          }
+          liesOriginalDateiname(function (name) {
+            if (!sendeLaufAktuell(lauf)) { return; }
+            if (!name) { showSendStatus("warn", t("captureOriginalSave"), "retry"); return; }
+            var original = { name: name, quote: text, prepared: prepared, konto: sendekonto };
+            original.schluessel = JSON.stringify([sendekonto, name, text, prepared.title, bereichWahl, stufeWahl, gespeicherteDokumentkennung()]);
+            if (offenerAuswahlversand && offenerAuswahlversand.schluessel === original.schluessel) {
+              posteDocxEntwurf(offenerAuswahlversand.nutzlast, lauf, gesendeteMarkierung, original);
+              return;
+            }
+            offenerAuswahlversand = null;
+            holeGanzeDatei(function (bytes) {
+              sendeDocxDatei(bytes, titelWunsch, lauf, gesendeteMarkierung, original);
+            }, function () {
+              if (sendeLaufAktuell(lauf)) { showSendStatus("warn", t("captureOriginalUnavailable"), "retry"); }
+            });
+          });
+          return;
+        }
         prepared.payload = mitEntwurfsVorgang(mitDokumentkennung(prepared.payload, gespeicherteDokumentkennung()));
         fetch("/api/drafts", {
           method: "POST",
@@ -5284,7 +5364,9 @@
           function () { readWholeDocument(mitBildern); },
         );
       } else {
-        readSelection(mitBildern);
+        readSelection(mitBildern, function () {
+          if (sendeLaufAktuell(lauf)) { showSendStatus("warn", t("sendError", { detail: "Word-API" }), "retry"); }
+        });
       }
     }
 
@@ -5367,7 +5449,7 @@
     // Die Antwort nennt die Bildzahl ausdruecklich (`imagesEmbedded`/`imagesTotal`), damit die
     // Meldung EHRLICH ist — „(n Bilder)" statt „fertig". Ein Verlust wird mit der VORHANDENEN
     // Meldung `sendImagesMissing` gemeldet, nicht mit einer neu erfundenen.
-    function sendeDocxDatei(bytes, titelWunsch, lauf, gesendeteMarkierung) {
+    function sendeDocxDatei(bytes, titelWunsch, lauf, gesendeteMarkierung, original) {
       if (!sendeLaufAktuell(lauf)) { return; }
       // JOB 3594 K2b RUNDE 2: auch hier stand `showSendStatus("busy", …)` — derselbe Grund wie im
       // Auswahl-Weg: der Satz steht seit dem Eingang von `sendeEntwurf`, und dieser Weg kommt nur
@@ -5378,7 +5460,7 @@
         b64 += String.fromCharCode.apply(null, bytes.subarray(i, i + block));
       }
       var koerper = {
-        name: (dokumentName() || "Dokument") + ".docx",
+        name: original ? original.name : (dokumentName() || "Dokument") + ".docx",
         data: window.btoa(b64),
       };
       // JOB 3057 K2: ein von Hand gesetzter Titel reist als `title` mit (DocxDraftRequest.title,
@@ -5387,9 +5469,27 @@
       if (titel.length > 0) { koerper.title = titel; }
       if (captureStufeGewaehlt()) { koerper.confidentiality = captureStufeGewaehlt(); } // R-0632: nur echte Wahl
       // R-0169 (Nacharbeit 5): dieselbe Dokumentkennung wie im Auswahl-Weg.
+      if (original) {
+        var auswahl = JSON.parse(original.prepared.payload);
+        if (original.konto) { koerper.expectedOwner = original.konto; }
+        koerper.title = auswahl.title;
+        koerper.category = auswahl.category;
+        koerper.confidentiality = auswahl.confidentiality;
+        koerper.selection = { quote: original.quote, statement: auswahl.statement, bodyHtml: auswahl.bodyHtml };
+      }
       var gespeicherteKennung = gespeicherteDokumentkennung();
       if (gespeicherteKennung) { koerper.dokumentId = gespeicherteKennung; }
-      var nutzlast = mitEntwurfsVorgang(koerper);
+      posteDocxEntwurf(mitEntwurfsVorgang(koerper), lauf, gesendeteMarkierung, original);
+    }
+
+    function posteDocxEntwurf(nutzlast, lauf, gesendeteMarkierung, original) {
+      if (!sendeLaufAktuell(lauf)) { return; }
+      if (original && (!signedIn || original.konto !== klaraS4KontoId)) {
+        offenerAuswahlversand = null;
+        showSendStatus("warn", t("sendAuth"), "login");
+        return;
+      }
+      if (original) { offenerAuswahlversand = { schluessel: original.schluessel, nutzlast: nutzlast }; }
       fetch("/api/drafts/from-docx", {
         method: "POST",
         credentials: "include",
@@ -5400,18 +5500,41 @@
           if (!sendeLaufAktuell(lauf)) { return null; }
           var draftKind = classifyDraftResponse(res.status);
           if (draftWasCreated(draftKind)) { return res.json(); }
-          showSendStatus("warn", draftFailureText(draftKind, res), draftKind === "auth" ? "login" : "retry");
+          if (original && res.status < 500) { offenerAuswahlversand = null; }
+          if (original && (res.status === 413 || res.status === 409)) {
+            return res.json().catch(function () { return {}; }).then(function (problem) {
+              if (!sendeLaufAktuell(lauf)) { return null; }
+              var key = problem.error === "DOCX_TOO_LARGE" ? "captureOriginalTooLarge"
+                : problem.error === "SELECTION_TOO_LONG" ? "captureSelectionTooLong"
+                : res.status === 409 ? "captureOriginalConflict" : "";
+              showSendStatus("warn", key ? t(key) : draftFailureText(draftKind, res), res.status === 409 ? null : "retry");
+              return null;
+            });
+          }
+          var fehler = original && (res.status === 400 || res.status === 422 || res.status === 415)
+            ? t("captureOriginalRejected") : draftFailureText(draftKind, res);
+          showSendStatus("warn", fehler, draftKind === "auth" ? "login" : "retry");
           if (draftKind === "auth") { checkSession(); }
           return null;
         })
         .then(function (draft) {
+          if (draft && original && (!signedIn || original.konto !== klaraS4KontoId)) {
+            if (sendeLaufAktuell(lauf)) { showSendStatus("warn", t("sendAuth"), "login"); }
+            return;
+          }
+          if (draft && original && !bestaetigterAuswahlbeleg(draft, original.quote)) {
+            if (sendeLaufAktuell(lauf)) { showSendStatus("warn", t("captureOriginalUnconfirmed")); }
+            return;
+          }
           if (draft) { merkeDokumentkennung(draft); }
           if (!draft || !sendeLaufAktuell(lauf)) { return; }
+          if (original) { offenerAuswahlversand = null; }
           hideSendStatus();
           // NIE mehr behaupten als angekommen ist, und nie weniger: `docxBilderBefund` liest die
           // Bildzahlen DIESER Antwort — Verlust, Verkleinerung, behaltene Originale und die echten
           // Ausfaelle — und ist die EINZIGE Stelle, die den Bilder-Satz dieses Wegs bildet.
-          zeigeEntwurfsLink(draft.id, docxBilderBefund(draft), gesendeteMarkierung);
+          var bilder = original ? bilderBilanz(original.prepared) : docxBilderBefund(draft);
+          zeigeEntwurfsLink(draft.id, bilder, gesendeteMarkierung, Boolean(original));
           meldeUngesicherteDokumentkennung();
         })
         .catch(function (err) {
@@ -5435,35 +5558,49 @@
     // der eigene Bau daneben passt. Dann stand der Ausdruck im KOMMENTAR dieser Funktion und
     // zählte als drittes Vorkommen mit. Der Wächter liest den Quelltext, nicht den Sinn — also
     // steht er hier nirgends ausgeschrieben.
-    function zeigeEntwurfsLink(draftId, bilder, gesendet) {
+    function bestaetigterAuswahlbeleg(draft, quote) {
+      var payload = draft.payload || {};
+      var objekt = Array.isArray(payload.anchorDocuments) && payload.anchorDocuments[0];
+      if (!draft.id || draft.selectionEvidence !== true || !objekt || !objekt.objectId || !Array.isArray(payload.pendingSources)) {
+        return false;
+      }
+      var teile = payload.pendingSources.filter(function (quelle) {
+        return quelle && quelle.sourceProvider === "word_selection" && quelle.objectId === objekt.objectId && typeof quelle.excerpt === "string";
+      });
+      return teile.length > 0 && teile.map(function (quelle) { return quelle.excerpt; }).join("") === quote;
+    }
+
+    function zeigeEntwurfsLink(draftId, bilder, gesendet, mitOriginal) {
       zeigeEntwurfsErgebnis(
         window.location.origin + "/capture/frontdoor?draft=" + encodeURIComponent(draftId),
         bilder,
-        gesendet
+        gesendet,
+        mitOriginal
       );
     }
 
-    // Umfang "Markierter Text" — WP-SHIP8-FINAL (bens Bedingung 4, EIN Auswahl-Snapshot):
-    // ZUERST (und im Erfolgsfall AUSSCHLIESSLICH) der HTML-Zugriff; der Klartext wird DARAUS
-    // abgeleitet (wordHtmlToPlainText). Zwei getrennte Office-Aufrufe konnten inkonsistente
-    // Staende liefern, wenn sich die Auswahl zwischen den Aufrufen aenderte (Titel/Statement
-    // passten dann nicht zum Body). FALLBACK ohne HTML-Faehigkeit (aeltere Hosts, dokumentiert):
-    // EIN einzelner Text-Aufruf — ebenfalls ein einzelner konsistenter Zugriff, ohne Formatierung.
-    function readSelection(done) {
-      Office.context.document.getSelectedDataAsync(Office.CoercionType.Html, function (htmlResult) {
-        if (htmlResult.status === Office.AsyncResultStatus.Succeeded) {
-          var html = String(htmlResult.value || "");
-          done(wordHtmlToPlainText(html), html, "sendEmpty");
-          return;
-        }
-        Office.context.document.getSelectedDataAsync(Office.CoercionType.Text, function (textResult) {
-          if (textResult.status !== Office.AsyncResultStatus.Succeeded) {
-            showSendStatus("warn", t("sendError", { detail: "Word-API" }), "retry");
-            return;
-          }
-          done(String(textResult.value || ""), "", "sendEmpty");
-        });
-      });
+    // Word liefert Text und HTML derselben Range in einer Abfrage. Für den Beleg zählt der
+    // Originaltext einschließlich Satzzeichen und Abständen, unabhängig von der HTML-Darstellung.
+    function readSelection(done, fehlschlag) {
+      function nurText() {
+        try {
+          Office.context.document.getSelectedDataAsync(Office.CoercionType.Text, function (result) {
+            if (result.status !== Office.AsyncResultStatus.Succeeded) { fehlschlag(); return; }
+            done(String(result.value || ""), "", "sendEmpty");
+          });
+        } catch (_) { fehlschlag(); }
+      }
+      if (!window.Word || typeof Word.run !== "function") { nurText(); return; }
+      try {
+        Word.run(function (context) {
+          var range = context.document.getSelection();
+          range.load("text");
+          var markup = typeof range.getHtml === "function" ? range.getHtml() : null;
+          return context.sync().then(function () {
+            return { text: String(range.text || ""), html: String(markup && markup.value || "") };
+          });
+        }).then(function (snapshot) { done(snapshot.text, snapshot.html, "sendEmpty"); }, nurText);
+      } catch (_) { nurText(); }
     }
 
     // Umfang "Ganzes Dokument": Word.run — body.text + body.getHtml() in EINEM context.sync-Batch,

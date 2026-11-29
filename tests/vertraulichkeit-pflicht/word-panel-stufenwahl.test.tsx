@@ -53,7 +53,7 @@ let docxAufrufe: DocxAufruf[];
 let markierungsAufrufe: DocxAufruf[];
 /** Was Word als Markierung meldet — leer heißt: nichts markiert (Ausgangslage aller P-Fälle). */
 let markierung = "";
-const MARKIERUNG = "Nach dem Anfahren zehn Sekunden warten, dann die Pumpe entlüften.";
+const MARKIERUNG = "Ventil bei Überdruck schließen.";
 
 const zuhoerer: Array<{ ziel: EventTarget; typ: string; fn: EventListenerOrEventListenerObject }> =
   [];
@@ -99,15 +99,10 @@ function bruecke(): void {
       ...(typeof init?.body === "string" ? { payload: init.body } : {}),
     });
     if (url === "/api/drafts/from-docx") {
-      docxAufrufe.push({
-        body: JSON.parse(String(init?.body)) as Record<string, unknown>,
-        status: res.statusCode,
-        antwort: res.body ? (JSON.parse(res.body) as Record<string, unknown>) : {},
-      });
-    }
-    if (url === "/api/drafts" && methode === "POST") {
-      markierungsAufrufe.push({
-        body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+      const body = JSON.parse(String(init?.body));
+      const aufrufe = body.selection ? markierungsAufrufe : docxAufrufe;
+      aufrufe.push({
+        body,
         status: res.statusCode,
         antwort: res.body ? (JSON.parse(res.body) as Record<string, unknown>) : {},
       });
@@ -122,7 +117,7 @@ function officeAttrappe(): void {
   (window as unknown as { Office?: unknown }).Office = {
     context: {
       document: {
-        url: "",
+        url: "sample.docx",
         addHandlerAsync() {},
         getSelectedDataAsync(t: string, fn: (r: { status: string; value: string }) => void) {
           // Nacharbeit 11: mit Markierung liefert Word sie als Text bzw. als HTML-Absatz.
@@ -337,7 +332,7 @@ describe("R-0632 · die drei Stufen im Panel, je ein Klick, bis zum gespeicherte
     markierung = MARKIERUNG;
     await ladeTaskpane();
     const aufruf = await markierungEinreichen();
-    expect(aufruf.body.origin).toBe("word_addin");
+    expect(aufruf.body.selection).toMatchObject({ quote: MARKIERUNG });
     expect(Object.keys(aufruf.body)).not.toContain("confidentiality");
     const gespeichert = await gespeicherterEntwurf(String(aufruf.antwort.id));
     expect(gespeichert.confidentiality).toBe("intern");

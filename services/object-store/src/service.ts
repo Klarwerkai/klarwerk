@@ -43,6 +43,8 @@ export interface PutObjectInput {
   owner?: string;
   /** An welchen Entwurf das Objekt (vorläufig) gebunden ist. */
   draftId?: string;
+  /** Internes Word-Original des serverseitig bestätigten Auswahlentwurfs. */
+  wordSelection?: { quoteSha256: string };
   /** BPA-17: privates Folgeprodukt dieses Wissensobjekts (s. `ObjectLifecycle.privatQuelle`). */
   privatQuelle?: string;
   /** Nur interne Erzeuger; der eigene Inhalts-SHA wird hier aus den gespeicherten Bytes gebildet. */
@@ -97,6 +99,7 @@ export class ObjectStore {
     const lifecycle: ObjectLifecycle = {
       purpose: input.purpose ?? "unknown",
       ...(input.owner?.trim() ? { owner: input.owner.trim() } : {}),
+      ...(input.wordSelection ? { wordSelection: input.wordSelection } : {}),
       ...(input.draftId?.trim() ? { draftId: input.draftId.trim() } : {}),
       ...(input.privatQuelle?.trim() ? { privatQuelle: input.privatQuelle.trim() } : {}),
       ...(ableitungBytes

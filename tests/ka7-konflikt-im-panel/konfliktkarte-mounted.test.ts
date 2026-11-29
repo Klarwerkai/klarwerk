@@ -20,6 +20,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   type FakeReplyInit,
   type KlaraPanel,
+  bestaetigterWordEntwurf,
   createKlaraPanel,
   reply,
 } from "../app/klara-panel-fixture";
@@ -133,6 +134,7 @@ function aufbauen(opt: Aufbau): KlaraPanel {
     string,
     FakeReplyInit | ((url: string, init: Record<string, unknown> | undefined) => FakeReplyInit)
   > = {
+    "/api/drafts/from-docx": reply(201, bestaetigterWordEntwurf("d-1", opt.selection ?? MEMO)),
     "/api/klara/sessions": reply(200, SITZUNG),
     "/api/klara/ai-status":
       opt.aiStatus ??
@@ -152,7 +154,7 @@ function aufbauen(opt: Aufbau): KlaraPanel {
       return typeof opt.checkText === "function" ? opt.checkText(body) : opt.checkText;
     },
   };
-  return createKlaraPanel({ routes, selectionText: opt.selection ?? MEMO });
+  return createKlaraPanel({ routes, docxDatei: {}, selectionText: opt.selection ?? MEMO });
 }
 
 /**
@@ -423,7 +425,9 @@ describe("KA7 · Einreichen mit offenem Konflikt (Lieferung 4)", () => {
 
     panel.sendSelection();
     await panel.flush();
-    expect(panel.calls.some((c) => c.url === "/api/drafts" && c.method === "POST")).toBe(true);
+    expect(panel.calls.some((c) => c.url === "/api/drafts/from-docx" && c.method === "POST")).toBe(
+      true,
+    );
     // Nach dem Senden bleibt der Widerspruch sichtbar — als bewusst eingereicht.
     expect(panel.q("#ka7-einreich-hinweis")?.className).not.toContain("hidden");
     expect(panel.text("#ka7-einreich-hinweis")).toContain("Bewusst eingereicht");
@@ -431,7 +435,7 @@ describe("KA7 · Einreichen mit offenem Konflikt (Lieferung 4)", () => {
     // Und die Konfliktkarte im Fragen-Reiter steht weiter.
     expect(panel.q("#ka7-liste li")?.getAttribute("data-quelle")).toBe("regel-1");
     // Der Entwurf ist derselbe Weg wie immer — keine zweite Nutzlast, kein Zusatzfeld aus KA7.
-    const entwurf = panel.calls.find((c) => c.url === "/api/drafts");
+    const entwurf = panel.calls.find((c) => c.url === "/api/drafts/from-docx");
     expect(String(entwurf?.body)).not.toContain("ka7");
   });
 
@@ -550,7 +554,9 @@ describe("KA7 · Runde 6 — nicht belastbare Prüfung und erhaltener Befund", (
 
     panel.sendSelection();
     await panel.flush();
-    expect(panel.calls.some((c) => c.url === "/api/drafts" && c.method === "POST")).toBe(true);
+    expect(panel.calls.some((c) => c.url === "/api/drafts/from-docx" && c.method === "POST")).toBe(
+      true,
+    );
     expect(panel.q("#ka7-einreich-hinweis")?.className).not.toContain("hidden");
     hinweis = panel.text("#ka7-einreich-hinweis");
     expect(hinweis).toContain("Bewusst eingereicht");
@@ -797,7 +803,9 @@ describe("KA7 · Runde 7 — Teil-Ausfall mit neuen Treffern", () => {
 
     panel.sendSelection();
     await panel.flush();
-    expect(panel.calls.some((c) => c.url === "/api/drafts" && c.method === "POST")).toBe(true);
+    expect(panel.calls.some((c) => c.url === "/api/drafts/from-docx" && c.method === "POST")).toBe(
+      true,
+    );
     hinweis = panel.text("#ka7-einreich-hinweis");
     expect(hinweis).toContain("Bewusst eingereicht");
     expect(hinweis).toContain("Homeoffice-Regelung");

@@ -67,6 +67,8 @@ export interface ObjectLifecycle {
   owner?: string;
   /** Bindung an einen Entwurf, solange noch kein Wissensobjekt existiert. */
   draftId?: string;
+  /** Das Word-Original darf ausschließlich mit seinem Auswahlentwurf eingereicht werden. */
+  wordSelection?: { quoteSha256: string };
   /** Bis zu diesem Zeitpunkt (ISO) gilt das Objekt NIE als Waise, auch ohne jede Referenz. */
   retainUntil: string;
   /**

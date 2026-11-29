@@ -16,6 +16,9 @@ vi.mock("../../apps/web/src/api/auth", () => ({
 
 vi.mock("../../apps/web/src/api/endpoints", () => ({
   endpoints: {
+    ko: {
+      createFromDocument: vi.fn(async () => ({ id: "gast-wlan", version: 1 })),
+    },
     drafts: {
       get: vi.fn(),
       create: vi.fn(async () => ({ id: "d-neu", payload: {} })),
@@ -45,6 +48,7 @@ import { AuthProvider } from "../../apps/web/src/app/AuthContext";
 // kein Test-Ersatz.
 import { ImageDescribeProvider } from "../../apps/web/src/app/ImageDescribeContext";
 import { NavGuardProvider } from "../../apps/web/src/app/NavGuardContext";
+import { RoleProvider } from "../../apps/web/src/app/RoleContext";
 import { ToastProvider } from "../../apps/web/src/app/ToastContext";
 import { CaptureFrontDoor } from "../../apps/web/src/pages/CaptureFrontDoor";
 
@@ -85,7 +89,7 @@ function mount(url: string): void {
                     null,
                     createElement(Route, {
                       path: "/capture/frontdoor",
-                      element: createElement(CaptureFrontDoor),
+                      element: createElement(RoleProvider, null, createElement(CaptureFrontDoor)),
                     }),
                   ),
                 ),
@@ -136,6 +140,61 @@ describe("WP-KLARA-2 Befund 1: /capture/frontdoor?draft=<id> öffnet den Entwurf
     // „Entwürfe" ist genau dieser Entwurf als der offene hervorgehoben.
     const mehr = container.querySelector<HTMLButtonElement>('[data-testid="blatt-werkzeug-mehr"]');
     expect(mehr).not.toBeNull();
+  });
+
+  it("öffnet die Word-Markierung im Entwurf und reicht sie mit derselben Originaldatei ein", async () => {
+    const anchor = {
+      objectId: "137c46fc-0171-4c55-bd8e-e57e536dade1",
+      name: "Gast-WLAN.docx",
+      mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    };
+    const excerpt = "Guest Wi-Fi must not provide access to the internal staff network.";
+    const draftId = "word-gast-wlan";
+    const updatedAt = "2026-11-29T07:00:00Z";
+    getMock.mockResolvedValue({
+      id: draftId,
+      originalAuthor: "u1",
+      updatedAt,
+      payload: {
+        origin: "word_addin",
+        title: "Gast-WLAN",
+        statement: excerpt,
+        bodyHtml: `<p>${excerpt}</p>`,
+        category: "Technical",
+        confidentiality: "intern",
+        anchorDocuments: [{ key: "word-original", ...anchor }],
+        pendingSources: [
+          {
+            anchorKey: "word-original",
+            objectId: anchor.objectId,
+            sourceProvider: "word_selection",
+            label: anchor.name,
+            excerpt,
+          },
+        ],
+      },
+    });
+
+    mount(`/capture/frontdoor?draft=${draftId}`);
+    await settle();
+    const summary = container.querySelector<HTMLElement>("details > summary");
+    expect(summary?.textContent).toContain(anchor.name);
+    await act(async () => summary?.click());
+    const evidence = container.querySelector("details[open]");
+    expect(evidence?.querySelector("blockquote")?.textContent).toBe(excerpt);
+    expect(evidence?.querySelector("a")?.getAttribute("download")).toBe(anchor.name);
+    const submit = container.querySelector<HTMLButtonElement>('[data-testid="blatt-einreichen"]');
+    expect(submit?.disabled).toBe(false);
+    await act(async () => submit?.click());
+    await settle();
+    expect(endpoints.ko.createFromDocument).toHaveBeenCalledWith(
+      expect.objectContaining({
+        draftId,
+        expectedUpdatedAt: updatedAt,
+        documents: [{ anchor, points: [{ label: anchor.name, excerpt }] }],
+      }),
+    );
+    expect(endpoints.drafts.promote).not.toHaveBeenCalled();
   });
 
   it("unbekannter/fremder Entwurf → ehrliche Meldung, die Seite bleibt normal benutzbar", async () => {

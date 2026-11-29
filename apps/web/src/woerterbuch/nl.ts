@@ -5662,6 +5662,8 @@ const nl: typeof de = {
   "fd.confirmOpenDraft":
     "Een ander concept openen? De niet-opgeslagen inhoud van dit blad wordt vervangen.",
   "fd.errSaveFailed": "Opslaan mislukt.",
+  "fd.downloadOriginal": "Origineel bestand downloaden",
+  "fd.wordPassage": "Gemarkeerde passage in ‘{{name}}’",
   "fd.errLoadFailed": "Het concept kon niet worden geladen. Er is niets opgeslagen.",
   "erfassen.laden.nichtBereit":
     "Het concept wordt opgehaald. Tot het er is, neemt dit blad niets aan — anders zou de geladen tekst overschrijven wat jij hebt geschreven.",

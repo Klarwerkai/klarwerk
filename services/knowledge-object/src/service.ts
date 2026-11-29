@@ -749,6 +749,8 @@ export interface DocumentAppendSourceInput {
  * Blocks; sie steht hier, damit sie niemand für eine Zusage hält.
  */
 export interface DocumentBundleInput {
+  /** Der Server hat die wörtliche Markierung am Original geprüft. */
+  verbatimEvidence?: boolean;
   anchor: DocumentAppendAnchorInput;
   /** Die Belegstellen aus GENAU diesem Dokument. Leer ist ein Fehler, keine leere Übernahme. */
   sources: readonly DocumentAppendSourceInput[];
@@ -3224,13 +3226,18 @@ export class KoService {
         ...(doc.anchor.size !== undefined ? { size: doc.anchor.size } : {}),
       };
       attachments.push(attachment);
-      for (const source of doc.sources) {
+      // Die Entwurfsablage zerlegt lange Word-Markierungen in kurze Auszüge. Die fachliche
+      // Quelle bleibt eine einzige Auswahl, deren vollständigen Wortlaut die Route geprüft hat.
+      const originalPassage: readonly DocumentAppendSourceInput[] = doc.verbatimEvidence
+        ? [{ label: doc.anchor.name, excerpt: doc.sources.map((part) => part.excerpt).join("") }]
+        : doc.sources;
+      for (const source of originalPassage) {
         const provider = source.provider?.trim() ? source.provider.trim() : null;
         const built: KoSource = {
           id: this.genId(),
           label: (source.label as string).trim(),
           url: safeSourceUrl(source.url),
-          excerpt: source.excerpt?.trim() ? source.excerpt.trim() : null,
+          excerpt: doc.verbatimEvidence ? (source.excerpt ?? null) : source.excerpt?.trim() || null,
           kind: "external",
           peerValidated: false,
           ...(provider ? { provider } : {}),
