@@ -59,7 +59,11 @@ import {
   type VorlagenEinreichungPort,
   VorlagenSpaceFehler,
 } from "../vorlagen";
-import { WordSelectionError, createWordSelectionDraft } from "../word-selection-draft";
+import {
+  type DocxDraftRequest,
+  WordSelectionError,
+  createWordSelectionDraft,
+} from "../word-selection-draft";
 
 // AUFTRAG-mega19 Block B: EXPORTIERT, damit die Composition-Root den Entwurfs-Zugang der
 // Dokumentübernahme (ko-routes, `DraftPromotionSource`) aus DERSELBEN Regel bildet. Zwei
@@ -420,27 +424,7 @@ export function pruefeDocxBildgrenzen(
  */
 const WORD_UEBERNAHME_STANDARD = "intern" as const;
 
-/** Was das Panel schickt: die `.docx` als Base64 plus die Angaben, die es ohnehin kennt. */
-export interface DocxDraftRequest {
-  expectedOwner?: string;
-  category?: string;
-  selection?: { quote: string; statement: string; bodyHtml: string };
-  /** Dateiname, für Titel und Formatprüfung. */
-  name?: string;
-  /** Die `.docx`-Bytes, Base64-kodiert. */
-  data: string;
-  /** Titelvorschlag des Panels; ohne ihn wird der Dateiname genommen. */
-  title?: string;
-  /**
-   * R-0632: die im Panel mit einem Klick GEWÄHLTE Stufe. Fehlt sie, entsteht der Entwurf wie
-   * bisher ohne Stufe — „nicht gewählt" wird nicht als Wahl ausgegeben, und das Einreichen fragt
-   * danach (Q3). Ein gesetzter, aber unbekannter Wert wird mit 400 abgewiesen, nie geraten.
-   */
-  confidentiality?: unknown;
-  /** R-0169 (Nacharbeit 5): die im Word-Dokument gespeicherte Dokumentkennung, falls vorhanden. */
-  dokumentId?: string;
-  operationId?: string;
-}
+export type { DocxDraftRequest } from "../word-selection-draft";
 
 // Der Bildzähler zählt EINZELNE eingebettete Bilder — `data:image/…;base64,` je `<img>`. Er zählt
 // nicht `<img>`-Tags: ein `<img src="https://…">` wäre kein übernommenes Bild.

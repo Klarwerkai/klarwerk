@@ -4,7 +4,27 @@ import { CaptureError, type CaptureService, DRAFT_LIMITS, type DraftPayload } fr
 import { createOperationFingerprint, isValidConfidentiality } from "../../knowledge-object";
 import { MAX_OBJECT_BYTES, type ObjectStore } from "../../object-store";
 import { kernaussageAusKlartext, sanitizeHtml } from "../../structure";
-import type { DocxDraftRequest } from "./routes/capture-routes";
+/** Was das Panel schickt: die `.docx` als Base64 plus die Angaben, die es ohnehin kennt. */
+export interface DocxDraftRequest {
+  expectedOwner?: string;
+  category?: string;
+  selection?: { quote: string; statement: string; bodyHtml: string };
+  /** Dateiname, für Titel und Formatprüfung. */
+  name?: string;
+  /** Die `.docx`-Bytes, Base64-kodiert. */
+  data: string;
+  /** Titelvorschlag des Panels; ohne ihn wird der Dateiname genommen. */
+  title?: string;
+  /**
+   * R-0632: die im Panel mit einem Klick GEWÄHLTE Stufe. Fehlt sie, entsteht der Entwurf wie
+   * bisher ohne Stufe — „nicht gewählt" wird nicht als Wahl ausgegeben, und das Einreichen fragt
+   * danach (Q3). Ein gesetzter, aber unbekannter Wert wird mit 400 abgewiesen, nie geraten.
+   */
+  confidentiality?: unknown;
+  /** R-0169 (Nacharbeit 5): die im Word-Dokument gespeicherte Dokumentkennung, falls vorhanden. */
+  dokumentId?: string;
+  operationId?: string;
+}
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
