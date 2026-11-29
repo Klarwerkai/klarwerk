@@ -179,6 +179,7 @@ describe("JOB 3064 · H5 · das Funktionsinventar — jeder umgezogene Block hat
       });
       const ko = await services.ko.create({
         title: "Profile in Spritzzonen",
+        confidentiality: "intern",
         statement:
           "Offene, ablaufende Profile sind zu bevorzugen; vollverschweisste Hohlprofile sind in Spritzzonen zu vermeiden.",
         type: "best_practice",

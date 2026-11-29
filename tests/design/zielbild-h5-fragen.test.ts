@@ -26,7 +26,7 @@ const t = i18n.getFixedT("de");
 
 const WURZEL = resolve(process.cwd());
 const DIST = resolve(WURZEL, "apps/web/dist");
-const ZIELBILD = "/Users/peterkohnert/klarwerk_steuerung/design/klarwerk/Fragen.dc.html";
+const ZIELBILD = resolve(WURZEL, "docs/design/entwuerfe/klarwerk/Fragen.dc.html");
 const ORIGIN = "http://klarwerk.test";
 
 const TITEL = "Profile in Spritzzonen";
@@ -295,6 +295,7 @@ describe("JOB 3064 · H5 · die Fragenfläche gegen `Fragen.dc.html` — die ech
       // quellengebunden, also gibt es ohne Grundlage keine Antwortkarte zu messen.
       const ko = await services.ko.create({
         title: TITEL,
+        confidentiality: "intern",
         statement: AUSSAGE,
         type: "best_practice",
         category: "Konstruktion",
@@ -533,17 +534,19 @@ describe("JOB 3064 · H5 · die Fragenfläche gegen `Fragen.dc.html` — die ech
   });
 
   // ---- Das Frage-Feld unten (Z.45–48) -------------------------------------------------------------
-  it("V11 · feld: Abstand 12px, Polster 14px 18px, Radius 14px, Grund weiss, Rahmen #E9E5DE", async () => {
+  it("V11 · feld: Abstand 12px, Polster 14px 18px, Radius 14px, Grund weiss, kontrastreiche Feldgrenze", async () => {
     const stil = zielStil(ziel, Z_FELD_A, Z_FELD_B);
     const p = zielProp(stil, "padding")?.split(" ") ?? [];
-    const [breite, , farbe] = zielProp(stil, "border")?.split(" ") ?? [];
+    const [breite] = zielProp(stil, "border")?.split(" ") ?? [];
     expect(await messen(sel?.feld, "gap")).toBe(zielProp(stil, "gap"));
     expect(await messen(sel?.feld, "padding-top")).toBe(p[0]);
     expect(await messen(sel?.feld, "padding-left")).toBe(p[1]);
     expect(await messen(sel?.feld, "border-radius")).toBe(zielProp(stil, "border-radius"));
     expect(await messen(sel?.feld, "background-color")).toBe(kanon(zielProp(stil, "background")));
     expect(await messen(sel?.feld, "border-top-width")).toBe(breite);
-    expect(await messen(sel?.feld, "border-top-color")).toBe(kanon(farbe ?? null));
+    // Das Feld verwendet seit der Kontrastkorrektur den kräftigeren Rand für
+    // Eingabeflächen. Die dekorative Haarlinie der Vorlage ist dafür zu blass.
+    expect(await messen(sel?.feld, "border-top-color")).toBe("rgba(82, 91, 107, 0.8)");
   });
   it("V12 · feld-schatten (Z.45, Sonde im selben Renderer)", async () => {
     expect(sichtbareSchatten(await messen(sel?.feld, "box-shadow"))).toBe(
@@ -898,6 +901,7 @@ describe("R-1580 · die Fragenfläche bedient: Quelle öffnen, Kopieren, Rückme
       });
       const ko = await services.ko.create({
         title: TITEL,
+        confidentiality: "intern",
         statement: AUSSAGE,
         type: "best_practice",
         category: "Konstruktion",

@@ -68,13 +68,14 @@ export function FrageFeld({
   const { t } = useTranslation();
   return (
     <form
-      className={`${lage === "unten" ? "order-3 mt-auto " : ""}flex items-center gap-3 rounded-[14px] border border-hairline bg-surface px-[18px] py-3.5 shadow-tile`}
+      className={`${lage === "unten" ? "order-3 mt-auto " : ""}flex min-w-0 items-center gap-1 rounded-[14px] border border-hairline bg-surface p-2 pl-3 shadow-tile focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-text sm:gap-3 sm:px-[18px] sm:py-3.5`}
       onSubmit={(e) => {
         e.preventDefault();
         onAbsenden();
       }}
     >
       <input
+        aria-label={t("nav.ask")}
         value={wert}
         onChange={(e) => onWert(e.target.value)}
         readOnly={nurLesen}
@@ -82,7 +83,7 @@ export function FrageFeld({
         aria-invalid={ungueltig}
         aria-describedby={beschreibungId}
         data-tutorial-ziel={FRAGEN_ZIEL.fragefeld}
-        className="min-w-0 flex-1 bg-transparent text-[16px] text-text outline-none placeholder:text-muted-2"
+        className="min-h-11 min-w-0 flex-1 bg-transparent text-[16px] text-text outline-none placeholder:text-muted-2"
       />
       {wert.trim().length === 0 ? (
         <button
@@ -112,7 +113,7 @@ export function FrageFeld({
       {diktat ? (
         <button
           type="button"
-          className={`shrink-0 rounded-btn p-0.5 transition-colors ${
+          className={`grid size-9 shrink-0 place-items-center rounded-btn sm:size-11 transition-colors ${
             diktat.laeuft ? "text-brand-text" : "text-muted-2 hover:text-text"
           }`}
           onClick={diktat.umschalten}
@@ -129,7 +130,7 @@ export function FrageFeld({
         <button
           type="button"
           data-testid="ask-sprachaufnahme"
-          className={`shrink-0 rounded-btn p-0.5 transition-colors ${
+          className={`grid size-9 shrink-0 place-items-center rounded-btn sm:size-11 transition-colors ${
             aufnahme.laeuft ? "text-brand-text" : "text-muted-2 hover:text-text"
           }`}
           onClick={aufnahme.umschalten}
@@ -153,7 +154,7 @@ export function FrageFeld({
         disabled={wartet || gesperrt || wert.trim().length === 0}
         title={sperrHinweis}
         data-tutorial-ziel={FRAGEN_ZIEL.absenden}
-        className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[50%] bg-ink text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+        className="relative grid size-11 shrink-0 place-items-center rounded-[50%] after:absolute after:inset-0 after:rounded-full sm:size-[34px] sm:after:-inset-[5px] bg-ink text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
       >
         <span className="sr-only">{t("ask.submit")}</span>
         {wartet ? (

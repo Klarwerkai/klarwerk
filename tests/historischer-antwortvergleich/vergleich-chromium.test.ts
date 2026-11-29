@@ -97,6 +97,9 @@ async function starten(sprache: keyof typeof sprachen, eingabe: string) {
   const feld = page.locator('[data-tutorial-ziel="fragen.fragefeld"]');
   await feld.fill(eingabe);
   await page.locator('[data-tutorial-ziel="fragen.absenden"]').click();
+  const vergleich = page.getByTestId("ask-vergleich");
+  expect(await vergleich.getAttribute("open")).toBeNull();
+  await vergleich.locator("summary").click();
   await page.getByTestId("ask-vergleich-stichtag").fill(stichtag);
   return { context, page };
 }

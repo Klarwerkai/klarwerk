@@ -72,6 +72,13 @@ interface Seite {
   addInitScript(script: string): Promise<void>;
   goto(url: string, opts?: Record<string, unknown>): Promise<unknown>;
   waitForFunction(fn: BrowserFn, arg?: unknown, opts?: Record<string, unknown>): Promise<unknown>;
+  waitForResponse(
+    url: string,
+    opts: { timeout: number },
+  ): Promise<{
+    status(): number;
+    json(): Promise<{ result?: { answered: boolean; citedSources?: string[] }; error?: string }>;
+  }>;
   evaluate<T>(fn: BrowserFn, arg?: unknown): Promise<T>;
   fill(selector: string, value: string): Promise<void>;
   click(selector: string): Promise<void>;
@@ -107,7 +114,7 @@ const MESSEN = `(zusatzSelektoren) => {
   const main = document.querySelector('main');
   if (!main) return null;
   const roh = main.innerText || '';
-  const rollen = ['h1', '[data-h5-zeile]', '[data-h5-kicker]', 'button', 'a', '[data-testid="legal-footer"]'].concat(zusatzSelektoren);
+  const rollen = ['h1', 'summary', '[data-h5-zeile]', '[data-h5-kicker]', 'button', 'a', '[data-testid="legal-footer"]'].concat(zusatzSelektoren);
   const abzug = [];
   for (const sel of rollen) {
     for (const el of main.querySelectorAll(sel)) {
@@ -149,6 +156,7 @@ function distDatei(pfadname: string): { body: Buffer; typ: string } {
 }
 
 describe("JOB 3064 · H5 · der Textmesser — kein Erklärtext im Sichtfeld von /start und /fragen", () => {
+  let profilId: string;
   beforeAll(async () => {
     try {
       if (!existsSync(join(DIST, "index.html"))) {
@@ -181,6 +189,8 @@ describe("JOB 3064 · H5 · der Textmesser — kein Erklärtext im Sichtfeld von
       });
       const ko = await services.ko.create({
         title: "Profile in Spritzzonen",
+        // Die Antwortsuche darf nur ausdrücklich interne Belege verwenden.
+        confidentiality: "intern",
         statement:
           "Offene, ablaufende Profile sind zu bevorzugen; vollverschweisste Hohlprofile sind in Spritzzonen zu vermeiden.",
         type: "best_practice",
@@ -188,7 +198,8 @@ describe("JOB 3064 · H5 · der Textmesser — kein Erklärtext im Sichtfeld von
         author: autorId,
         tags: ["Profile", "Spritzzone", "Hohlprofile"],
       } as never);
-      await services.ko.setValidationState((ko as { id: string }).id, {
+      profilId = ko.id;
+      await services.ko.setValidationState(profilId, {
         trust: 92,
         status: "validiert",
       });
@@ -291,7 +302,18 @@ describe("JOB 3064 · H5 · der Textmesser — kein Erklärtext im Sichtfeld von
       { timeout: 30_000 },
     );
     await s.fill('[data-testid="page-fragen"] form input', FRAGE);
-    await s.click('[data-testid="page-fragen"] form button[type="submit"]');
+    // Prüfe die neue Antwort dieses Aufrufs. Eine Wissenslücke oder Serverablehnung
+    // ist bereits ein Ergebnis und darf nicht als langsames Rendern erscheinen.
+    const [antwort] = await Promise.all([
+      s.waitForResponse(`${ORIGIN}/api/ask`, { timeout: 10_000 }),
+      s.click('[data-testid="page-fragen"] form button[type="submit"]'),
+    ]);
+    expect(antwort.status(), "HTTP-Status der Fragenroute").toBe(200);
+    const daten = await antwort.json();
+    expect(daten.result?.answered, "Die Profilfrage muss eine belegte Antwort liefern").toBe(true);
+    expect(daten.result?.citedSources, "Die angelegte Quelle muss die Antwort tragen").toContain(
+      profilId,
+    );
     await s.waitForFunction(
       fn(`() => !!document.querySelector('[data-testid="ask-answer"] .ask-answer-body')`),
       undefined,
@@ -372,6 +394,9 @@ describe("JOB 3064 · H5 · der Textmesser — kein Erklärtext im Sichtfeld von
     '[data-testid="ai-generated-notice"]',
     '[data-testid="ai-surface-notice"]',
     '[data-testid="ask-warnungen"]',
+    // Tatsächlicher Ergebnis- und Referenzprüfstand. Nur die Marken sind ausgenommen.
+    '[data-testid="ergebnis-stufe"]',
+    '[data-testid="quellenstatus-marke"]',
   ];
 
   it("T3 · /fragen nach einer Antwort: der Rest neben Frage, Antwort, Chips und Knöpfen ist ≤ 40 Zeichen", async () => {
@@ -385,6 +410,18 @@ describe("JOB 3064 · H5 · der Textmesser — kein Erklärtext im Sichtfeld von
       m.roh.length,
       "die Fragenfläche ist leer — die Messung wäre bedeutungslos",
     ).toBeGreaterThan(60);
+    const quelleImLesebereich = await (seite as Seite).evaluate<boolean>(
+      fn(`() => {
+        const karte = document.querySelector('[data-testid="ask-answer"]');
+        const text = karte?.querySelector('.ask-answer-body')?.getBoundingClientRect();
+        const quelle = karte?.querySelector('[data-testid="ask-quellen-chip"]')?.getBoundingClientRect();
+        return !!text && !!quelle && quelle.top >= text.bottom && quelle.bottom <= window.innerHeight;
+      }`),
+    );
+    expect(
+      quelleImLesebereich,
+      "Der Beleg der kurzen Antwort muss ohne Scrollen sichtbar sein",
+    ).toBe(true);
     expect(m.rest.length, `Erklärtext auf /fragen: „${m.rest}“`).toBeLessThanOrEqual(GRENZE);
   });
 

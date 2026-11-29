@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Copy, ThumbsUp, Volume2 } from "lucide-react";
+import { ArrowRight, Copy, FileText, Presentation, ThumbsUp, Volume2 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -1007,7 +1007,7 @@ export function Ask(): JSX.Element {
     ? answerReviewGuard(effective.grade, effective.carryingSources)
     : null;
   // R-0287: wie viele Warnkästen zu dieser Antwort gelten. Steht einer da, trägt die Antwortkarte
-  // den Warnblock `ask-warnungen` direkt hinter der Antwort.
+  // den sichtbaren Warnblock `ask-warnungen` bei Antwort und Quellen.
   const vorbehalte = [
     reviewGuard !== null,
     effective?.sourcesConflicted === true,
@@ -1370,6 +1370,14 @@ export function Ask(): JSX.Element {
       (referenzpruefung === null && referenzAbgelaufen),
     antwortFingerabdruck,
   });
+  const hatQuellenwiderspruch =
+    quellenGesamt === "gemischt" &&
+    referenzpruefung?.pruefId === bestaetigtFuer &&
+    referenzpruefung?.aussagen.some(
+      (aussage) =>
+        aussage.zustand === "widersprochen" ||
+        aussage.teile.some((teil) => teil.zustand === "widersprochen"),
+    );
   // REF-04 (K5): die Passage je Fundstelle, wie diese Antwort sie mitgeliefert hat (REF-01) —
   // aus dem Stand, der auch einen Neuaufbau der Seite übersteht (Befund nacharbeit-2).
   const auszugVon = (fundstelleId: string): string | undefined =>
@@ -2238,13 +2246,26 @@ export function Ask(): JSX.Element {
     // gilt weiter, und die Ergebnisfläche drängt sich nicht dazwischen.
     <div
       data-testid="page-fragen"
-      className="mx-auto flex min-h-full w-[800px] max-w-full flex-col gap-[22px] pb-8 pt-9"
+      className="mx-auto flex min-h-full w-full max-w-[800px] flex-col gap-4 pb-24 pt-6 sm:gap-[22px] sm:pb-8 sm:pt-9"
     >
       <div className="flex items-start justify-between gap-3">
-        {/* Zielbild Z.38: die gestellte Frage als gedämpfte Zeile — 14 px, Tinte-2. */}
-        <p data-testid="ask-fragezeile" className="min-w-0 flex-1 text-[14px] text-muted-2">
-          {asked}
-        </p>
+        <div className="min-w-0">
+          <h1 className="text-balance text-[30px] font-[600] leading-tight tracking-[-0.035em] text-text sm:text-[38px]">
+            {t(
+              antwortkarteSichtbar
+                ? "ask.export.answer"
+                : asked
+                  ? "nav.ask"
+                  : "start.konsole.frage",
+            )}
+          </h1>
+          <p
+            data-testid="ask-fragezeile"
+            className={`break-words text-[14px] text-muted-2 ${asked && asked !== q.trim() ? "mt-1" : "sr-only"}`}
+          >
+            {asked}
+          </p>
+        </div>
         {/* Das „…" gehört an die Antwortkarte (§5). Solange es keine gibt, steht es hier — genau
             EIN Menü ist zu jeder Zeit auf der Fläche, und „Mehr" ist von Anfang an erreichbar. */}
         {karteSichtbar && result?.answered ? null : (
@@ -2341,8 +2362,11 @@ export function Ask(): JSX.Element {
             data-testid="ask-gespraechsfaden"
             className="mb-2 flex flex-wrap items-start gap-x-3 gap-y-1 rounded-btn bg-page px-3 py-2 text-[12.5px] text-muted"
           >
-            <div className="min-w-0 flex-1">
-              <p>{t("fragenseite.fadenTitel")}</p>
+            <details className="min-w-0 flex-1">
+              <summary className="cursor-pointer rounded-btn font-semibold text-muted">
+                {t("fragenseite.verlauf")}
+              </summary>
+              <p className="mt-2">{t("fragenseite.fadenTitel")}</p>
               {fadenFrueher.length > 0 ? (
                 <ol className="mt-1 list-decimal pl-5 text-muted-2">
                   {fadenFrueher.map((frage) => (
@@ -2352,7 +2376,7 @@ export function Ask(): JSX.Element {
                   ))}
                 </ol>
               ) : null}
-            </div>
+            </details>
             <button
               type="button"
               data-testid="ask-gespraechsfaden-neu"
@@ -2363,58 +2387,69 @@ export function Ask(): JSX.Element {
             </button>
           </div>
         ) : null}
-        {/* produkt:20261010:fragen-pruefen-einstieg (K1): solange die Fläche leer ist, sagt sie
+        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <p data-testid="ask-ki-flaechensatz" className="m-0">
+            <AiSurfaceNotice />
+          </p>
+          <details className="min-w-0 text-[13px] text-muted open:basis-full">
+            <summary className="cursor-pointer rounded-btn py-1 font-semibold hover:text-text">
+              {t("fragenseite.optionen")}
+              {fragekontextZumSenden(fragekontext)
+                ? ` · ${[fragekontext.werk, fragekontext.schicht, fragekontext.rolle].filter(Boolean).join(" · ")}`
+                : null}
+            </summary>
+            <div className="my-2 rounded-[12px] border border-hairline bg-surface p-3">
+              {/* produkt:20261010:fragen-pruefen-einstieg (K1): solange die Fläche leer ist, sagt sie
             zuerst, was sie tut und was der erste Schritt ist — und führt zu den fiktiven
             Beispielen. Mit Antwort, Abruf, Fehler, Faden oder aufgenommener Arbeit entfällt der
             Block; dann trägt der Antwortvertrag den einen nächsten Schritt. */}
-        {zeigeFragenEinstieg({
-          hatErgebnis: result !== null,
-          wartet: ask.isPending,
-          fehler: ask.isError && !wartenAbgebrochen,
-          fadenLaenge: faden.length,
-          wiederaufnahme: Boolean(wiederaufnahme),
-        }) ? (
-          <FragenEinstieg
-            beispieleOffen={beispiele}
-            onBeispiele={() => setBeispiele((v) => !v)}
-            beispieleId="ask-beispiele"
-            beispielKnopf={q.trim().length === 0}
-          />
-        ) : null}
-        {/* R-0603: der KI-Hinweis DIESER Fläche — dauerhaft, ohne Griff, vor der ersten Frage.
-            Er behauptet keine Erzeugung (R-0604); die steht an der Antwort, gebunden an die
-            Servermarke. ÜBER dem Feld, weil zwischen Feld und Antwort nichts stehen darf (R-0286). */}
-        <p data-testid="ask-ki-flaechensatz" className="m-0 mb-2">
-          <AiSurfaceNotice />
-        </p>
-        {/* produkt:20261010:fragen-pruefen-einstieg (K2): beide Angaben sind ausdrücklich
+              {zeigeFragenEinstieg({
+                hatErgebnis: result !== null,
+                wartet: ask.isPending,
+                fehler: ask.isError && !wartenAbgebrochen,
+                fadenLaenge: faden.length,
+                wiederaufnahme: Boolean(wiederaufnahme),
+              }) ? (
+                <FragenEinstieg
+                  beispieleOffen={beispiele}
+                  onBeispiele={() => setBeispiele((v) => !v)}
+                  beispieleId="ask-beispiele"
+                  beispielKnopf={q.trim().length === 0}
+                />
+              ) : null}
+              {/* produkt:20261010:fragen-pruefen-einstieg (K2): beide Angaben sind ausdrücklich
             OPTIONAL und als Gruppe so benannt — sie konkurrieren nicht mehr gleichrangig mit der
             ersten Frage. Beide bleiben zugeklappt eingehängt (ihr Zustand überlebt Auf-/Zuklappen,
             Fehler und neue Fragen), und ein gesetzter Fragekontext bleibt in der Kopfzeile sichtbar. */}
-        {/* `<fieldset>`/`<legend>` statt `role="group"`: dieselbe Gruppierung über das
+              {/* `<fieldset>`/`<legend>` statt `role="group"`: dieselbe Gruppierung über das
             semantische Element (Biome a11y/useSemanticElements), ohne Browser-Rahmen. */}
-        <fieldset data-testid="ask-optionale-angaben" className="m-0 min-w-0 border-0 p-0">
-          <legend className="mb-1 p-0 font-mono text-micro uppercase tracking-wider text-muted-2">
-            {t(FRAGEN_EINSTIEG_KEYS.optionalTitel)}
-          </legend>
-          {/* R-1633: „Ich frage für" Werk/Schicht/Rolle — gleich passende Quellen dieses Orts
+              <fieldset data-testid="ask-optionale-angaben" className="m-0 min-w-0 border-0 p-0">
+                <legend className="sr-only">{t(FRAGEN_EINSTIEG_KEYS.optionalTitel)}</legend>
+                {/* R-1633: „Ich frage für" Werk/Schicht/Rolle — gleich passende Quellen dieses Orts
             stehen vorn; nichts wird ausgeblendet. Zugeklappt, solange niemand es braucht. */}
-          <FragekontextWahl wert={fragekontext} onWert={setFragekontext} kos={kos.data ?? []} />
-          {/* R-1628: „Was wäre, wenn …" — welche Wissensobjekte an die bisherige Bedingung gebunden
+                <FragekontextWahl
+                  wert={fragekontext}
+                  onWert={setFragekontext}
+                  kos={kos.data ?? []}
+                />
+                {/* R-1628: „Was wäre, wenn …" — welche Wissensobjekte an die bisherige Bedingung gebunden
             sind, welche die neue ausschließen und welche für beide belegt sind (ohne KI, aus dem
             geladenen Bestand; zugeklappt). „Mit Klara durchspielen" stellt den Wechsel als Frage
             über DENSELBEN Submit wie Feld und Chips — Quellenpflicht und KI-Sperre inklusive. */}
-          <Bedingungswechsel
-            kos={kos.data}
-            fehler={kos.isError}
-            onDurchspielen={askExample}
-            kiVerfuegbar={answerAi.available}
-            kiSperrHinweis={!answerAi.available ? t(aiHintKey) : undefined}
-            wartet={ask.isPending}
-            wert={szenario}
-            onWert={setSzenario}
-          />
-        </fieldset>
+                <Bedingungswechsel
+                  kos={kos.data}
+                  fehler={kos.isError}
+                  onDurchspielen={askExample}
+                  kiVerfuegbar={answerAi.available}
+                  kiSperrHinweis={!answerAi.available ? t(aiHintKey) : undefined}
+                  wartet={ask.isPending}
+                  wert={szenario}
+                  onWert={setSzenario}
+                />
+              </fieldset>
+            </div>
+          </details>
+        </div>
         <FrageFeld
           wert={q}
           onWert={setQ}
@@ -2955,7 +2990,7 @@ export function Ask(): JSX.Element {
                   // stehen dann am selben Element — welche gewinnt, entschiede die Reihenfolge im
                   // erzeugten Stylesheet, nicht die Absicht. Der Zielbildwert (Z.39) wird deshalb
                   // ausdrücklich gesetzt.
-                  className="print-area relative mt-0 flex flex-col gap-4 !rounded-[14px] border-hairline px-7 py-6 shadow-tile"
+                  className="print-area relative mt-0 flex min-w-0 flex-col gap-3 !rounded-[14px] border-hairline px-4 py-4 shadow-tile sm:gap-4 sm:px-7 sm:py-6"
                   data-testid="ask-answer"
                   {...(antwortStufe === "entwurf" ? { "data-reasoner-entwurf": "" } : {})}
                 >
@@ -2964,7 +2999,7 @@ export function Ask(): JSX.Element {
                     text={result.answer ?? ""}
                     quellen={result.sources.length}
                     tragend={tragendeNummern}
-                    className="ask-answer-body text-[17px] leading-[1.6] text-text"
+                    className="ask-answer-body min-w-0 break-words pr-9 text-[17px] leading-[1.6] text-text"
                   />
                   {/* JOB 3366: nur bei belegtem Abbruch (Serverfeld), nie geraten. Begründung an
                     `AbbruchBefund` in api/types.ts. */}
@@ -2985,6 +3020,81 @@ export function Ask(): JSX.Element {
                       Bestätigung, sonst sichtbar Entwurf mit dem Prüfstand. */}
                     <QuellenStatusMarke gesamt={quellenGesamt} />
                   </p>
+                  {/* ==========================================================================
+                    DIE QUELLEN-CHIPS (Zielbild Z.42) — „n · Titel", getrennt durch eine Linie.
+                    ==========================================================================
+                    Die Ziffer ist KEINE neue Nummerierung: sie ist die Position der Quelle in
+                    `result.sources`, und genau diese Position markiert das Modell im Antworttext
+                    (`citedSourceIds`, services/reasoner/src/provider-model.ts:450 liest `[n]`
+                    gegen dieselbe Reihenfolge zurück). Chip und Fußnote im Text meinen dasselbe.
+                    §6 — DER ZUSTAND HÄNGT AM CHIP, NICHT AN EINEM SATZ: ein ungelöster Konflikt
+                    färbt den Punkt rot, eine nicht validierte Quelle gelb. Ist der Status der
+                    Quelle UNBEKANNT (das Wissensobjekt liegt der Fläche nicht vor), steht KEIN
+                    Punkt — „unbekannt" ist etwas anderes als „in Ordnung", und die volle Auskunft
+                    dazu steht im Info-Blatt unter „Mehr". */}
+                  {chipQuellen.length > 0 ? (
+                    <section
+                      data-testid="ask-quellen-chips"
+                      aria-labelledby="ask-quellen-titel"
+                      className="flex min-w-0 flex-col items-start gap-2 border-t border-hairline pt-3.5"
+                    >
+                      <h2
+                        id="ask-quellen-titel"
+                        data-testid="ask-quellen-ueberschrift"
+                        className="text-[14px] font-semibold text-text"
+                      >
+                        {t(chipQuellen.length === 1 ? "fragenseite.quelle" : "fragenseite.quellen")}
+                      </h2>
+                      <div className="flex w-full min-w-0 flex-wrap gap-2">
+                        {sichtbareChips.map((s) => {
+                          const punkt = chipPunkt(s);
+                          return (
+                            <Link
+                              key={s.id}
+                              // Quellrückweg samt Belegstelle: `quellenHref` (dort begründet).
+                              to={quellenHref(s.id)}
+                              data-testid="ask-quellen-chip"
+                              data-tutorial-ziel={FRAGEN_ZIEL.quellenchip}
+                              className={`${QUELLEN_CHIP_KLASSE} kw-antwort-quelle min-h-11 max-w-full`}
+                            >
+                              {/* JOB 3267 Q1 — DER PUNKT SAGT, WAS ER ZEIGT: er nennt den Prüfstand
+                              mit seinem eigenen Wort; die Verwendung steht daneben in der
+                              Plakette. Seit FE-003 der gemeinsame Baustein `QuellenChipInhalt`
+                              (Begründung dort) — das Tutorial zeigt denselben Chip. */}
+                              <QuellenChipInhalt
+                                punkt={punkt}
+                                punktHinweis={
+                                  s.conflictLimited
+                                    ? t("conflict.impact.hint")
+                                    : s.pruefstandHinweis
+                                }
+                                pruefstand={s.pruefstand}
+                                nummer={s.nummer}
+                                label={s.label}
+                                verwendung={s.verwendung}
+                              />
+                              <ArrowRight
+                                size={14}
+                                aria-hidden="true"
+                                className="shrink-0 text-muted-2"
+                              />
+                            </Link>
+                          );
+                        })}
+                        {weitereChips > 0 ? (
+                          <button
+                            type="button"
+                            data-testid="ask-quellen-chip-mehr"
+                            aria-label={t("ask.quellen.weitere", { count: weitereChips })}
+                            onClick={() => setAlleChips(true)}
+                            className={`${QUELLEN_CHIP_KLASSE} min-h-11 max-w-full`}
+                          >
+                            +{weitereChips}
+                          </button>
+                        ) : null}
+                      </div>
+                    </section>
+                  ) : null}
                   {/* ==========================================================================
                     R-0287 / R-0286 — DIE WARNUNG STEHT VOLLSTÄNDIG DIREKT HINTER DER ANTWORT.
                     ==========================================================================
@@ -3092,11 +3202,6 @@ export function Ask(): JSX.Element {
                     direkt an der Antwort — Lage, Begründung, Vertrauenswert mit Herleitung, je
                     tragender Quelle Stand und Verantwortung, bei Widerspruch beide Seiten. Eine zur
                     Lücke herabgestufte leere Antwort (`leereAntwortAlsLuecke`) trägt sie nicht. */}
-                  {result.answered &&
-                  result.belastbarkeit &&
-                  result.belastbarkeit.lage !== "wissensluecke" ? (
-                    <Belastbarkeit b={result.belastbarkeit} />
-                  ) : null}
                   {/* REF-02 (Ben nacharbeit-3): die Referenzprüfung der Quellen — je Aussage ein
                     Zustand mit Fundstelle und Begründung, getrennte Aktualitäts-/Konflikthinweise
                     und sichtbar „nicht prüfbar" bei Ausfall, Zeitlimit oder verweigerter Freigabe. */}
@@ -3119,82 +3224,51 @@ export function Ask(): JSX.Element {
                       {t("referenzpruefung.abgelaufen")}
                     </output>
                   ) : null}
-                  {referenzpruefung && bestaetigtFuer === referenzpruefung.pruefId ? (
-                    <Referenzpruefung
-                      ergebnis={referenzpruefung}
-                      aussageTexte={aussageTexte}
-                      titelVon={(id) => (kos.data ?? []).find((k) => k.id === id)?.title}
-                      wissenHref={(id, fassung) =>
-                        demoHref(`/wissen/${encodeURIComponent(id)}?fassung=${fassung}`, params)
-                      }
-                      onErneut={() => referenzErneut.mutate(referenzpruefung.pruefId)}
-                      erneutLaeuft={referenzErneut.isPending}
-                      laeuft={referenzLaeuft}
-                      fehler={
-                        referenzErneut.isError &&
-                        referenzErneut.variables === referenzpruefung.pruefId
-                      }
-                      antwortFingerabdruck={antwortFingerabdruck}
-                      auszugVon={auszugVon}
-                    />
-                  ) : null}
-                  {/* ==========================================================================
-                    DIE QUELLEN-CHIPS (Zielbild Z.42) — „n · Titel", getrennt durch eine Linie.
-                    ==========================================================================
-                    Die Ziffer ist KEINE neue Nummerierung: sie ist die Position der Quelle in
-                    `result.sources`, und genau diese Position markiert das Modell im Antworttext
-                    (`citedSourceIds`, services/reasoner/src/provider-model.ts:450 liest `[n]`
-                    gegen dieselbe Reihenfolge zurück). Chip und Fußnote im Text meinen dasselbe.
-                    §6 — DER ZUSTAND HÄNGT AM CHIP, NICHT AN EINEM SATZ: ein ungelöster Konflikt
-                    färbt den Punkt rot, eine nicht validierte Quelle gelb. Ist der Status der
-                    Quelle UNBEKANNT (das Wissensobjekt liegt der Fläche nicht vor), steht KEIN
-                    Punkt — „unbekannt" ist etwas anderes als „in Ordnung", und die volle Auskunft
-                    dazu steht im Info-Blatt unter „Mehr". */}
-                  {chipQuellen.length > 0 ? (
-                    <div
-                      data-testid="ask-quellen-chips"
-                      className="flex flex-wrap gap-2 border-t border-hairline pt-3.5"
+                  {(result.belastbarkeit && result.belastbarkeit.lage !== "wissensluecke") ||
+                  (referenzpruefung && bestaetigtFuer === referenzpruefung.pruefId) ? (
+                    <details
+                      className="min-w-0 border-t border-hairline pt-1"
+                      data-testid="ask-pruefdetails"
                     >
-                      {sichtbareChips.map((s) => {
-                        const punkt = chipPunkt(s);
-                        return (
-                          <Link
-                            key={s.id}
-                            // Quellrückweg samt Belegstelle: `quellenHref` (dort begründet).
-                            to={quellenHref(s.id)}
-                            data-testid="ask-quellen-chip"
-                            data-tutorial-ziel={FRAGEN_ZIEL.quellenchip}
-                            className={QUELLEN_CHIP_KLASSE}
-                          >
-                            {/* JOB 3267 Q1 — DER PUNKT SAGT, WAS ER ZEIGT: er nennt den Prüfstand
-                              mit seinem eigenen Wort; die Verwendung steht daneben in der
-                              Plakette. Seit FE-003 der gemeinsame Baustein `QuellenChipInhalt`
-                              (Begründung dort) — das Tutorial zeigt denselben Chip. */}
-                            <QuellenChipInhalt
-                              punkt={punkt}
-                              punktHinweis={
-                                s.conflictLimited ? t("conflict.impact.hint") : s.pruefstandHinweis
-                              }
-                              pruefstand={s.pruefstand}
-                              nummer={s.nummer}
-                              label={s.label}
-                              verwendung={s.verwendung}
-                            />
-                          </Link>
-                        );
-                      })}
-                      {weitereChips > 0 ? (
-                        <button
-                          type="button"
-                          data-testid="ask-quellen-chip-mehr"
-                          aria-label={t("ask.quellen.weitere", { count: weitereChips })}
-                          onClick={() => setAlleChips(true)}
-                          className={QUELLEN_CHIP_KLASSE}
-                        >
-                          +{weitereChips}
-                        </button>
-                      ) : null}
-                    </div>
+                      <summary
+                        className={`cursor-pointer rounded-btn py-2 text-[13px] font-semibold ${hatQuellenwiderspruch ? "text-trust-crit-text" : "text-muted hover:text-text"}`}
+                      >
+                        {t(
+                          hatQuellenwiderspruch
+                            ? "fragenseite.widerspruchPruefen"
+                            : "fragenseite.pruefdetails",
+                        )}
+                      </summary>
+                      <div className="flex flex-col gap-3">
+                        {result.answered &&
+                        result.belastbarkeit &&
+                        result.belastbarkeit.lage !== "wissensluecke" ? (
+                          <Belastbarkeit b={result.belastbarkeit} />
+                        ) : null}
+                        {referenzpruefung && bestaetigtFuer === referenzpruefung.pruefId ? (
+                          <Referenzpruefung
+                            ergebnis={referenzpruefung}
+                            aussageTexte={aussageTexte}
+                            titelVon={(id) => (kos.data ?? []).find((k) => k.id === id)?.title}
+                            wissenHref={(id, fassung) =>
+                              demoHref(
+                                `/wissen/${encodeURIComponent(id)}?fassung=${fassung}`,
+                                params,
+                              )
+                            }
+                            onErneut={() => referenzErneut.mutate(referenzpruefung.pruefId)}
+                            erneutLaeuft={referenzErneut.isPending}
+                            laeuft={referenzLaeuft}
+                            fehler={
+                              referenzErneut.isError &&
+                              referenzErneut.variables === referenzpruefung.pruefId
+                            }
+                            antwortFingerabdruck={antwortFingerabdruck}
+                            auszugVon={auszugVon}
+                          />
+                        ) : null}
+                      </div>
+                    </details>
                   ) : null}
                   {/* R-1633 — „Sichtbar im UI": wofür gewichtet wurde und wie jede herangezogene
                     Quelle dazu passt. Nur wenn mit Fragekontext gefragt wurde; die Passung sagt
@@ -3414,7 +3488,7 @@ export function Ask(): JSX.Element {
                     Alle drei rufen unverändert `copyAnswer` / `downloadAnswer` / `printAnswer`.
                     R-0287 (Nacharbeit 2): Review-Hinweis, Konflikt-Hinweis, unbekannter
                     Konfliktstand und Prüfvorbehalt standen hier im Blatt. Sie stehen jetzt
-                    vollständig und genau einmal in der Antwortkarte direkt hinter der Antwort
+                    vollständig und genau einmal in der Antwortkarte bei den Quellen
                     (`ask-warnungen`) — hier steht keiner mehr ein zweites Mal. */}
                         {/* AUFTRAG-mega39 BLOCK D2: die Liste erschien bis mega38 IMMER — und wiederholte
                   dabei Eintrag für Eintrag die Quellenliste darunter, unter einem Namen
@@ -3877,27 +3951,26 @@ export function Ask(): JSX.Element {
         ) : null}
       </div>
 
-      {/* R-0347: der Weg zu Fragen an ein EIGENES Dokument — eine ruhige Zeile unter der
-          Ergebnisfläche, damit Feld und Antwort oben unverändert stehen (R-0286). */}
-      <p data-testid="ask-dokumentfragen-einstieg" className="text-[12.5px] text-muted">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-hairline pt-3 text-[13px] text-muted">
         <Link
+          data-testid="ask-dokumentfragen-einstieg"
           to="/fragen/dokument"
-          className="font-semibold text-brand-text underline-offset-2 hover:underline"
+          title={t("dokumentfragen.einstiegHinweis")}
+          className="inline-flex min-h-9 items-center gap-2 rounded-btn hover:text-brand-text"
         >
+          <FileText size={15} aria-hidden="true" />
           {t("dokumentfragen.einstieg")}
-        </Link>{" "}
-        · {t("dokumentfragen.einstiegHinweis")}
-      </p>
-      {/* BPA-16: der Weg zu Rückmeldungen aus einer Besprechung — zur Folie und zur Gesprächsstelle. */}
-      <p data-testid="ask-besprechungen-einstieg" className="text-[12.5px] text-muted">
+        </Link>
         <Link
+          data-testid="ask-besprechungen-einstieg"
           to="/besprechungen"
-          className="font-semibold text-brand-text underline-offset-2 hover:underline"
+          title={t("besprechungen.einstiegHinweis")}
+          className="inline-flex min-h-9 items-center gap-2 rounded-btn hover:text-brand-text"
         >
+          <Presentation size={15} aria-hidden="true" />
           {t("besprechungen.einstieg")}
-        </Link>{" "}
-        · {t("besprechungen.einstiegHinweis")}
-      </p>
+        </Link>
+      </div>
 
       {/* ============================================================================================
           „MEHR" — DASSELBE SEITENBLATT, WENN ES (NOCH) KEINE ANTWORT GIBT.

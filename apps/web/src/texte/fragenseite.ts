@@ -21,6 +21,12 @@ export default {
   praefix: "fragenseite.",
   legacySchluessel: [],
   de: {
+    "fragenseite.widerspruchPruefen": "Widerspruch zur Quelle – Aussagen prüfen",
+    "fragenseite.quelle": "Quelle",
+    "fragenseite.quellen": "Quellen",
+    "fragenseite.optionen": "Frageoptionen",
+    "fragenseite.pruefdetails": "Prüfdetails",
+    "fragenseite.verlauf": "Frageverlauf",
     "fragenseite.rechtepruefung":
       "Deine Zugriffsrechte haben sich geändert. Die gespeicherte Antwortkopie wurde entfernt. Deine Eingabe und deine Fragen bleiben erhalten. Frage erneut für eine aktuelle Antwort.",
     "fragenseite.wiederaufnahmeBeides":
@@ -33,6 +39,12 @@ export default {
     "fragenseite.neuFragen": "Neu fragen",
   },
   en: {
+    "fragenseite.widerspruchPruefen": "Source contradicts the answer – review statements",
+    "fragenseite.quelle": "Source",
+    "fragenseite.quellen": "Sources",
+    "fragenseite.optionen": "Question options",
+    "fragenseite.pruefdetails": "Verification details",
+    "fragenseite.verlauf": "Question history",
     "fragenseite.rechtepruefung":
       "Your access rights have changed. The stored answer copy has been removed. Your input and questions are preserved. Ask again for a current answer.",
     "fragenseite.wiederaufnahmeBeides":
@@ -45,6 +57,12 @@ export default {
     "fragenseite.neuFragen": "Ask again",
   },
   nl: {
+    "fragenseite.widerspruchPruefen": "Bron spreekt het antwoord tegen – bekijk de uitspraken",
+    "fragenseite.quelle": "Bron",
+    "fragenseite.quellen": "Bronnen",
+    "fragenseite.optionen": "Vraagopties",
+    "fragenseite.pruefdetails": "Controledetails",
+    "fragenseite.verlauf": "Eerdere vragen",
     "fragenseite.rechtepruefung":
       "Je toegangsrechten zijn gewijzigd. De opgeslagen antwoordkopie is verwijderd. Je invoer en vragen blijven behouden. Vraag opnieuw voor een actueel antwoord.",
     "fragenseite.wiederaufnahmeBeides":

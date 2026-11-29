@@ -125,6 +125,13 @@ async function tabBis(s: H4Stand, sel: string, max = 200): Promise<boolean> {
   return false;
 }
 
+async function oeffnePruefdetails(s: H4Stand): Promise<void> {
+  const griff = '[data-testid="ask-pruefdetails"] > summary';
+  expect(await tabBis(s, griff), "Prüfdetails sind mit Tab erreichbar").toBe(true);
+  await s.seite.keyboard.press("Enter");
+  await s.seite.waitForFunction(DA, '[data-testid="ask-pruefdetails"][open]');
+}
+
 describe("REF-04 · Antwortstatus, bedient in Chromium", () => {
   beforeAll(async () => {
     try {
@@ -182,6 +189,7 @@ describe("REF-04 · Antwortstatus, bedient in Chromium", () => {
       expect(await s.seite.evaluate<string | null>(MARKE)).toBe("quellen_geprueft");
       expect(await s.seite.evaluate<boolean>(UEBERLAUF)).toBe(false);
 
+      await oeffnePruefdetails(s);
       expect(await tabBis(s, KNOPF)).toBe(true);
       await s.seite.keyboard.press("Enter");
       await s.seite.waitForFunction(DA, DETAIL_SEL, { timeout: 15_000 });
@@ -214,6 +222,7 @@ describe("REF-04 · Antwortstatus, bedient in Chromium", () => {
     await fragen(s, "Welche Halterungen und Profile sind zu bevorzugen?");
     await s.seite.waitForFunction(DA, NICHT_PRUEFBAR, { timeout: 45_000 });
     expect(await s.seite.evaluate<string | null>(MARKE)).toBe("nicht_abgeschlossen");
+    await oeffnePruefdetails(s);
     const naechster = await s.seite.evaluate<string>(NAECHSTER);
     expect(naechster).toContain("Nächster Schritt");
     expect(naechster).toContain("erneut anstoßen");

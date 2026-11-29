@@ -1880,11 +1880,16 @@ function gebundeneSachbegriffe(question: string): string[] {
   return [...new Set(gebunden)];
 }
 
+// Dies sind ganze Frageanfänge. Einzelne Wörter wie „geld“ dürfen als Sachbegriff stehen bleiben.
+const NL_FRAGEANFANG = /^(?:hoe\s+zit\s+het\s+met|wat\s+geldt\s+voor)\s+/iu;
+
 export function undVerknuepfteFragebegriffe(question: string): string[] {
-  const praefix = KA6_AUFTRAGSPRAEFIXE.find((text) => question.startsWith(text));
+  const eingabe = question.trimStart();
+  const praefix =
+    KA6_AUFTRAGSPRAEFIXE.find((text) => eingabe.startsWith(text)) ??
+    eingabe.match(NL_FRAGEANFANG)?.[0];
   if (praefix) {
-    // Genau einmal abtrennen; der ganze Rest behält die bisherige Sach- und Ankerbindung.
-    const rest = gebundeneSachbegriffe(question.slice(praefix.length));
+    const rest = gebundeneSachbegriffe(eingabe.slice(praefix.length));
     if (rest.length > 0) return rest;
   }
   // Ohne Sachrest keine neue leere Bindung: die ursprüngliche Eingabe bleibt gebunden.

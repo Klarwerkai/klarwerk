@@ -297,14 +297,17 @@ export function WissensstandVergleichBereich({
   const aktuell = passt ? vergleich.data : null;
   const laeuft = passt && vergleich.isPending;
   return (
-    <section
+    <details
       data-testid="ask-vergleich"
       aria-labelledby="ask-vergleich-titel"
       className="print-hide basis-full rounded-[10px] border border-hairline bg-surface p-3"
     >
-      <p id="ask-vergleich-titel" className="text-[13px] font-semibold text-text">
+      <summary
+        id="ask-vergleich-titel"
+        className="cursor-pointer rounded-btn text-[13px] font-semibold text-muted hover:text-text"
+      >
         {t("antwortvergleich.titel")}
-      </p>
+      </summary>
       <p className="mt-0.5 text-[12px] text-muted">{t("antwortvergleich.erklaerung")}</p>
       <div className="mt-2 flex flex-wrap items-end gap-2">
         <label className="flex flex-col text-[11.5px] text-muted-2">
@@ -345,6 +348,6 @@ export function WissensstandVergleichBereich({
       {aktuell ? (
         <WissensstandVergleichAnzeige vergleich={aktuell} wissenHref={wissenHref} />
       ) : null}
-    </section>
+    </details>
   );
 }

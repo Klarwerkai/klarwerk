@@ -904,6 +904,28 @@ body.klara-inspect * {
   text-overflow: ellipsis;
 }
 
+/* In der mobilen Leseansicht teilen sich Titel und Prüfstand die Breite.
+   Der freie Streifen hält auch den Pfeil neben der angedockten Assistenz bedienbar. */
+@media (max-width: 639px) {
+  .kw-antwort-quelle {
+    display: grid;
+    grid-template-columns: 0.875rem minmax(0, 1fr) 0.875rem;
+    row-gap: 0.2rem;
+  }
+  body:has(.kw-assistenz-figur) .kw-antwort-quelle {
+    max-width: calc(100% - 4.75rem);
+  }
+  .kw-antwort-quelle > [data-testid="ask-quellen-chip-verwendung"] {
+    grid-column: 2 / 4;
+    grid-row: 2;
+    justify-self: start;
+  }
+  .kw-antwort-quelle > svg:last-child {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+
 .klara-zeiger {
   outline: 3px solid rgb(var(--kw-brand));
   outline-offset: 4px;

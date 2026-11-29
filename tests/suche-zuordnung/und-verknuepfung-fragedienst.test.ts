@@ -29,6 +29,7 @@ const VORLAGE: Omit<CreateKoInput, "title" | "statement"> = {
   type: "best_practice",
   category: "Technik",
   author: "anna",
+  confidentiality: "intern",
 };
 
 async function stapel() {
@@ -83,6 +84,19 @@ describe("R-0473 · welche Fragebegriffe gebunden sind", () => {
     expect(undVerknuepfteFragebegriffe("hängt der Speiseplan aus?")).toEqual(
       queryTokens("hängt Speiseplan"),
     );
+  });
+
+  it("bindet beim niederländischen Frageeinstieg alle Sachbegriffe, auch zusätzliche Bedingungen", () => {
+    const quelle = "Guest Wi-Fi at Cedar Quay is separate from the staff network.";
+    for (const beginn of ["Hoe zit het met", "Wat geldt voor"]) {
+      expect(decktAlleFragebegriffe(`${beginn} guest Wi-Fi in Cedar Quay?`, quelle)).toBe(true);
+      expect(
+        decktAlleFragebegriffe(`${beginn} guest Wi-Fi in Cedar Quay tijdens onderhoud?`, quelle),
+      ).toBe(false);
+      expect(decktAlleFragebegriffe(`${beginn} de portiersloge?`, quelle)).toBe(false);
+      expect(undVerknuepfteFragebegriffe(`${beginn}?`).length).toBeGreaterThan(0);
+    }
+    expect(decktAlleFragebegriffe("Beschikbaar geld in Cedar Quay?", quelle)).toBe(false);
   });
 
   it("R-0278-Nacharbeit: „dient“, „hoch“, „many“ sind Fragegerüst — die Sachbegriffe bleiben gebunden", () => {
