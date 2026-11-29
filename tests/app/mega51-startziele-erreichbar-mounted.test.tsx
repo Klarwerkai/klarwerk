@@ -169,7 +169,7 @@ describe("mega51 A · die Startseite bietet einer Expertin keinen Weg an, den de
       const karte = container.querySelector('[data-testid="h5-fuerdich"]');
       const zeilen = [...(karte?.querySelectorAll('[data-testid="h5-fuerdich-zeile"]') ?? [])];
       expect(zeilen).toHaveLength(2);
-      expect(zeilen[0]?.querySelector("a") ?? zeilen[0]).toHaveProperty("tagName", "A");
+      expect(zeilen[0]?.tagName).toBe("A");
       expect(zeilen[0]?.getAttribute("href")).toBe("/wissen/lesbar");
       expect(zeilen[0]?.textContent).toContain("Eigener Bibliothekseintrag");
       expect(zeilen[1]?.textContent).toContain("Hinweis ohne Sprungziel");

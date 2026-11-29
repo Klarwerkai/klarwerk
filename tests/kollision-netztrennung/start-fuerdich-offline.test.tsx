@@ -80,7 +80,8 @@ const box = vi.hoisted(() => ({
 vi.mock("../../apps/web/src/api/auth", () => ({
   authApi: {
     status: vi.fn(async () => ({ needsSetup: false, oidcEnabled: false })),
-    me: vi.fn(async () => ({ id: "u1", name: "Eva", email: "e@x.de", role: "experte" })),
+    // Der zu prüfende persönliche Befund führt zu /duplikate (ab Prüferrolle).
+    me: vi.fn(async () => ({ id: "u1", name: "Eva", email: "e@x.de", role: "controller" })),
     logout: vi.fn(async () => ({})),
   },
 }));
