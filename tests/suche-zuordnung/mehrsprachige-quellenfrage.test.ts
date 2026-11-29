@@ -213,6 +213,37 @@ describe("Wortlautbindung der semantischen Suche", () => {
       ),
     ).toMatchObject({ answered: true, citedSources: [ref.id] });
   });
+  it.each([
+    ["nl", "nadat de chef mondeling ja heeft gezegd", "guest Wi-Fi", false],
+    ["en", "after their supervisor gives a nod", "guest Wi-Fi", false],
+    ["de", "wenn ein Kollege den Bildschirm beobachtet", "guest Wi-Fi", false],
+    ["en", "while the router is being replaced", "guest Wi-Fi", false],
+    ["de", "wenn ein Techniker sie begleitet", "accompanied by a network technician", true],
+  ] as const)(
+    "bindet den behaupteten Umstand an den Bedingungssatz (%s, %s)",
+    async (locale, umstand, beleg, erwartet) => {
+      const original =
+        "Only while accompanied by a network technician, visitors can use guest Wi-Fi.";
+      const model = new ModelProvider({
+        name: "test",
+        complete: async () =>
+          JSON.stringify({
+            stellen: ["S1.1"],
+            bedingungen: [{ frage: umstand, beleg }],
+          }),
+      });
+      const result = await model.answer(
+        `${umstand}?`,
+        [{ ...ref, statement: original }],
+        locale,
+        false,
+        undefined,
+        undefined,
+        "quellenfrage",
+      );
+      expect(result.answered).toBe(erwartet);
+    },
+  );
   it.each([true, false])(
     "bindt een samengestelde voorwaarde aan dezelfde geciteerde zin (%s)",
     async (samen) => {
@@ -322,6 +353,9 @@ describe("Wortlautbindung der semantischen Suche", () => {
     ["de", "Wie ist das am Standort Bright Harbor mit dem Gast-WLAN?"],
     ["en", "What rules apply at Bright Harbor?"],
     ["nl", "Mogen gasten in Bright Harbor via wifi op het personeelsnetwerk?"],
+    ["de", "Wie ist das am Standort Maple Quay mit dem Gast-WLAN?"],
+    ["en", "What rules apply at Bright Harbor North?"],
+    ["nl", "Mogen gasten in Bright Bay op het personeelsnetwerk?"],
   ] as const)(
     "eine allgemeine Quelle ersetzt den ausdrücklich genannten Standort nicht (%s)",
     async (locale, frage) => {
