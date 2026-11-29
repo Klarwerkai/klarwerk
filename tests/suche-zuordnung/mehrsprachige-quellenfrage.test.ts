@@ -467,6 +467,38 @@ describe("Wortlautbindung der semantischen Suche", () => {
       expect(out).toMatchObject({ answered: true, citedSources: [ref.id] });
     },
   );
+  it.each([
+    ["de", "Was gilt in Bright Harbor und Oak Dock?"],
+    ["en", "Compare guest access at Bright Harbor and Oak Dock."],
+    ["nl", "Welke regels gelden in Bright Harbor en Oak Dock?"],
+  ] as const)("behält beide ausdrücklich verglichenen Standorte (%s)", async (locale, frage) => {
+    const zweiterOrt = {
+      ...ref,
+      id: "dock",
+      title: "Oak Dock",
+      statement: "Guests at Oak Dock can use the guest network in reception.",
+    };
+    const nennen = (stellen: string[]) =>
+      new ModelProvider({
+        name: "test",
+        complete: async () => JSON.stringify({ stellen, bedingungen: [] }),
+      });
+    const antwort = (stellen: string[]) =>
+      nennen(stellen).answer(
+        frage,
+        [ref, zweiterOrt],
+        locale,
+        false,
+        undefined,
+        undefined,
+        "quellenfrage",
+      );
+    expect(await antwort(["S1.1", "S2.1"])).toMatchObject({
+      answered: true,
+      citedSources: [ref.id, zweiterOrt.id],
+    });
+    expect(await antwort(["S1.1"])).toMatchObject({ answered: false, citedSources: [] });
+  });
   it("prüft die gewählte Stelle auch dann, wenn nur ein anderer Absatz den Standort nennt", async () => {
     const allgemeinerSatz = {
       ...ref,

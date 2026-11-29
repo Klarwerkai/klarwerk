@@ -247,12 +247,18 @@ function standortWoerter(text: string): string {
     .trim()} `;
 }
 
-// Bind explicitly named places to the actual selected record. Generic statements in the
-// same shortlist cannot substitute for a source that covers that place.
+const ortsname = /\p{Lu}[\p{Ll}\p{M}\d'-]+(?:[ \t]+\p{Lu}[\p{Ll}\p{M}\d'-]+){1,4}/u.source;
+const ortsverbindung = /\s+(?:und|and|en|sowie|versus|vs\.?|&)\s+/u;
+const standortangabe = new RegExp(
+  `\\b(?:[Ss]tandort|[Ll]ocatie|[Ss]ite|[Aa]t|[Ii]n|[Bb]ij)\\s+(?:(?:the|de|het|der|dem)\\s+)?(${ortsname}(?:${ortsverbindung.source}${ortsname})*)`,
+  "gu",
+);
+
+// In a comparison the preposition can apply to several sites, e.g. “at North Quay and Oak Dock”.
 function suchStandorte(frage: string): string[] {
-  const namen =
-    /\b(?:[Ss]tandort|[Ll]ocatie|[Ss]ite|[Aa]t|[Ii]n|[Bb]ij)\s+(?:(?:the|de|het|der|dem)\s+)?(\p{Lu}[\p{Ll}\p{M}\d'-]+(?:[ \t]+\p{Lu}[\p{Ll}\p{M}\d'-]+){1,4})/gu;
-  const orte = [...frage.matchAll(namen)].map((treffer) => standortWoerter(treffer[1] ?? ""));
+  const orte = [...frage.matchAll(standortangabe)].flatMap((treffer) =>
+    (treffer[1] ?? "").split(ortsverbindung).map(standortWoerter),
+  );
   return [...new Set(orte)];
 }
 
