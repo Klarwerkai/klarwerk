@@ -2806,10 +2806,11 @@
     // Same preference as the web app. Word's display language can first become
     // available in onReady; a deliberate pane choice also works with storage blocked.
     function wordAnzeigesprache() {
-      try {
-        var code = window.Office.context.displayLanguage.toLowerCase().split("-")[0];
-        return code === "en" || code === "nl" ? code : "de";
-      } catch (_) { return "de"; }
+      var sprache = window.navigator && window.navigator.language;
+      try { sprache = window.Office.context.displayLanguage || sprache; }
+      catch (_) { /* Der WebView kennt seine Sprache schon vor dem Office-Handshake. */ }
+      var code = String(sprache || "de").toLowerCase().split("-")[0];
+      return code === "en" || code === "nl" ? code : "de";
     }
     function wordSprachwahlLesen() {
       try {
@@ -2821,24 +2822,10 @@
     var lang = wordSprachwahl || wordAnzeigesprache();
     var signedIn = false;
 
-    // WP-KLARA-1b (K5): Office-Verfuegbarkeit ist ein EIGENER, ehrlicher Zustand. officeChecked wird
-    // true, sobald die Erkennung abgeschlossen ist (Office.onReady ODER Frist abgelaufen); officeReady
-    // nur, wenn Office WIRKLICH bereit ist.
-    //
-    // JOB 3018 (P7): Aus diesen ZWEI Merkern leitet `updateSendState` DREI Lagen ab — kein drittes
-    // Flag daneben, eine Zustandsquelle:
-    //   1. !officeChecked                 — die Erkennung LAEUFT. Senden gesperrt, der Grund
-    //                                       (`officeDetecting`) steht am Knopf; der Hinweiskasten
-    //                                       bleibt still, denn dass die Seite ausserhalb von Word
-    //                                       laeuft, ist zu diesem Zeitpunkt NICHT festgestellt.
-    //   2. officeChecked && !officeUsable — Erkennung fertig, kein Word. Hinweiskasten + `noOffice`
-    //                                       am Knopf.
-    //   3. officeChecked && officeUsable  — Erkennung fertig, Word da. Kein Grund am Knopf; gesperrt
-    //                                       ist er dann nur noch, solange niemand angemeldet ist.
-    // Der Senden-Knopf ist also NUR bei angemeldet UND Office-bereit aktiv — in jeder anderen Lage
-    // ist er mit ehrlichem Grund deaktiviert (kein toter/crashender Klick, und keiner ohne Grund).
+    // Bis zur Frist zeigt die UI „wird erkannt“. Ein spaeter Word-Kontext aktiviert die Dokumentfunktionen.
     var officeChecked = false;
     var officeReady = false;
+    var erstesWordDokumentErkannt = false;
     var OFFICE_READY_TIMEOUT_MS = 4000;
 
     function officeUsable() {
@@ -2860,7 +2847,7 @@
     var captureGesendet = null;
     var captureTitelVonHand = false;
     var captureLeseLauf = 0;
-    var captureAngeschlossen = false;
+    var captureDokument = null;
     var captureLetzterUmfang = "selection";
     // Nur bis zur geklärten Antwort: ein weiterer Word-Export kann neue ZIP-Zeitstempel haben.
     var offenerAuswahlversand = null;
@@ -3458,27 +3445,8 @@
     }
 
     // ============================================================================================
-    // AUFTRAG-37 (Preflight-36-Befunde G2 und G3) — WANN DIE ERSTE SITZUNG ENTSTEHEN DARF.
-    // ============================================================================================
-    //
-    // Bisher lief `klaraS4Start()` SYNCHRON am Skriptende. Zwei belegte Folgen:
-    //
-    //   G2  `Office.onReady` war da erst REGISTRIERT, nicht gelaufen. Ein gespeichertes Dokument
-    //       wurde deshalb als `unsaved` gebunden. Der Rebind repariert das spaeter — und verwirft
-    //       dabei nach KW-S4-20 §3 die gerade erteilte Zustimmung. Der Nutzer verliert sie ohne
-    //       erkennbaren Grund.
-    //
-    //   G3  Wer unangemeldet oeffnet — im WebView mit eigenen Cookies der Normalfall — bekam
-    //       keine Sitzung und behielt sie fuer die ganze Fensterlaufzeit nicht, auch nach
-    //       erfolgreicher Anmeldung.
-    //
-    // BEIDE gehen jetzt ueber EINEN Weg: `klaraS4StartAnfordern`. Er ist die einzige Stelle, die
-    // entscheidet, OB und WANN gestartet wird — und er ist mehrfach aufrufbar, ohne je eine
-    // zweite Sitzung zu erzeugen.
-    //
-    // KEINE neue Frist, KEINE neue Erkennung: gewartet wird auf die bereits vorhandene begrenzte
-    // Office-Erkennung (`OFFICE_READY_TIMEOUT_MS`), die ohnehin in jedem Fall zu einem Ergebnis
-    // kommt — durch den Rueckruf oder durch ihre Frist.
+    // Die erste Sitzung wartet auf den dokumentierten Hostkontext oder die Office-Frist.
+    // Eine spaetere Anmeldung kann einen erfolglosen Start einmal nachholen.
     var klaraS4Angefordert = false;
     var klaraS4OfficeGeklaert = false;
     var klaraS4WartetAufOffice = false;
@@ -3552,6 +3520,11 @@
       }
     }
 
+    function klaraS4GespeichertSeitStart(epoche, beschreiber, startOhneWord) {
+      return startOhneWord && officeUsable() && epoche === klaraS4Epoche && !klaraS4Geschlossen &&
+        beschreiber.kind === "unsaved" && klaraS4Beschreiber().kind === "saved";
+    }
+
     function klaraS4AktuellenKontextPruefen(epoche, beschreiber) {
       var veraltet = epoche !== klaraS4Epoche || klaraS4Geschlossen;
       if (!veraltet && JSON.stringify(beschreiber) !== JSON.stringify(klaraS4Beschreiber())) {
@@ -3622,17 +3595,27 @@
       klaraS4Phase = "laedt";
       renderKlaraS4();
       var beschreiber = klaraS4Beschreiber();
+      var startOhneWord = !erstesWordDokumentErkannt && !klaraS4ErholungAktiv;
       return klaraS4AbrufDieserSitzung("/api/klara/sessions", "POST", {
         addinInstanceId: klaraS4InstanceId,
         documentDescriptor: beschreiber,
       })
         .then(function (sicht) {
+          if (klaraS4GespeichertSeitStart(epoche, beschreiber, startOhneWord)) {
+            // Der verspätete Host gehört bereits zum gespeicherten Dokument. Nur die Bindungs-IDs
+            // des alten Starts werden für den Server-Rebind gebraucht, keine alte Freigabe.
+            klaraS4SessionId = sicht.sessionId;
+            klaraS4DocumentId = sicht.documentContextId;
+            klaraS4GebundeneArt = "unsaved";
+            return klaraS4DokumentPruefen();
+          }
           klaraS4AktuellenKontextPruefen(epoche, beschreiber);
           // Merken, WOMIT gebunden wurde — nur so ist ein spaeterer Wechsel erkennbar (Befund 5).
           klaraS4GebundeneArt = beschreiber.kind;
           klaraS4Uebernehmen(sicht);
           // Der Statusabruf ist die eigentliche Auflösung; erst er traegt alle drei Header.
           return klaraS4AbrufDieserSitzung("/api/klara/ai-status", "GET", null).then(function (aufloesung) {
+            if (klaraS4GespeichertSeitStart(epoche, beschreiber, startOhneWord)) { return klaraS4DokumentPruefen(); }
             klaraS4AktuellenKontextPruefen(epoche, beschreiber);
             klaraS4StatusBestaetigt(aufloesung);
             klaraS4Uebernehmen(Object.assign({}, sicht, { resolution: aufloesung }));
@@ -3757,14 +3740,16 @@
      */
     function klaraS4Refresh(grund) {
       if (!klaraS4SessionId || !klaraS4DocumentId) { return Promise.resolve(); }
-      if (klaraS4RefreshLaeuft || klaraS4Laeuft) { return Promise.resolve(); }
+      if (klaraS4RefreshLaeuft || klaraS4Laeuft || klaraS4RebindLaeuft) { return Promise.resolve(); }
       klaraS4RefreshLaeuft = true;
       klaraS4LetzterRefreshMs = Date.now();
       klaraS4LetzterRefreshGrund = grund;
       var epoche = klaraS4Epoche;
       var beschreiber = klaraS4Beschreiber();
+      var startOhneWord = !erstesWordDokumentErkannt;
       return klaraS4AbrufDieserSitzung("/api/klara/ai-status", "GET", null)
         .then(function (aufloesung) {
+          if (klaraS4GespeichertSeitStart(epoche, beschreiber, startOhneWord)) { return klaraS4DokumentPruefen(); }
           klaraS4AktuellenKontextPruefen(epoche, beschreiber);
           klaraS4StatusBestaetigt(aufloesung);
           // Der bestaetigte Serverstatus ist das EINZIGE, was einen Riegel wieder oeffnet.
@@ -3824,13 +3809,17 @@
       if (klaraS4RebindLaeuft || !klaraS4SessionId) { return Promise.resolve(); }
       var jetzt = klaraS4Beschreiber();
       if (jetzt.kind !== "saved" || klaraS4GebundeneArt !== "unsaved") { return Promise.resolve(); }
+      var epoche = klaraS4Epoche;
       klaraS4RebindLaeuft = true;
+      klaraS4Riegelstand = true;
+      klaraS4Fehlschlag("gesperrt");
       return klaraS4AbrufDieserSitzung(
         "/api/klara/sessions/" + encodeURIComponent(klaraS4SessionId) + "/document-context",
         "POST",
         { documentDescriptor: jetzt },
       )
         .then(function (sicht) {
+          klaraS4AktuellenKontextPruefen(epoche, jetzt);
           klaraS4GebundeneArt = "saved";
           klaraS4Uebernehmen(sicht);
           klaraS4RefreshPlanen();
@@ -4692,8 +4681,9 @@
     // Einmal an Word anschliessen, sobald Office bereit ist: erste Lesung plus das Ereignis der
     // Markierungsaenderung (wo der Host es anbietet; sonst bleibt der Reiterwechsel der Anlass).
     function captureOfficeAnschliessen() {
-      if (captureAngeschlossen || !officeUsable()) { return; }
-      captureAngeschlossen = true;
+      var dokument = officeUsable();
+      if (!dokument || captureDokument === dokument) { return; }
+      captureDokument = dokument;
       try {
         if (Office.EventType && Office.EventType.DocumentSelectionChanged &&
             typeof Office.context.document.addHandlerAsync === "function") {
@@ -7852,20 +7842,19 @@
         if (!document.getElementById("ask-btn").disabled) { askKlara(); }
       }
     });
-    // AUFTRAG-mega74 TEIL 2b: die Herkunfts-Zeile wird aktuell gehalten — beim Tippen, beim
-    // Betreten des Feldes und (wo Office es anbietet) bei jeder Aenderung der Markierung im
-    // Dokument. Der Ereignis-Anschluss ist bewusst in try/catch: faellt er auf einem Host aus,
-    // bleibt die Zeile still statt falsch, und die uebrigen beiden Wege tragen weiter.
     document.getElementById("ask-input").addEventListener("input", updateAskSourceNote);
     document.getElementById("ask-input").addEventListener("focus", updateAskSourceNote);
-    try {
-      if (officeUsable() && Office.EventType && Office.EventType.DocumentSelectionChanged) {
-        Office.context.document.addHandlerAsync(
-          Office.EventType.DocumentSelectionChanged,
-          updateAskSourceNote
-        );
-      }
-    } catch (e) { /* Host ohne dieses Ereignis: die Zeile bleibt still, nie falsch. */ }
+    var askQuellDokument = null;
+    function askQuellEreignisBinden() {
+      var dokument = officeUsable();
+      if (!dokument || askQuellDokument === dokument) { return; }
+      try {
+        if (Office.EventType && Office.EventType.DocumentSelectionChanged) {
+          dokument.addHandlerAsync(Office.EventType.DocumentSelectionChanged, updateAskSourceNote);
+          askQuellDokument = dokument;
+        }
+      } catch (e) { /* Ohne Hostereignis aktualisieren Eingabe und Fokus die Herkunft. */ }
+    }
     document.getElementById("ask-insert-btn").addEventListener("click", insertAnswer);
     document.getElementById("ask-copy-btn").addEventListener("click", copyAnswer);
     document.getElementById("ask-answer-toggle").addEventListener("click", toggleAnswerExpanded);
@@ -8006,46 +7995,42 @@
     });
 
     renderStatics();
-    // JOB 3018 (P7): der Grund am gesperrten Knopf steht ab dem ERSTEN Bildaufbau da. Im LADEWEG
-    // rief `updateSendState` bisher nur zweierlei: die Antwort auf `/api/auth/me` (`checkSession`)
-    // und die abgeschlossene Erkennung (`markOfficeChecked`); die dritte Aufrufstelle `setLang`
-    // haengt an einem Klick. Der Knopf des Markups ist von Anfang an `disabled` — ohne diese Zeile
-    // waeren also genau die Sekunden, in denen das Netz langsam ist, wieder ohne Grund. Derselbe
-    // Gedanke wie bei `ladeAiLage` weiter unten: erst der ehrliche Zwischenzustand, dann das
-    // Ergebnis.
     updateSendState();
-    // JOB 3555 K2b: aus demselben Grund die Bereich-Zeile — sie steht ab dem ERSTEN Bildaufbau in
-    // ihrer ehrlichen Lage („Wird geladen …"), nicht als leeres Feld. Geholt wird beim Betreten der
-    // Flaeche (setTab), nicht hier: ein Abruf im Ladeweg gaebe eine Auskunft aus, die niemand sieht.
     renderCaptureBereich();
-    // WP-KLARA-1b (K5): timeout-basierte Office-Erkennung. Office.onReady mit FRIST — laedt office.js
-    // nicht (Blocker/Offline/normaler Browser) oder wird Office nie bereit, kippt der Zustand nach
-    // OFFICE_READY_TIMEOUT_MS EHRLICH auf „kein Office" (Hinweis + deaktivierter Knopf mit Grund).
-    // Ein SPAETES onReady nach der Frist gewinnt trotzdem (ehrliche Erholung statt Dauer-Sperre).
     function markOfficeChecked(ready) {
+      if (ready && officeChecked && !officeReady && klaraS4Laeuft && klaraS4Beschreiber().kind === "saved") {
+        // Im Wechsel zum echten Dokument zählt nur der noch ausstehende Servernachweis.
+        klaraS4Riegelstand = true;
+        klaraS4Fehlschlag("gesperrt");
+      }
       officeChecked = true;
       officeReady = Boolean(ready);
+      if (officeReady) { erstesWordDokumentErkannt = true; }
       updateSendState();
-      // JOB 3057 K2: sobald Word da ist, die Markierung lesen und am Ereignis haengen (einmal).
       captureOfficeAnschliessen();
-      // AUFTRAG-37 (G2): erst JETZT steht fest, ob Office einen Dokumentkontext liefert. Vorher
-      // war jede Bindung geraten. Das Tor oeffnet genau einmal — ein spaeter Rueckruf nach der
-      // Frist findet es offen (AK3).
+      askQuellEreignisBinden();
+      if (ready && !klaraS4Laeuft && !klaraS4RefreshLaeuft) { klaraS4DokumentPruefen(); }
       klaraS4OfficeGeklaertMelden();
-      // JOB 3093: erst jetzt steht fest, ob es ein Dokument zu lesen gibt — der Knopf folgt.
+      if (ready && typeof ka3Gebunden !== "undefined") {
+        ka1Aktualisieren();
+        ka3BeimOeffnen();
+      }
       if (typeof bestandNeuzeichnen === "function") { bestandNeuzeichnen(); }
     }
-    if (window.Office && Office.onReady) {
-      var officeTimer = setTimeout(function () { markOfficeChecked(false); }, OFFICE_READY_TIMEOUT_MS);
-      Office.onReady(function () {
-        clearTimeout(officeTimer);
-        if (!wordSprachwahl && wordAnzeigesprache() !== lang) {
-          setLang(wordAnzeigesprache());
-        }
-        markOfficeChecked(Boolean(Office.context && Office.context.document));
-      });
+    function officeBereitschaftMelden() {
+      clearTimeout(officeTimer);
+      if (!wordSprachwahl && wordAnzeigesprache() !== lang) { setLang(wordAnzeigesprache()); }
+      markOfficeChecked(Boolean(Office.context && Office.context.document));
+    }
+    var officeTimer;
+    if (window.kwWordOfficeStart || (window.Office && Office.onReady)) {
+      officeTimer = setTimeout(function () { markOfficeChecked(false); }, OFFICE_READY_TIMEOUT_MS);
+      if (window.kwWordOfficeStart) {
+        window.kwWordOfficeStart(officeBereitschaftMelden);
+      } else {
+        Office.onReady(function () { officeBereitschaftMelden(); });
+      }
     } else {
-      // office.js gar nicht geladen (Seite im normalen Browser geoeffnet): sofort ehrlicher Zustand.
       markOfficeChecked(false);
     }
     // Der Session-Check laeuft in JEDEM Fall — der Anmelde-Status ist auch im Browser sichtbar.
@@ -8053,9 +8038,7 @@
     // AUFTRAG-mega75 Block A: dito fuer die KI-Lage. Sie haengt nicht an Office und nicht an der
     // Anmeldung (die Route ist oeffentlich) — bis die Antwort da ist, steht ehrlich „wird geprueft".
     ladeAiLage();
-    // JOB 1077: dieselbe Stelle, dieselbe Bauart — die Fassungszeile steht ab dem ersten
-    // Bildaufbau da (im Zustand „Abgleich nicht moeglich", was die Wahrheit ist, solange
-    // nichts abgerufen wurde) und wird durch den HEAD-Abgleich ersetzt, sobald er antwortet.
+    // JOB 1077: Die Versionsanzeige folgt dem HEAD-Abgleich, sobald er antwortet.
     renderKwFassung();
     kwFassungAbgleichen();
     // AUFTRAG-W1-KLARA-KOPF-CONSENT-06: die Sitzung wird beim Laden des Aufgabenfensters eroeffnet
@@ -8492,7 +8475,7 @@
       // Der ehrliche Ausgangszustand steht ab dem ersten Bildaufbau da; sobald Office geklaert ist,
       // wird gelesen. Ohne Word bleibt es beim ehrlichen „kein offenes Dokument".
       ka1Neuzeichnen();
-      ka1Aktualisieren();
+      if (!window.kwWordOfficeStart || officeUsable()) { ka1Aktualisieren(); }
     }
     // KW-KA1-TERMS-END
 
@@ -8636,10 +8619,6 @@
     // heisst hier deshalb: seit dem letzten gemeldeten Anlass ist nichts mehr passiert. Das ist die
     // ehrliche Naeherung, nicht ein Versprechen ueber Tastendruecke.
     //
-    // WARUM DIESER BLOCK GANZ UNTEN STEHT: `officeUsable()` wird erst durch `markOfficeChecked`
-    // wahr (Zeile darueber). Wer sich frueher anmeldet, meldet sich an einem Host an, den es zu
-    // diesem Zeitpunkt noch nicht gibt. Fuer den echten Word-Host, der `onReady` VERZOEGERT feuert,
-    // bindet `ka3EreignisBinden` zusaetzlich beim ersten Fokus nach — ohne eigenen Timer.
     var KA3_TASTENRUHE_MS = 30000;
 
     // Die drei Texte. Sie stehen sinngleich in `apps/web/src/i18n.ts` (klara.offer.*) — dasselbe
@@ -8688,7 +8667,7 @@
     var ka3Generation = 0;
     var ka3Laeuft = false;
     var ka3Beendet = false;
-    var ka3Gebunden = false;
+    var ka3Gebunden = null;
     var ka3Treffer = [];
 
     // ============================================================================================
@@ -9150,14 +9129,15 @@
     }
 
     function ka3EreignisBinden() {
-      if (ka3Gebunden || !officeUsable()) { return; }
+      var dokument = officeUsable();
+      if (!dokument || ka3Gebunden === dokument) { return; }
       try {
         if (Office.EventType && Office.EventType.DocumentSelectionChanged) {
           Office.context.document.addHandlerAsync(
             Office.EventType.DocumentSelectionChanged,
             ka3Planen
           );
-          ka3Gebunden = true;
+          ka3Gebunden = dokument;
         }
       } catch (e) {
         // Host ohne dieses Ereignis: KA3 behaelt den Oeffnungsanlass und schweigt sonst — es wird
@@ -9165,12 +9145,12 @@
       }
     }
 
-    ka3EreignisBinden();
-    ka3Ausfuehren("oeffnen");
+    function ka3BeimOeffnen() {
+      ka3EreignisBinden();
+      ka3Ausfuehren("oeffnen");
+    }
+    if (!window.kwWordOfficeStart || officeUsable()) { ka3BeimOeffnen(); }
     window.addEventListener("pagehide", ka3Stoppen);
-    // Der echte Word-Host meldet `onReady` verzoegert; beim ersten Fokus ist er sicher da. Kein
-    // eigener Timer — der waere genau das Dauerfeuer, das dieser Block vermeidet.
-    window.addEventListener("focus", ka3EreignisBinden);
     document.addEventListener("kw-word-language", ka3Neuzeichnen);
     // KW-KA3-KARTEN-END
 

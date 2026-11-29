@@ -345,7 +345,8 @@
       }
     }
     const hostLanguage = () => {
-      const code = root.Office?.context?.displayLanguage?.toLowerCase().split("-")[0];
+      const language = root.Office?.context?.displayLanguage || root.navigator?.language;
+      const code = language?.toLowerCase().split("-")[0];
       return Object.hasOwn(TEXT, code) ? code : "de";
     };
     let locale = userLanguage || hostLanguage();

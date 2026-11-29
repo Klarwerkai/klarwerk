@@ -230,6 +230,7 @@ describe("AUFTRAG-JOB507-D4: CSP und Panelverhalten sind konsistent", () => {
     // Tatsächlich ausgelieferte Quellen: nur office.js ist fremd. Jede weitere Quelle
     // bleibt relativ und wird von der bestehenden self-Direktive gedeckt.
     expect(externeScripts).toEqual([
+      "office-start.js?v=__KW_FASSUNG__",
       "https://appsforoffice.microsoft.com/lib/1/hosted/office.js",
       "begriffe.js?v=__KW_FASSUNG__",
       "anleitung.js?v=__KW_FASSUNG__",
@@ -237,6 +238,7 @@ describe("AUFTRAG-JOB507-D4: CSP und Panelverhalten sind konsistent", () => {
       "kalender.js?v=__KW_FASSUNG__",
       "lernziel.js?v=__KW_FASSUNG__",
       "vormachen.js?v=__KW_FASSUNG__",
+      "dokumentvergleich.js?v=__KW_FASSUNG__",
       "rueckweg.js?v=__KW_FASSUNG__",
       "taskpane.js?v=__KW_FASSUNG__",
       "wortvergleich.js?v=__KW_FASSUNG__",

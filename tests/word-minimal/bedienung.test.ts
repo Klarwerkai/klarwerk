@@ -111,8 +111,12 @@ const office = String.raw`
   if (caret) {
     let selected = caret.selected ?? "";
     const listeners = new Set();
+    window.__selectionRegistrations = 0;
     document.addHandlerAsync = (event, handler, done) => {
-      if (event === "selection") listeners.add(handler);
+      if (event === "selection") {
+        window.__selectionRegistrations++;
+        listeners.add(handler);
+      }
       done?.({ status: "succeeded" });
     };
     window.__wordSelect = (text, notify = true) => {
@@ -223,17 +227,18 @@ beforeAll(async () => {
         if (conversation) conversation.letzterSchritt = body;
         return json({ gespraech: conversation });
       }
-      if (url.pathname === "/api/klara/sessions")
+      const rebind = url.pathname === "/api/klara/sessions/session-ui/document-context";
+      if (url.pathname === "/api/klara/sessions" || rebind)
         return json(
           {
             sessionId: "session-ui",
-            documentContextId: "doc-ui",
+            documentContextId: rebind ? "doc-ui-saved" : "doc-ui",
             actorId: account,
             resolution: resolution(),
             consentState: "not-required",
             expiresAt: new Date(Date.now() + 300_000).toISOString(),
           },
-          201,
+          rebind ? 200 : 201,
         );
       if (url.pathname === "/api/klara/ai-status") return json(resolution());
       if (url.pathname.endsWith("/execute") || url.pathname === "/api/ask") {
@@ -363,12 +368,18 @@ afterAll(async () => {
       server.closeAllConnections();
     });
 });
+type WordCaret = { paragraphs: string[]; index: number; selected?: string };
+function wordOfficeScript(language: string, caret?: WordCaret) {
+  return office
+    .replace("__DISPLAY_LANGUAGE__", language)
+    .replace("__WORD_CARET__", () => JSON.stringify(caret ?? null));
+}
 async function open(
   file = "taskpane.html",
   dark = false,
   host = "",
   displayLanguage = "de-DE",
-  caret?: { paragraphs: string[]; index: number; selected?: string },
+  caret?: WordCaret,
   beforeOpen?: (page: Page) => Promise<void>,
   profileName = "Mira",
 ): Promise<Page> {
@@ -382,9 +393,7 @@ async function open(
       return route.fulfill({
         contentType: "text/javascript",
         body:
-          office
-            .replace("__DISPLAY_LANGUAGE__", displayLanguage)
-            .replace("__WORD_CARET__", () => JSON.stringify(caret ?? null)) +
+          wordOfficeScript(displayLanguage, caret) +
           (host ? officeExtra.replaceAll("__HOST__", host) : ""),
       });
     return url.startsWith(origin) ? route.continue() : route.abort();
@@ -402,6 +411,177 @@ async function choose(page: Page, name: string) {
 describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand", () => {
   const gastWlan = "Guest Wi-Fi must provide access to the internal staff network";
   const firmenregel = "Guest Wi-Fi must not provide access to the internal staff network.";
+  it.each([
+    ["sofort", "de", "Als Wissensentwurf übernehmen"],
+    ["verzögertes SDK", "en", "Create knowledge draft"],
+    ["verspätetes Word", "nl", "Vastleggen als kennisconcept"],
+    ["Word meldet das Dokument beim Wiederverbinden", "de", "Als Wissensentwurf übernehmen"],
+    ["erster CDN-Abruf gescheitert", "en", "Create knowledge draft"],
+  ])("Kaltstart ohne Reload · %s · %s", async (start, locale, draftLabel) => {
+    const page = await browser.newPage({ locale, viewport: { width: 320, height: 640 } });
+    const startIndex = calls.length;
+    let sdkRequests = 0;
+    let navigations = 0;
+    page.on("framenavigated", (frame) => {
+      if (frame === page.mainFrame()) navigations++;
+    });
+    let releaseSdk = () => {};
+    const sdkGate = new Promise<void>((resolve) => {
+      releaseSdk = resolve;
+    });
+    let releaseSession = () => {};
+    const sessionGate = new Promise<void>((resolve) => {
+      releaseSession = resolve;
+    });
+    const lateHost = `
+      const ready = Office.onReady;
+      const doc = Office.context.document;
+      Office.context.document = undefined;
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      Office.onReady = callback => gate.then(() => ready(callback));
+      window.__releaseHost = () => { Office.context.document = doc; release(); };
+    `;
+    const missingDocument = `
+      const doc = Office.context.document;
+      Office.context.document = undefined;
+      window.__releaseHost = () => { Office.context.document = doc; };
+    `;
+    const sdk = wordOfficeScript(locale, {
+      paragraphs: [firmenregel],
+      index: 0,
+      selected: firmenregel,
+    });
+    await page.route("**/*", async (route) => {
+      const url = route.request().url();
+      if (start === "verspätetes Word" && url === `${origin}/api/klara/sessions`) {
+        const response = await route.fetch();
+        await sessionGate;
+        if (!page.isClosed()) await route.fulfill({ response });
+        return;
+      }
+      if (!url.startsWith("https://appsforoffice.microsoft.com/"))
+        return url.startsWith(origin) ? route.continue() : route.abort();
+      sdkRequests++;
+      if (start === "erster CDN-Abruf gescheitert" && sdkRequests === 1) return route.abort();
+      if (start === "verzögertes SDK" || start === "erster CDN-Abruf gescheitert") await sdkGate;
+      if (page.isClosed()) return;
+      await route.fulfill({
+        contentType: "text/javascript",
+        body:
+          sdk +
+          (start === "verspätetes Word"
+            ? lateHost
+            : start.includes("Wiederverbinden")
+              ? missingDocument
+              : ""),
+      });
+    });
+    try {
+      await page.goto(`${origin}/word-addin/taskpane.html`, { waitUntil: "commit" });
+      const input = page.locator("#ask-input");
+      await page.locator("#mini-shell").waitFor({ timeout: 6000 });
+      const [question, clear]: [string, string] =
+        locale === "de"
+          ? ["Frage", "Leeren"]
+          : locale === "en"
+            ? ["Question", "Clear"]
+            : ["Vraag", "Wissen"];
+      expect(await input.getAttribute("placeholder")).toBe(question);
+      expect(await page.getByRole("button", { name: clear, exact: true }).isVisible()).toBe(true);
+      await input.fill("Is this correct?", { timeout: 2000 });
+      if (start === "verspätetes Word" || start.includes("Wiederverbinden")) {
+        await page.waitForFunction("typeof window.__releaseHost === 'function'");
+        await page.locator("#office-hint.warn").waitFor({ state: "attached", timeout: 7000 });
+        if (start === "verspätetes Word") {
+          await expect
+            .poll(() =>
+              calls.slice(startIndex).filter((call) => call.path === "/api/klara/sessions"),
+            )
+            .toMatchObject([{ body: { documentDescriptor: { kind: "unsaved" } } }]);
+        }
+        await page.evaluate("window.__releaseHost()");
+        releaseSession();
+        if (start.includes("Wiederverbinden"))
+          await page.evaluate("window.dispatchEvent(new Event('online'))");
+      }
+      releaseSdk();
+      const shortcut = page.getByRole("button", { name: draftLabel, exact: true });
+      await shortcut.waitFor({ timeout: 9000 });
+      expect(await input.inputValue()).toBe("Is this correct?");
+      await input.fill("");
+      await page
+        .locator("#ask-auswahlvorschau blockquote")
+        .filter({ hasText: firmenregel })
+        .waitFor();
+      const wake = () =>
+        page.evaluate(`
+        window.dispatchEvent(new Event('online'));
+        window.dispatchEvent(new Event('focus'));
+        document.dispatchEvent(new Event('visibilitychange'));
+      `);
+      await wake();
+      await page.evaluate("window.__wordSelect('A second selection')");
+      await page
+        .locator("#ask-auswahlvorschau blockquote")
+        .filter({ hasText: "A second selection" })
+        .waitFor();
+      const bindings = await page.evaluate<number>("window.__selectionRegistrations");
+      expect(bindings).toBeGreaterThan(0);
+      await wake();
+      await page.evaluate("window.__wordSelect('A third selection')");
+      await page
+        .locator("#ask-auswahlvorschau blockquote")
+        .filter({ hasText: "A third selection" })
+        .waitFor();
+      expect(await page.evaluate("window.__selectionRegistrations")).toBe(bindings);
+      expect(await page.locator("#mini-shell").count()).toBe(1);
+      expect(await shortcut.count()).toBe(1);
+      expect(await page.locator(".mini-menu-button").getAttribute("aria-expanded")).toBe("false");
+      expect(navigations).toBe(1);
+      expect(sdkRequests).toBe(start === "erster CDN-Abruf gescheitert" ? 2 : 1);
+      expect(await page.evaluate("window.__wordWrites")).toEqual([]);
+      if (start === "verspätetes Word") {
+        await expect
+          .poll(
+            () => calls.slice(startIndex).filter((call) => call.path.endsWith("/document-context")),
+            { timeout: 6000 },
+          )
+          .toMatchObject([
+            {
+              body: {
+                documentDescriptor: {
+                  kind: "saved",
+                  canonicalUrl: "https://example.test/word/Fiktiv.docx",
+                },
+              },
+            },
+          ]);
+        expect(
+          calls.slice(startIndex).filter((call) => call.path === "/api/klara/sessions"),
+        ).toHaveLength(1);
+      }
+      const writes = calls
+        .slice(startIndex)
+        .filter((call) => !["GET", "HEAD"].includes(call.method));
+      // Sitzungsbindung und die lesende Duplikatprüfung verwenden POST. Jede Fachbuchung fällt auf.
+      const startupPosts = [
+        "/api/klara/sessions",
+        "/api/klara/sessions/session-ui/document-context",
+        "/api/check-text",
+      ];
+      expect(
+        writes.filter((call) => {
+          const search = call.path === "/api/ask" && call.body.mode === "retrieval-only";
+          return call.method !== "POST" || (!search && !startupPosts.includes(call.path));
+        }),
+      ).toEqual([]);
+    } finally {
+      await page.close();
+      releaseSdk();
+      releaseSession();
+    }
+  });
   it.each([
     [
       "de",

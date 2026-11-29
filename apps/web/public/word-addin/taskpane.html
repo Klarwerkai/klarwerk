@@ -1,13 +1,5 @@
 <!doctype html>
-<!-- WP-KLARA-1: Klara in Word — selbstenthaltendes Taskpane (kein React, kein Build). Läuft auf der
-     App-Domain (public/ wird statisch mitgeliefert) → API-Aufrufe sind same-origin (Session-Cookie).
-     WP-KLARA-ASK (Pedis Entscheid 22.07., bens Option B): zwei ehrliche Faehigkeiten — (1) Klara
-     FRAGEN: markierte Aussage (oder freie Frage) gegen den BESTEHENDEN Konsolen-Vertrag
-     POST /api/ask — Antworten kommen AUSSCHLIESSLICH aus validiertem Werkswissen mit Quellen;
-     ohne Grundlage bleibt die Frage ehrlich offen (Wissensluecke, kein Chatbot, nichts erfunden).
-     (2) Wissen ERFASSEN: Auswahl/Dokument als KLARWERK-ENTWURF senden (kein Auto-Speichern als
-     fertiges Wissensobjekt). Kein Add-in-eigener Modellaufruf — die Frage reist wie jede
-     Konsolen-Frage zum Server, dessen Routing unveraendert gilt. -->
+<!-- Klara in Word (kein React, kein Build): Fragen gegen freigegebenes Wissen und Entwuerfe aus dem Dokument. -->
 <html lang="de">
 <head>
   <meta charset="utf-8" />
@@ -19,10 +11,9 @@
        geschickt hat — und ein Neuladen aendert sie WIRKLICH. Unersetzt (Quelle/Dev): "dev". -->
   <meta name="kw-loaded-version" content="__KW_FASSUNG__" />
   <title>Klara — KLARWERK</title>
-  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script><script src="begriffe.js?v=__KW_FASSUNG__"></script><script src="anleitung.js?v=__KW_FASSUNG__"></script><script src="begleiter.js?v=__KW_FASSUNG__"></script><script src="kalender.js?v=__KW_FASSUNG__"></script>
+  <script src="office-start.js?v=__KW_FASSUNG__"></script>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js" id="kw-office-sdk" async></script>
   <link rel="stylesheet" href="taskpane.css?v=__KW_FASSUNG__" /><link rel="stylesheet" href="minimal.css?v=__KW_FASSUNG__" />
-  <script src="lernziel.js?v=__KW_FASSUNG__"></script>
-  <script src="vormachen.js?v=__KW_FASSUNG__"></script>
 </head>
 <body>
   <!-- JOB 3056 K1: UI-MIN übernimmt diesen Kopf samt seinen Handlern in die Kontextansicht. -->
@@ -490,6 +481,9 @@
       <p class="muted" data-t="loginReturn"></p>
     </div>
   </div>
+  <script src="begriffe.js?v=__KW_FASSUNG__"></script><script src="anleitung.js?v=__KW_FASSUNG__"></script>
+  <script src="begleiter.js?v=__KW_FASSUNG__"></script><script src="kalender.js?v=__KW_FASSUNG__"></script>
+  <script src="lernziel.js?v=__KW_FASSUNG__"></script><script src="vormachen.js?v=__KW_FASSUNG__"></script>
   <script src="dokumentvergleich.js?v=__KW_FASSUNG__"></script>
   <script src="rueckweg.js?v=__KW_FASSUNG__"></script>
   <script src="taskpane.js?v=__KW_FASSUNG__"></script><script src="wortvergleich.js?v=__KW_FASSUNG__"></script>

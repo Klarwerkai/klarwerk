@@ -25,6 +25,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { KLARA_AUSFUEHRUNG, istFrageAufruf } from "../support/frageweg";
 import { panelQuelleAus } from "../support/panelquelle";
+import "../support/word-test-browser";
 
 export const TASKPANE_PATH = "apps/web/public/word-addin/taskpane.html";
 /**

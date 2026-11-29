@@ -22,6 +22,7 @@ import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { istFrageAufruf } from "../support/frageweg";
 import { panelQuelleAus } from "../support/panelquelle";
+import "../support/word-test-browser";
 
 const TASKPANE = "apps/web/public/word-addin/taskpane.html";
 const HTML = panelQuelleAus(TASKPANE);

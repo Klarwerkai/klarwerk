@@ -151,10 +151,7 @@ export function el<T extends HTMLElement = HTMLElement>(id: string): T {
  * SVG-Elemente tragen die Klasse als Attribut — deshalb `getAttribute`, nicht `className`.
  */
 export function sichtbar(element: Element | null): boolean {
-  for (let e: Element | null = element; e && e !== document.body; e = e.parentElement) {
-    if ((e.getAttribute("class") ?? "").split(/\s+/).includes("hidden")) return false;
-  }
-  return element !== null;
+  return element !== null && !element.closest(".hidden, [hidden]");
 }
 
 /** Die ids der sichtbaren Knoepfe unter einem Element — die Zaehlung „genau eine Aktion". */
