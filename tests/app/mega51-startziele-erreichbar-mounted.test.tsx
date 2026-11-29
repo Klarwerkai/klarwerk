@@ -71,6 +71,7 @@ import {
 import { act, createElement } from "../../apps/web/node_modules/react";
 import { createRoot } from "../../apps/web/node_modules/react-dom/client";
 import { MemoryRouter } from "../../apps/web/node_modules/react-router-dom";
+import { endpoints } from "../../apps/web/src/api/endpoints";
 import { AuthProvider } from "../../apps/web/src/app/AuthContext";
 import { NavGuardProvider } from "../../apps/web/src/app/NavGuardContext";
 import { ToastProvider } from "../../apps/web/src/app/ToastContext";
@@ -149,46 +150,36 @@ afterEach(() => {
 });
 
 describe("mega51 A · die Startseite bietet einer Expertin keinen Weg an, den der Router zurückweist", () => {
-  it("Experte: die vier Controller-Ziele sind KEINE Links mehr — die Zahlen bleiben stehen", async () => {
-    await mount("experte");
-
-    // Die Arbeitsliste ist wirklich da (sonst liefe die Prüfung still leer).
-    // JOB 3064 H5 NACHGEFÜHRT: aus „Nächste Handlungen" ist die Karte „FÜR DICH" geworden; Lade-
-    // und Leerzustand sagen keinen Satz mehr, sondern zeigen keine bzw. eine Zeile (§9). Die
-    // Kalibrierung misst deshalb die Zeilen selbst — das ist der direktere Beleg für „die Liste
-    // ist wirklich gefüllt" als die Abwesenheit zweier Sätze.
-    expect(
-      container.querySelectorAll('[data-testid="h5-fuerdich-zeile"]').length,
-      "die Karte „FÜR DICH“ trägt keine Zeile — die Prüfung liefe still leer",
-    ).toBeGreaterThan(0);
-    expect(container.textContent).not.toContain(i18n.t("task.none"));
-
-    // A2: die Lage bleibt sichtbar — die echten Zahlen stehen weiter da, nur ohne Weg.
-    const lagen = [...container.querySelectorAll("[data-role-no-reach]")].map(
-      (e) => e.textContent ?? "",
-    );
-    expect(lagen.some((z) => z.includes(i18n.t("work.conflicts")) && z.includes("1"))).toBe(true);
-    // JOB 3064 H5 NACHGEFÜHRT, nicht gelockert: die Karte „FÜR DICH" zeigt nach dem Zielbild
-    // `design/klarwerk/Main.dc.html` (Z.47–64) HÖCHSTENS DREI Zeilen; die vollständige Liste steht
-    // auf `/aufgaben` (der Kicker führt dorthin, und die Pille trägt die Gesamtzahl). „Offene
-    // Validierungen" ist damit die vierte Zeile und auf der Startseite nicht mehr im Bild.
-    // Die ZUSAGE dieses Falls hängt nicht an EINER bestimmten Zeile, sondern an ALLEN gezeigten:
-    // keine von ihnen ist für die Expertin ein Weg, und jede behält ihre Zahl.
-    const zeilen = [...container.querySelectorAll('[data-testid="h5-fuerdich-zeile"]')];
-    expect(zeilen.length, "die Karte zeigt keine Zeile — die Prüfung liefe leer").toBe(3);
-    expect(zeilen.every((z) => z.hasAttribute("data-role-no-reach"))).toBe(true);
-    expect(lagen.some((z) => z.includes(i18n.t("work.revalidation")) && z.includes("1"))).toBe(
-      true,
-    );
-
-    // A1: und keines dieser Ziele ist ein anklickbarer Weg.
-    for (const ziel of CONTROLLER_ZIELE) {
-      expect(`${ziel} ist Weg: ${zielIstWeg(ziel)}`).toBe(`${ziel} ist Weg: false`);
-    }
-
-    // Kein stiller Fallback: die Sperre ist BENANNT, nicht nur ausgegraut.
-    expect(container.textContent).toContain(i18n.t("roleLink.noReach"));
-  });
+  it.each(["viewer", "experte"])(
+    "%s: Für dich zeigt nur erreichbare Wege und echte Hinweise ohne Ziel",
+    async (rolle) => {
+      vi.mocked(endpoints.notifications.list).mockResolvedValueOnce([
+        { id: "1", kind: "duplicate", title: "Duplikat fürs Prüfteam", at: "2026-11-29" },
+        { id: "2", kind: "assignment", title: "Validierung fürs Prüfteam", at: "2026-11-29" },
+        {
+          id: "3",
+          kind: "impact",
+          koId: "lesbar",
+          title: "Eigener Bibliothekseintrag",
+          at: "2026-11-29",
+        },
+        { id: "4", kind: "impact", title: "Hinweis ohne Sprungziel", at: "2026-11-29" },
+      ]);
+      await mount(rolle);
+      const karte = container.querySelector('[data-testid="h5-fuerdich"]');
+      const zeilen = [...(karte?.querySelectorAll('[data-testid="h5-fuerdich-zeile"]') ?? [])];
+      expect(zeilen).toHaveLength(2);
+      expect(zeilen[0]?.querySelector("a") ?? zeilen[0]).toHaveProperty("tagName", "A");
+      expect(zeilen[0]?.getAttribute("href")).toBe("/wissen/lesbar");
+      expect(zeilen[0]?.textContent).toContain("Eigener Bibliothekseintrag");
+      expect(zeilen[1]?.textContent).toContain("Hinweis ohne Sprungziel");
+      expect(zeilen[1]?.hasAttribute("href")).toBe(false);
+      expect(container.querySelector('[data-testid="h5-fuerdich-pille"]')?.textContent).toBe("2");
+      expect(karte?.textContent).not.toContain("Prüfteam");
+      expect(karte?.textContent).not.toContain(i18n.t("roleLink.noReach"));
+      for (const ziel of CONTROLLER_ZIELE) expect(zielIstWeg(ziel)).toBe(false);
+    },
+  );
 
   it("Admin: dieselben Zeilen mit denselben Zahlen sind Links — es ist nichts entfernt worden", async () => {
     await mount("admin");

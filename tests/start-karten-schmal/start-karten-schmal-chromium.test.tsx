@@ -191,9 +191,9 @@ async function seitenMarkup(sprache: "de" | "en", timeout = 5_000): Promise<stri
     });
     // Jede Abfrage darf unabhängig ankommen. act muss vor der nächsten Prüfung committen können.
     const ist = () => ({
-      zuletzt: [...container.querySelectorAll('[data-testid="h5-zuletzt-zeile"] [data-h5-zeile]')]
-        .filter((el) => el === el.parentElement?.querySelector("[data-h5-zeile]"))
-        .map((el) => el.textContent),
+      zuletzt: [...container.querySelectorAll('[data-testid="h5-zuletzt-zeile"]')].map(
+        (el) => el.querySelector("[data-h5-zeile]")?.textContent,
+      ),
       fuerdich: [...container.querySelectorAll('[data-testid="h5-fuerdich-zeile"]')].map(
         (el) => el.querySelector("[data-h5-zeile]")?.textContent,
       ),

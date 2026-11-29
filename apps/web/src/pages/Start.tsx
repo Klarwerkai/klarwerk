@@ -257,7 +257,7 @@ export function Start(): JSX.Element {
       to: notificationTarget(m),
     })),
     kollision,
-  });
+  }).filter((zeile) => zeile.to === null || routePathAllows(zeile.to, role));
 
   // ==============================================================================================
   // JOB 3762 · LIEFERUNG 2 — DER ERSTE BLICK IN EINE LEERE INSTANZ NENNT DEN ERSTEN SCHRITT.
