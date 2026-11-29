@@ -426,4 +426,67 @@ describe("Wortlautbindung der semantischen Suche", () => {
       ).answered,
     ).toBe(false);
   });
+  it.each([
+    ["de", "Kommen Besucher in Bright Harbor per Funk ins interne Netz?"],
+    ["en", "Can visitors at Bright Harbor reach the company intranet over wireless?"],
+    ["nl", "Kan ik in Bright Harbor via de bezoekerswifi op het intranet?"],
+  ] as const)(
+    "bietet bei benanntem Standort nur dessen freigegebene Stellen an (%s)",
+    async (locale, frage) => {
+      const allgemein = {
+        ...ref,
+        id: "ohne-ort",
+        title: "Guest Wi-Fi",
+        statement: "Guests must not enter the staff network.",
+      };
+      const anderswo = {
+        ...ref,
+        id: "anderer-ort",
+        title: "Oak Dock only",
+        statement: "Guest Wi-Fi is available at Oak Dock.",
+      };
+      const model = new ModelProvider({
+        name: "test",
+        complete: async (_system, prompt) => {
+          expect(prompt).toContain(ref.title);
+          expect(prompt).not.toContain(allgemein.statement);
+          expect(prompt).not.toContain(anderswo.statement);
+          const ids = [...prompt.matchAll(/^(S\d+\.\d+) \|/gmu)].map((t) => t[1]);
+          return JSON.stringify({ stellen: ids, bedingungen: [] });
+        },
+      });
+      const out = await model.answer(
+        frage,
+        [allgemein, ref, anderswo],
+        locale,
+        false,
+        undefined,
+        undefined,
+        "quellenfrage",
+      );
+      expect(out).toMatchObject({ answered: true, citedSources: [ref.id] });
+    },
+  );
+  it("prüft die gewählte Stelle auch dann, wenn nur ein anderer Absatz den Standort nennt", async () => {
+    const allgemeinerSatz = {
+      ...ref,
+      title: "Company handbook",
+      statement: "Visitors use the wireless connection.",
+      bodyText: "The Bright Harbor office has a reception.",
+    };
+    const model = new ModelProvider({
+      name: "test",
+      complete: async () => JSON.stringify({ stellen: ["S1.1"], bedingungen: [] }),
+    });
+    const out = await model.answer(
+      "Can visitors at Bright Harbor reach the intranet?",
+      [allgemeinerSatz],
+      "en",
+      false,
+      undefined,
+      undefined,
+      "quellenfrage",
+    );
+    expect(out).toMatchObject({ answered: false, citedSources: [] });
+  });
 });
