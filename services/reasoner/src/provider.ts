@@ -139,6 +139,7 @@ export interface ReasonerProvider {
     confidential?: boolean,
     relevanz?: Relevanztext,
     dokumenttext?: string,
+    auswahl?: "teamfundstellen" | "teamsuche",
   ): Promise<AnswerResult>;
   // FR-RSN-03: Text sprachlich präzisieren (ohne Inhalt zu erfinden).
   // SCRUM-312: optionale, frei-/aktionsbasierte Anweisung (z. B. „klarer", „strukturieren").

@@ -2949,6 +2949,7 @@ export class Reasoner {
     // getragen hat (`services/ask/src/service.ts`). Ohne ihn ist der Aufruf Zeichen für Zeichen der
     // bisherige.
     dokumenttext?: string,
+    auswahl?: "teamfundstellen" | "teamsuche",
   ): Promise<AnswerResult> {
     // REF-02: das Glied, das GENAU DIESE Antwort geliefert hat (s. `ANTWORT_ROLLEN`).
     // PV-03-01: dazu der letzte gescheiterte Versuch davor (s. `mitErsatzGrund`).
@@ -2963,7 +2964,9 @@ export class Reasoner {
       (p) =>
         dokumenttext === undefined
           ? p.answer(question, context, locale, confidential, relevanz)
-          : p.answer(question, context, locale, confidential, relevanz, dokumenttext),
+          : auswahl === undefined
+            ? p.answer(question, context, locale, confidential, relevanz, dokumenttext)
+            : p.answer(question, context, locale, confidential, relevanz, dokumenttext, auswahl),
       confidential,
       runContext,
       {

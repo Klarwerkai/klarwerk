@@ -668,6 +668,12 @@ describe("Direktvergleich in der Klara-App", () => {
       expect(karte.firstElementChild?.nextElementSibling).toBe(paar);
       expect(paar.firstElementChild?.lastChild?.textContent).toBe("dritten");
       expect(paar.lastElementChild?.lastChild?.textContent).toBe(wort);
+      const vergleichKnopf = q(karte, "begleiter-beide-fassungen");
+      expect(vergleichKnopf?.getAttribute("aria-expanded")).toBe("false");
+      expect(karte.querySelector("blockquote, dd")?.textContent).toContain(regel);
+      expect(karte.querySelector("dl")?.textContent).not.toContain(MARKIERUNG);
+      await klick(vergleichKnopf);
+      expect(vergleichKnopf?.getAttribute("aria-expanded")).toBe("true");
       expect(Array.from(karte.querySelectorAll("mark"), (el) => el.textContent)).toEqual(
         "nurKontext" in quellmarke ? ["dritten"] : ["dritten", "zweiten"],
       );

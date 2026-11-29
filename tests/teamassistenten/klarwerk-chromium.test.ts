@@ -41,6 +41,8 @@ const worte = {
     bestanden: "Alle Beispiele für Version 1 bestanden",
     aktiv: "Für das Team aktiv",
     belegt: "Belegt",
+    details: "Antwortdetails",
+    version: "Assistentenversion 1",
   },
   en: {
     verwalten: "Manage assistants",
@@ -49,6 +51,8 @@ const worte = {
     bestanden: "All tests passed for version 1",
     aktiv: "Active for the team",
     belegt: "Supported",
+    details: "Answer details",
+    version: "assistant version 1",
   },
   nl: {
     verwalten: "Assistenten beheren",
@@ -57,6 +61,8 @@ const worte = {
     bestanden: "Alle tests geslaagd voor versie 1",
     aktiv: "Actief voor het team",
     belegt: "Onderbouwd",
+    details: "Antwoorddetails",
+    version: "assistentversie 1",
   },
 };
 async function profil(konto: string, sprache: keyof typeof worte) {
@@ -121,11 +127,10 @@ it.each(["de", "en", "nl"] as const)(
       expect(await antwort.getByRole("link").getAttribute("href")).toContain(
         encodeURIComponent(f.ko.id),
       );
-      if (sprache === "de") await pruefeKlaraTeamfassung(nutzung, id, f.aussage, f.aussage);
-      if (sprache === "de") {
-        await nutzung.getByTestId("teamassistent-frage").fill(f.aussage);
-        await nutzung.getByTestId("teamassistent-senden").press("Enter");
-      }
+      await nutzung.setViewportSize({ width: 390, height: 844 });
+      await pruefeKlaraTeamfassung(nutzung, id, f.aussage, f.aussage, text.details, text.version);
+      await nutzung.getByTestId("teamassistent-frage").fill(f.aussage);
+      await nutzung.getByTestId("teamassistent-senden").press("Enter");
       await antwort.getByRole("link").click();
       expect(await nutzung.getByTestId("quellenfokus-zitat").locator("mark").innerText()).toBe(
         f.aussage,

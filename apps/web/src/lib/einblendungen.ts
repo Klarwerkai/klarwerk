@@ -94,6 +94,9 @@ export function einblendungsMutationCache(): MutationCache {
     if (action.type !== "success" && action.type !== "error") {
       return;
     }
+    // Eine lesende Frage meldet ihr Urteil direkt im aria-live-Bereich. Ein grünes
+    // „Erledigt“ über einem roten Widerspruch würde wie ein zweites Urteil aussehen.
+    if (action.type === "success" && ereignis.mutation.meta?.leseantwort === true) return;
     const aktion = aktionVon.get(ereignis.mutation);
     const art = action.type;
     const satz = art === "error" ? fehlersatz(action.error) : i18n.t("einblendung.erledigt");

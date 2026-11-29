@@ -56,6 +56,7 @@ export default {
     "begleiter.vergleich.bestaetigt": "Stimmt mit der Quelle überein",
     "begleiter.vergleich.wortgleich": "Wortgleich mit der freigegebenen Quelle",
     "begleiter.vergleich.beide": "Beide Fassungen anzeigen",
+    "begleiter.vergleich.saetze": "Sätze vergleichen",
     "begleiter.vergleich.einklappen": "Vergleich einklappen",
     "begleiter.vergleich.widersprochen": "Widerspricht der Quelle",
     "begleiter.vergleich.offen": "Nicht ausreichend belegt",
@@ -187,7 +188,8 @@ export default {
     "begleiter.ziel.jetzt": "Hierhin: {{titel}}",
     "begleiter.notizenWissen": "Notizen und Wissensvorschläge",
     "begleiter.teamassistenten": "Teamassistenten",
-    "begleiter.teamworkflows": "Teamworkflows in Klarwerk öffnen",
+    "begleiter.inKlarwerk": "In Klarwerk öffnen",
+    "begleiter.teamworkflows": "Teamworkflows",
     "begleiter.funktionen.fragen":
       "Fragen stellen – Antworten aus Wissen, das du lesen darfst; dieses Gespräch sendet keinen Dokumenttext.",
     "begleiter.funktionen.markierung":
@@ -244,6 +246,7 @@ export default {
     "begleiter.vergleich.bestaetigt": "Matches the source",
     "begleiter.vergleich.wortgleich": "Exact match with the approved source",
     "begleiter.vergleich.beide": "Show both versions",
+    "begleiter.vergleich.saetze": "Compare sentences",
     "begleiter.vergleich.einklappen": "Collapse comparison",
     "begleiter.vergleich.widersprochen": "Contradicts the source",
     "begleiter.vergleich.offen": "Insufficient evidence",
@@ -361,7 +364,8 @@ export default {
     "begleiter.ziel.jetzt": "Here: {{titel}}",
     "begleiter.notizenWissen": "Notes and knowledge proposals",
     "begleiter.teamassistenten": "Team assistants",
-    "begleiter.teamworkflows": "Open team workflows in Klarwerk",
+    "begleiter.inKlarwerk": "Open in Klarwerk",
+    "begleiter.teamworkflows": "Team workflows",
     "begleiter.funktionen.fragen":
       "Ask questions – answers from knowledge you may read; this conversation sends no document text.",
     "begleiter.funktionen.markierung":
@@ -418,6 +422,7 @@ export default {
     "begleiter.vergleich.bestaetigt": "Komt overeen met de bron",
     "begleiter.vergleich.wortgleich": "Woordelijk gelijk aan de goedgekeurde bron",
     "begleiter.vergleich.beide": "Beide versies tonen",
+    "begleiter.vergleich.saetze": "Zinnen vergelijken",
     "begleiter.vergleich.einklappen": "Vergelijking inklappen",
     "begleiter.vergleich.widersprochen": "In strijd met de bron",
     "begleiter.vergleich.offen": "Onvoldoende bewijs",
@@ -538,7 +543,8 @@ export default {
     "begleiter.ziel.jetzt": "Hierheen: {{titel}}",
     "begleiter.notizenWissen": "Notities en kennisvoorstellen",
     "begleiter.teamassistenten": "Teamassistenten",
-    "begleiter.teamworkflows": "Teamworkflows openen in Klarwerk",
+    "begleiter.inKlarwerk": "Openen in Klarwerk",
+    "begleiter.teamworkflows": "Teamworkflows",
     "begleiter.funktionen.fragen":
       "Vragen stellen – antwoorden uit kennis die je mag lezen; dit gesprek stuurt geen documenttekst.",
     "begleiter.funktionen.markierung":

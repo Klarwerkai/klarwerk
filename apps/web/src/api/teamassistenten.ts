@@ -43,6 +43,8 @@ export interface TeamLauf {
   version: number;
   antwort: {
     stand: Urteil;
+    kurzurteil?: true;
+    pruefung?: "unvollstaendig";
     text: string;
     quellen: { id: string; version: number; titel: string; auszug: string; href: string }[];
   };

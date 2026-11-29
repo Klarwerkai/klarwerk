@@ -1,4 +1,5 @@
 import { skipToken, useQueries } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { endpoints } from "../../api/endpoints";
@@ -102,7 +103,9 @@ export function BegleiterDirektvergleich({
     beleg.quellen.length === 1 &&
     Boolean(fassungen.get(beleg.quellen[0] ?? "")?.freigegebenVon);
   const [beideAnzeigen, setBeideAnzeigen] = useState(false);
-  const kurz = wortgleich && !beideAnzeigen;
+  const kompakterWiderspruch = aktuellePassage && Boolean(wortpaar);
+  const faltbar = wortgleich || kompakterWiderspruch;
+  const dokumentSichtbar = !faltbar || beideAnzeigen;
   const wortlautId = useId();
   const etikett = "text-[11px] font-semibold text-muted";
   const zitat = "mt-0.5 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-text";
@@ -155,7 +158,7 @@ export function BegleiterDirektvergleich({
       )}
       <div className="space-y-2.5 p-3">
         <dl id={wortlautId} className="space-y-2.5">
-          {!kurz && (
+          {dokumentSichtbar && (
             <div>
               <dt className={etikett}>
                 {t(
@@ -176,13 +179,13 @@ export function BegleiterDirektvergleich({
           {vergleich.belege.map((beleg) => (
             <div
               key={JSON.stringify([beleg.text, beleg.quellen])}
-              className={kurz ? undefined : "border-t border-hairline pt-2"}
+              className={dokumentSichtbar ? "border-t border-hairline pt-2" : undefined}
             >
-              <dt className={kurz ? "sr-only" : etikett}>
+              <dt className={wortgleich && !dokumentSichtbar ? "sr-only" : etikett}>
                 {t(beleg.woertlich ? "begleiter.vergleich.quelle" : "begleiter.vergleich.beleg")}
               </dt>
               <dd className={zitat}>
-                {kurz ? (
+                {wortgleich && !dokumentSichtbar ? (
                   beleg.text
                 ) : (
                   <Wortlaut
@@ -205,16 +208,27 @@ export function BegleiterDirektvergleich({
             </div>
           ))}
         </dl>
-        {wortgleich && (
+        {faltbar && (
           <button
             type="button"
             aria-controls={wortlautId}
             aria-expanded={beideAnzeigen}
             onClick={() => setBeideAnzeigen(!beideAnzeigen)}
             data-testid="begleiter-beide-fassungen"
-            className="rounded-btn border border-hairline px-2.5 py-1 text-[12px] font-semibold text-text hover:border-ink/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+            className="inline-flex min-h-8 items-center gap-1 rounded-btn text-[12px] font-semibold text-muted hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
           >
-            {t(beideAnzeigen ? "begleiter.vergleich.einklappen" : "begleiter.vergleich.beide")}
+            <ChevronDown
+              size={15}
+              className={beideAnzeigen ? "rotate-180" : undefined}
+              aria-hidden="true"
+            />
+            {t(
+              beideAnzeigen
+                ? "begleiter.vergleich.einklappen"
+                : kompakterWiderspruch
+                  ? "begleiter.vergleich.saetze"
+                  : "begleiter.vergleich.beide",
+            )}
           </button>
         )}
         {vergleich.art === "offen" ? (

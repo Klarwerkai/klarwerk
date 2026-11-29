@@ -13,6 +13,10 @@ import { ABSAGE_MARKE } from "../../services/reasoner/src/provider-model";
 import { mitKiFreigabe } from "../../services/reasoner/src/testhelfer-ki-freigabe";
 import { anfrage, fachbereich } from "./aufbau";
 
+function modellUrteil(urteil: string, beleg = "") {
+  return JSON.stringify({ urteil, belege: beleg });
+}
+
 const transport = vi.hoisted(() => vi.fn(async (_system: string, _user: string) => ""));
 // Keep the real request, consent, provider binding, ranking and Ask implementation.
 // Only the external model transport is replaced. It has no network client or credentials.
@@ -32,6 +36,7 @@ describe("persönliche Office-Einwilligung für freigegebene Teamassistenten", (
   let bereich: Awaited<ReturnType<typeof fachbereich>>;
   let s: ReturnType<typeof assembleServices>;
   let askAufrufe: MockInstance<typeof s.ask.ask>;
+  let pruefAufrufe: MockInstance<typeof s.ask.pruefeTeamAussage>;
   const bodyFlags = {
     erlaubt: true,
     modellErlaubt: true,
@@ -45,17 +50,24 @@ describe("persönliche Office-Einwilligung für freigegebene Teamassistenten", (
     await s.ko.activateSearchProjectionV2();
     app = buildApp(s);
     bereich = await fachbereich(s, app);
-    // No source covers the author's negative example used during setup.
-    transport.mockResolvedValue(ABSAGE_MARKE);
+    transport.mockImplementation(async (_system, nutzer) =>
+      nutzer.includes(bereich.definition.beispiele[1]?.frage ?? "–")
+        ? modellUrteil("widersprochen", `${bereich.aussage} [1]`)
+        : ABSAGE_MARKE,
+    );
     const autor = anfrage(app, bereich.autor.token);
     const probe = await autor("POST", `${bereich.pfad}/pruefen`, { revision: 1, sprache: "en" });
     expect(probe.json().pruefung.bestanden, probe.body).toBe(true);
     const frei = await autor("POST", `${bereich.pfad}/freigeben`, { revision: 2, version: 1 });
     expect(frei.statusCode, frei.body).toBe(200);
     askAufrufe = vi.spyOn(s.ask, "ask");
+    pruefAufrufe = vi.spyOn(s.ask, "pruefeTeamAussage");
   });
   beforeEach(() => {
-    transport.mockClear().mockResolvedValue(`${bereich.aussage} [1]`);
+    transport
+      .mockClear()
+      .mockResolvedValue(modellUrteil("widersprochen", `${bereich.aussage} [1]`));
+    pruefAufrufe.mockClear();
     askAufrufe.mockClear();
   });
   afterAll(async () => {
@@ -89,6 +101,7 @@ describe("persönliche Office-Einwilligung für freigegebene Teamassistenten", (
     expect(r.statusCode, r.body).toBe(200);
     expect(r.json().antwort).toMatchObject({ stand: "offen", quellen: [] });
     expect(askAufrufe).not.toHaveBeenCalled();
+    expect(pruefAufrufe).not.toHaveBeenCalled();
     expect(transport).not.toHaveBeenCalled();
   }
   it("lässt ohne Sitzung auch mit angeblicher Freigabe im Body keine Modellanfrage zu", async () => {
@@ -107,17 +120,14 @@ describe("persönliche Office-Einwilligung für freigegebene Teamassistenten", (
     const h = await sitzung("word-aktiv");
     const r = await office(h);
     expect(r.statusCode, r.body).toBe(200);
-    expect(askAufrufe).toHaveBeenCalledTimes(1);
-    const diagnostik = await askAufrufe.mock.results[0]?.value;
-    expect(
-      transport,
-      JSON.stringify({ antwort: r.json().antwort, ask: diagnostik?.result }),
-    ).toHaveBeenCalledTimes(1);
+    expect(pruefAufrufe).toHaveBeenCalledTimes(1);
+    expect(askAufrufe).not.toHaveBeenCalled();
+    expect(transport).toHaveBeenCalledTimes(1);
     const [, nutzlast] = transport.mock.calls[0] ?? [];
     expect(nutzlast).toContain(frage);
     expect(nutzlast).toContain(bereich.aussage);
     expect(r.json().antwort).toMatchObject({
-      stand: "belegt",
+      stand: "widerspruch",
       quellen: [{ id: bereich.ko.id, auszug: bereich.aussage }],
     });
   });
@@ -138,6 +148,7 @@ describe("persönliche Office-Einwilligung für freigegebene Teamassistenten", (
       quellen: [{ id: bereich.ko.id, auszug: bereich.aussage }],
     });
     expect(askAufrufe).not.toHaveBeenCalled();
+    expect(pruefAufrufe).not.toHaveBeenCalled();
     expect(transport).not.toHaveBeenCalled();
   });
 });

@@ -163,6 +163,8 @@ export interface AnswerResult {
   answered: boolean;
   answer: string | null;
   [QUELLWORTLAUTE]?: Quellabsatz[];
+  /** Internal team-source comparison: a valid abstention or a completed passage search. */
+  teamPruefstatus?: "offen" | "fundstellen";
   /** Lokalisierbarer erster Absatz einer belegten Dokumentprüfung. Quellzitate bleiben im Original. */
   dokumentUrteil?: {
     art: "bestaetigt" | "widersprochen";

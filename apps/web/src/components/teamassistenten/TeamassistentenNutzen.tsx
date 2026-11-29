@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { CheckCircle2, CircleHelp, TriangleAlert } from "lucide-react";
+import { CheckCircle2, ChevronDown, CircleHelp, FileText, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TeamLauf } from "../../api/teamassistenten";
@@ -76,6 +76,7 @@ function Frage({
   const { t, i18n } = useTranslation();
   const [frage, setFrage] = useState(start);
   const lauf = useMutation({
+    meta: { leseantwort: true },
     mutationFn: () => teamassistenten.fragen(id, version, frage.trim(), i18n.language),
     onError: aktualisieren,
   });
@@ -121,12 +122,21 @@ function Frage({
 
 function Ergebnis({ lauf }: { lauf: TeamLauf }) {
   const { t } = useTranslation();
-  const { stand, text, quellen } = lauf.antwort;
+  const { stand, text, quellen, kurzurteil } = lauf.antwort;
+  // Der Server liefert den vollständigen Antworttext auch für Clients ohne Quellenkarte.
+  // Nur den exakt wiederkehrenden Quellenblock abtrennen. Eigene Erläuterungen bleiben sichtbar.
+  const zitate = quellen.map((q) => q.auszug).join("\n\n");
+  const doppelteZitate = zitate.length > 0 && text.endsWith(`\n\n${zitate}`);
+  const antworttext = doppelteZitate
+    ? kurzurteil
+      ? ""
+      : text.slice(0, -(zitate.length + 2))
+    : text;
   const Standzeichen = { belegt: CheckCircle2, widerspruch: TriangleAlert, offen: CircleHelp }[
     stand
   ];
   const farbe = {
-    belegt: "text-trust-ok-text",
+    belegt: "text-trust-pos-text",
     widerspruch: "text-trust-crit-text",
     offen: "text-muted",
   }[stand];
@@ -138,23 +148,43 @@ function Ergebnis({ lauf }: { lauf: TeamLauf }) {
     >
       <h3 className={`flex items-center gap-2 font-semibold ${farbe}`}>
         <Standzeichen size={17} aria-hidden="true" />
-        {t(`teamassistenten.${stand}`)}
+        {t(
+          lauf.antwort.pruefung === "unvollstaendig"
+            ? "teamassistenten.pruefungUnvollstaendig"
+            : `teamassistenten.${stand}`,
+        )}
       </h3>
-      <p className="whitespace-pre-line text-sm leading-relaxed">{text}</p>
+      {antworttext && (
+        <p className="whitespace-pre-line text-sm leading-relaxed text-text">{antworttext}</p>
+      )}
       {quellen.map((q) => (
-        <div key={q.id} className="space-y-1 border-l-2 border-hairline pl-3 text-sm">
-          <a
-            href={gespeicherteFassungHref(q.id, q.version) + zitatFragment(q.auszug)}
-            className="font-semibold text-brand-text underline underline-offset-2"
-          >
-            {q.titel} · {t("teamassistenten.version", { version: q.version })}
-          </a>
-          <blockquote className="text-muted">{q.auszug}</blockquote>
-        </div>
+        <figure
+          key={JSON.stringify([q.id, q.version, q.auszug])}
+          className="min-w-0 space-y-2 border-l-2 border-hairline pl-3"
+        >
+          <blockquote className="whitespace-pre-line break-words text-sm leading-relaxed text-ink">
+            {q.auszug}
+          </blockquote>
+          <figcaption>
+            <a
+              href={gespeicherteFassungHref(q.id, q.version) + zitatFragment(q.auszug)}
+              className="inline-flex max-w-full items-start gap-1.5 rounded-sm text-xs font-semibold leading-relaxed text-brand-text underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+            >
+              <FileText size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                {q.titel} · {t("teamassistenten.version", { version: q.version })}
+              </span>
+            </a>
+          </figcaption>
+        </figure>
       ))}
-      <p className="text-xs text-muted">
-        {t("teamassistenten.beantwortetMit", { version: lauf.version })}
-      </p>
+      <details className="group text-xs text-muted">
+        <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1 rounded-sm font-semibold hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden">
+          <ChevronDown size={14} className="group-open:rotate-180" aria-hidden="true" />
+          {t("teamassistenten.antwortdetails")}
+        </summary>
+        <p>{t("teamassistenten.beantwortetMit", { version: lauf.version })}</p>
+      </details>
     </div>
   );
 }

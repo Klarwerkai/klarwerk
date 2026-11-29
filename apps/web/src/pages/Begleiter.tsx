@@ -231,7 +231,7 @@ function Funktionsbereich({
   return (
     <details
       data-testid={testId}
-      className="rounded-card border border-hairline bg-surface px-3 py-2"
+      className="peer rounded-card border border-hairline bg-surface px-3 py-2"
       onToggle={(event) => setOffen(event.currentTarget.open)}
     >
       <summary className="cursor-pointer text-[12.5px] font-semibold text-ink">{titel}</summary>
@@ -1785,80 +1785,90 @@ function BegleiterInhalt(): JSX.Element {
             />
           ) : menueSeite === "funktionen" ? (
             <div className="space-y-3">
-              <a
-                href={KALENDER_PFAD}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="begleiter-kalender"
-                className={KNOPF}
-              >
-                {t("kalender.titel")}
-              </a>
               {kontoId && sitzungBeantwortet && echt.kontoId === kontoId && (
-                <div key={kontoId} className="space-y-3">
-                  <a
-                    href="/teamworkflows"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-testid="begleiter-teamworkflows"
-                    className={KNOPF}
-                  >
-                    {t("begleiter.teamworkflows")}
-                  </a>
-                  <Funktionsbereich
-                    testId="begleiter-teamassistenten"
-                    titel={t("begleiter.teamassistenten")}
-                  >
-                    <TeamassistentenNutzen />
-                  </Funktionsbereich>
-                  <button
-                    type="button"
-                    className={KNOPF}
-                    data-testid="begleiter-notizen"
-                    onClick={() => tagesbereichOeffnen("notizen")}
-                  >
-                    {t("begleiter.notizenWissen")}
-                  </button>
-                </div>
+                <Funktionsbereich
+                  key={kontoId}
+                  testId="begleiter-teamassistenten"
+                  titel={t("begleiter.teamassistenten")}
+                >
+                  <TeamassistentenNutzen />
+                </Funktionsbereich>
               )}
-              <VormachenFlaeche />
-              <MeineFunktionen />
-              <section data-testid="begleiter-funktionen">
-                <h4 className={ABSCHNITT}>{t("assistenzminimal.funktionen.verfuegbar")}</h4>
-                <ul className="mt-1 list-disc space-y-1 pl-5 text-[12px] leading-relaxed text-text">
-                  <li>{t("begleiter.funktionen.fragen")}</li>
-                  <li>{t("begleiter.funktionen.markierung")}</li>
-                  <li>{t("begleiter.funktionen.einfuegen")}</li>
-                  <li>
-                    {sprechen.moeglich
-                      ? t("assistenzminimal.funktionen.sprechen")
-                      : t("assistenzminimal.funktionen.sprechenNa")}
-                  </li>
-                  {sprechen.moeglich ? (
-                    <li>
-                      {t("assistenzminimal.funktionen.auftrag")}{" "}
-                      <button
-                        type="button"
-                        data-testid="begleiter-auftrag-sprechen"
-                        onClick={() => {
-                          setMenueSeite(null);
-                          sprechen.starten("auftrag");
-                        }}
-                        className={`${KNOPF} mt-1`}
+              <div className="space-y-3 peer-open:hidden">
+                <details
+                  className="rounded-card border border-hairline bg-surface px-3 py-2"
+                  data-testid="begleiter-in-klarwerk"
+                >
+                  <summary className="cursor-pointer text-[12.5px] font-semibold text-ink">
+                    {t("begleiter.inKlarwerk")}
+                  </summary>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {kontoId && sitzungBeantwortet && echt.kontoId === kontoId && (
+                      <a
+                        href="/teamworkflows"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-testid="begleiter-teamworkflows"
+                        className={KNOPF}
                       >
-                        {t("klarasprache.auftragSprechen")}
-                      </button>
+                        {t("begleiter.teamworkflows")}
+                      </a>
+                    )}
+                    <a
+                      href={KALENDER_PFAD}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="begleiter-kalender"
+                      className={KNOPF}
+                    >
+                      {t("kalender.titel")}
+                    </a>
+                  </div>
+                </details>
+                <VormachenFlaeche />
+                <MeineFunktionen />
+                <details
+                  data-testid="begleiter-funktionen"
+                  className="rounded-card border border-hairline px-3 py-2"
+                >
+                  <summary className="cursor-pointer text-[12.5px] font-semibold text-ink">
+                    {t("assistenzminimal.funktionen.verfuegbar")}
+                  </summary>
+                  <ul className="mt-1 list-disc space-y-1 pl-5 text-[12px] leading-relaxed text-text">
+                    <li>{t("begleiter.funktionen.fragen")}</li>
+                    <li>{t("begleiter.funktionen.markierung")}</li>
+                    <li>{t("begleiter.funktionen.einfuegen")}</li>
+                    <li>
+                      {sprechen.moeglich
+                        ? t("assistenzminimal.funktionen.sprechen")
+                        : t("assistenzminimal.funktionen.sprechenNa")}
                     </li>
-                  ) : null}
-                  <li>{t("assistenzminimal.funktionen.vorlesen")}</li>
-                </ul>
-              </section>
-              <section className="rounded-card border border-dashed border-hairline px-3 py-2">
-                <h4 className={ABSCHNITT}>{t("assistenzminimal.funktionen.geplant")}</h4>
-                <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted">
-                  {t("klaraprodukt.offen.text")}
-                </p>
-              </section>
+                    {sprechen.moeglich ? (
+                      <li>
+                        {t("assistenzminimal.funktionen.auftrag")}{" "}
+                        <button
+                          type="button"
+                          data-testid="begleiter-auftrag-sprechen"
+                          onClick={() => {
+                            setMenueSeite(null);
+                            sprechen.starten("auftrag");
+                          }}
+                          className={`${KNOPF} mt-1`}
+                        >
+                          {t("klarasprache.auftragSprechen")}
+                        </button>
+                      </li>
+                    ) : null}
+                    <li>{t("assistenzminimal.funktionen.vorlesen")}</li>
+                  </ul>
+                  <div className="mt-3 border-t border-hairline pt-2">
+                    <h4 className={ABSCHNITT}>{t("assistenzminimal.funktionen.geplant")}</h4>
+                    <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted">
+                      {t("klaraprodukt.offen.text")}
+                    </p>
+                  </div>
+                </details>
+              </div>
             </div>
           ) : menueSeite === "einstellungen" ? (
             <div className="space-y-4">

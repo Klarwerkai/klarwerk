@@ -12,6 +12,7 @@ import {
 import { type KnowledgeRef, rankCandidates } from "../../reasoner";
 import { htmlToPlainText } from "../../structure";
 import { darfSehen } from "./sichtbarkeit";
+import { pruefeGebundeneTeamAussage } from "./teamassistenten-aussage";
 
 export type TeamUrteil = "belegt" | "widerspruch" | "offen";
 export type TeamSprache = "de" | "en" | "nl";
@@ -37,6 +38,8 @@ export interface TeamassistentWissen {
 }
 
 export interface TeamAntwort {
+  kurzurteil?: true;
+  pruefung?: "unvollstaendig";
   stand: TeamUrteil;
   text: string;
   quellen: { id: string; version: number; titel: string; auszug: string; href: string }[];
@@ -44,6 +47,7 @@ export interface TeamAntwort {
 
 const texte = {
   de: {
+    unvollstaendig: "Die Quellenprüfung konnte nicht abgeschlossen werden.",
     offen: "Die ausgewählten freigegebenen Quellen reichen für eine Antwort nicht aus.",
     belegt: "Die freigegebene Quelle bestätigt diese Aussage.",
     ja: "Ja. Die freigegebene Quelle bestätigt das.",
@@ -53,6 +57,7 @@ const texte = {
     konflikt: "Zu dieser Frage widersprechen sich die freigegebenen Quellen.",
   },
   en: {
+    unvollstaendig: "The source check could not be completed.",
     offen: "There is not enough evidence in the selected approved sources to answer.",
     belegt: "The approved source confirms this statement.",
     ja: "Yes. The approved source confirms this.",
@@ -62,6 +67,7 @@ const texte = {
     konflikt: "The approved sources disagree on this question.",
   },
   nl: {
+    unvollstaendig: "De broncontrole kon niet worden afgerond.",
     offen: "De geselecteerde goedgekeurde bronnen bieden onvoldoende bewijs voor een antwoord.",
     belegt: "De goedgekeurde bron bevestigt deze uitspraak.",
     ja: "Ja. De goedgekeurde bron bevestigt dit.",
@@ -363,7 +369,8 @@ export function teamQuellKonfliktstand(quellen: Record<string, number>, konflikt
 export function baueTeamassistentWissen(dienste: {
   ko: Pick<KoService, "get" | "gelernteHalbwertszeiten">;
   conflicts: Pick<ConflictService, "unresolved">;
-  ask?: Pick<AskService, "ask" | "kiStand" | "kiSperreVorFrage" | "kiSperreVorAuslieferung">;
+  ask?: Pick<AskService, "ask" | "kiStand" | "kiSperreVorFrage" | "kiSperreVorAuslieferung"> &
+    Partial<Pick<AskService, "pruefeTeamAussage">>;
 }): TeamassistentWissen {
   const lade = async (
     user: SessionUser,
@@ -399,8 +406,9 @@ export function baueTeamassistentWissen(dienste: {
       const stellen = fundstellen(artikel);
       const eingabe = normal(frage);
       if (!eingabe || !stellen.length) return offen;
-      const sachfrage =
-        FRAGE.test(eingabe) || HILFSVERB.test(eingabe) || frage.trimEnd().endsWith("?");
+      const wortfrage =
+        FRAGE.test(eingabe) && (frage.trimEnd().endsWith("?") || !/[.!]$|,/u.test(frage.trimEnd()));
+      const sachfrage = wortfrage || HILFSVERB.test(eingabe) || frage.trimEnd().endsWith("?");
       if (definition.sachfragen === false && sachfrage) return offen;
       const aussageform = (s: Fundstelle) => frageform(normal(s.zitat), eingabe);
       const fits = stellen.filter((s) => aussageform(s) === eingabe);
@@ -422,7 +430,7 @@ export function baueTeamassistentWissen(dienste: {
         treffer = gegensaetze.sort(byAufgabe)[0];
         stand = "widerspruch";
         aussage = HILFSVERB.test(eingabe) ? t.nein : t.widerspruch;
-      } else if (!treffer && FRAGE.test(eingabe)) {
+      } else if (!treffer && wortfrage) {
         const worte = suchbegriffe(eingabe);
         const thema = worte.join(" ");
         const rang = new Map(
@@ -437,19 +445,56 @@ export function baueTeamassistentWissen(dienste: {
         aussage = t.fund;
       }
       let quellen: TeamAntwort["quellen"] = [];
-      if (
-        !treffer &&
-        sachfrage &&
-        definition.sachfragen !== false &&
-        dienste.ask &&
+      const ask = dienste.ask;
+      const aussagePruefen = !wortfrage && !stellen.some((s) => normal(s.zitat) === eingabe);
+      const modellErlaubt =
+        ask &&
         pruefeSitzung &&
         artikel.every((ko) => !isConfidential(ko.confidentiality)) &&
-        !erkenneSchutzdaten([frage, definition.aufgabe]).length
-      ) {
+        !erkenneSchutzdaten([frage, definition.aufgabe]).length;
+      if (aussagePruefen && modellErlaubt && ask.pruefeTeamAussage) {
+        const erwartet = Object.fromEntries(artikel.map((ko) => [ko.id, ko.version]));
+        const vergleichen = ask.pruefeTeamAussage.bind(ask);
+        try {
+          const urteil = await pruefeGebundeneTeamAussage(frage, refs, async (gruppe, auftrag) => {
+            await pruefeSitzung();
+            const frisch = await lade(user, definition.quellen, erwartet);
+            if (frisch.length !== definition.quellen.length) return;
+            ask.kiSperreVorFrage(kiStand);
+            return vergleichen(
+              frage,
+              gruppe,
+              sprache,
+              user.id,
+              kiStand,
+              frisch.some((ko) => isConfidential(ko.confidentiality)),
+              auftrag,
+            );
+          });
+          vorAuslieferung = () => ask.kiSperreVorAuslieferung(kiStand);
+          vorAuslieferung();
+          if (urteil.art === "unvollstaendig")
+            return { ...offen, text: t.unvollstaendig, pruefung: "unvollstaendig" };
+          if (urteil.art === "offen") return offen;
+          if ("belege" in urteil) {
+            const fundorte = stellen.filter((s) => urteil.belege.includes(s.ref.id));
+            treffer = fundorte[0];
+            stand = urteil.art === "bestaetigt" ? "belegt" : "widerspruch";
+            aussage = stand === "belegt" ? t.belegt : t.widerspruch;
+            quellen = fundorte.map((s) => beleg(s.ko, s.zitat));
+            if (
+              (await lade(user, definition.quellen, erwartet)).length !== definition.quellen.length
+            )
+              return offen;
+          }
+        } catch (fehler) {
+          if (fehler instanceof AskError && fehler.code === "KI_ABGESCHALTET") return offen;
+          throw fehler;
+        }
+      } else if (!treffer && sachfrage && definition.sachfragen !== false && modellErlaubt) {
         await pruefeSitzung();
         const bindungen = new Map(artikel.map((ko) => [ko.id, ko.version]));
         const gelernt = await dienste.ko.gelernteHalbwertszeiten();
-        const ask = dienste.ask;
         try {
           ask.kiSperreVorFrage(kiStand);
           const out = await ask.ask(
@@ -504,7 +549,7 @@ export function baueTeamassistentWissen(dienste: {
               s.ko.id === partner &&
               (gegenteil(normal(gefunden.zitat), normal(s.zitat)) ||
                 andereMengenangabe(normal(gefunden.zitat), normal(s.zitat)) ||
-                (FRAGE.test(eingabe) && decktThema(s, worte))),
+                (wortfrage && decktThema(s, worte))),
           );
           if (!andere) return offen;
           if (!quellen.some((q) => q.id === andere.ko.id && q.auszug === andere.zitat))
@@ -518,6 +563,7 @@ export function baueTeamassistentWissen(dienste: {
         return offen;
       const antwort = {
         stand,
+        ...(aussage === t.belegt || aussage === t.widerspruch ? { kurzurteil: true as const } : {}),
         text: [aussage, ...quellen.map((q) => q.auszug)].join("\n\n"),
         quellen,
       };

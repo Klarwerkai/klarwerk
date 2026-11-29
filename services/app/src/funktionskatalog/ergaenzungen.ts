@@ -203,9 +203,9 @@ export const ergaenzungen: Redaktionseintrag[] = [
       nl: "Een geteste assistent voor het team publiceren",
     },
     description: {
-      de: "Im Fachbereich wählst du ein Team, eine Aufgabe und freigegebene Wissensquellen. Mit eigenen Beispielen prüfst du belegte, widersprochene und offene Aussagen. Dein Team kann die geprüfte Fassung in Klarwerk, Klara und Office befragen.",
-      en: "Choose a team, a task and approved knowledge sources. Use your own examples to test supported, contradicted and unanswered claims. Your team can ask the published version questions in Klarwerk, Klara and Office.",
-      nl: "Kies een team, een taak en goedgekeurde kennisbronnen. Toets met eigen voorbeelden welke uitspraken onderbouwd, tegengesproken of onbeantwoord zijn. Je team kan de vrijgegeven versie vragen stellen in Klarwerk, Klara en Office.",
+      de: "Wähle die Aufgabe und die freigegebenen Quellen deines Teams. Prüfe mit eigenen Worten, ob die Quellen eine Aussage stützen, ihr widersprechen oder die Frage offenlassen. Gib den getesteten Assistenten für Klarwerk, Klara und Office frei.",
+      en: "Choose a task and your team’s approved sources. Test a claim in your own words to see whether the sources support it, contradict it or leave the question open. Publish the tested assistant for Klarwerk, Klara and Office.",
+      nl: "Kies een taak en de goedgekeurde bronnen van je team. Toets een uitspraak in je eigen woorden. Onderbouwen de bronnen die uitspraak, spreken ze haar tegen of blijft de vraag open? Geef de geteste assistent vrij voor Klarwerk, Klara en Office.",
     },
     ablauf: "P03",
     belege: [

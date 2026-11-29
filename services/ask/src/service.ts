@@ -1073,6 +1073,45 @@ export class AskService {
     this.pruefeKiSperre("auslieferung", beginn);
   }
 
+  /** Compare a claim against the team's explicitly approved, version-bound passages. */
+  async pruefeTeamAussage(
+    aussage: string,
+    fundstellen: readonly KnowledgeRef[],
+    sprache: ReasonerLocale,
+    actor: string,
+    beginn: number | undefined,
+    vertraulich: boolean,
+    auswahl: "teamfundstellen" | "teamsuche",
+  ): Promise<AnswerResult | undefined> {
+    this.pruefeKiSperre("antwortweg", beginn);
+    if (
+      vertraulich ||
+      !fundstellen.length ||
+      fundstellen.some((r) => r.status !== "validiert") ||
+      erkenneSchutzdaten([aussage, ...fundstellen.flatMap((r) => [r.title, r.statement])]).length
+    )
+      return;
+    const auftrag = {
+      de: "Ist diese Aussage nach den freigegebenen Quellen richtig?",
+      en: "Is this statement correct according to the approved sources?",
+      nl: "Klopt deze uitspraak volgens de goedgekeurde bronnen?",
+    }[sprache];
+    const out = await this.mitUebertragungssperre(() =>
+      this.reasoner.answer(
+        auftrag,
+        fundstellen,
+        sprache,
+        vertraulich,
+        { actor },
+        undefined,
+        aussage,
+        auswahl,
+      ),
+    );
+    this.pruefeKiSperre("ergebnis", beginn);
+    return out;
+  }
+
   /**
    * D5: die Suchprojektion eines Kandidaten — mit Sperre vor BEIDEN Lesevorgängen, die darin
    * stecken (Objekt, dann Projektion; `KoService.searchProjectionUnterKiSperre`). Ohne Sperre
@@ -1544,7 +1583,9 @@ export class AskService {
     // `candidates` mit denselben Argumenten, und die erste Antwort ist hier die Antwort wie sonst
     // auch. Der Weg des Add-ins (`retrievalOnly`) bleibt davon unberührt: dort fragt kein Modell.
     const zweitmeinungFeld: { zweitmeinung?: ZweitmeinungErgebnis } = {};
-    const antworte = async (...args: Parameters<Reasoner["answer"]>): Promise<AnswerResult> => {
+    const antworte = async (
+      ...args: Parameters<Reasoner["answerMitZweitmeinung"]>
+    ): Promise<AnswerResult> => {
       if (opts?.zweitmeinung !== true) {
         return this.reasoner.answer(...args);
       }

@@ -38,7 +38,12 @@ const flush = async (): Promise<void> => {
   }
 };
 
-type Art = "nurFormular" | "erfolgStumm" | "eigeneMeldung" | "eigeneMeldungAmAufruf";
+type Art =
+  | "leseantwort"
+  | "nurFormular"
+  | "erfolgStumm"
+  | "eigeneMeldung"
+  | "eigeneMeldungAmAufruf";
 
 let ausgang: () => Promise<unknown> = async () => ({});
 
@@ -47,6 +52,7 @@ function Flaeche({ art }: { art: Art }): ReturnType<typeof createElement> {
   const { push } = useToast();
   const aktion = useMutation({
     mutationFn: () => ausgang(),
+    meta: { leseantwort: art === "leseantwort" },
     ...(art === "eigeneMeldung"
       ? {
           onSuccess: () => push("success", "EIGENER ERFOLGSSATZ"),
@@ -178,6 +184,17 @@ describe("R-0953 · der zentrale Weg meldet jede Speicheraktion", () => {
     await ausloesen();
     expect(einblendungen()).toEqual([i18n.t("einblendung.erledigt")]);
     expect(i18n.t("einblendung.erledigt")).not.toBe("einblendung.erledigt");
+  });
+
+  it("meldet bei einer lesenden Frage den Fehler, ohne neben dem Urteil einen Speichererfolg zu zeigen", async () => {
+    await mount("leseantwort");
+    await ausloesen();
+    expect(einblendungen()).toEqual([]);
+    ausgang = async () => {
+      throw new Error("offline");
+    };
+    await ausloesen();
+    expect(einblendungen()).toEqual([i18n.t("state.error")]);
   });
 
   it("Z3 · meldet die Fläche selbst, gibt es GENAU EINE Einblendung — ihre eigene", async () => {
