@@ -3714,6 +3714,23 @@ export function Ask(): JSX.Element {
               </div>
             ) : (
               <Card className="mt-3 border-dashed" data-testid="ask-gap">
+                {themenquelle ? (
+                  <div className="mb-3" data-testid="ask-themenquelle">
+                    <p className="text-[15px] font-semibold text-text">
+                      {t("ask.offeneQuellenfrage")}
+                    </p>
+                    <p className="mt-2 text-sm text-muted">{t("ask.themenquelle")}</p>
+                    <Link
+                      to={demoHref(
+                        gespeicherteFassungHref(themenquelle.id, themenquelle.fassung),
+                        params,
+                      )}
+                      className="font-semibold text-brand-text hover:underline"
+                    >
+                      {themenquelle.titel}
+                    </Link>
+                  </div>
+                ) : null}
                 {/* R-0310/R-0325 (Ben zu 8e6c9d73): die Antwort ist zurückgehalten, weil sich keine
                   tragende Quelle zuordnen ließ — das wird gesagt, der unbelegte Text nicht gezeigt. */}
                 {result.zuordnungUnbekannt ? (
@@ -3889,28 +3906,17 @@ export function Ask(): JSX.Element {
                     </Link>
                   </div>
                 ) : null}
-                <span className="rounded-pill bg-trust-warn-bg px-2 py-0.5 font-mono text-klein font-semibold uppercase text-trust-warn-text">
-                  {t("ask.gapBadge")}
-                </span>
-                <p className="mt-2 text-[15px] font-semibold text-text">
-                  {t(themenquelle ? "ask.offeneQuellenfrage" : "ask.noBasisTitle")}
-                </p>
-                {themenquelle ? (
-                  <div className="mt-2" data-testid="ask-themenquelle">
-                    <p className="text-sm text-muted">{t("ask.themenquelle")}</p>
-                    <Link
-                      to={demoHref(
-                        gespeicherteFassungHref(themenquelle.id, themenquelle.fassung),
-                        params,
-                      )}
-                      className="font-semibold text-brand-text hover:underline"
-                    >
-                      {themenquelle.titel}
-                    </Link>
-                  </div>
-                ) : (
-                  <p className="mt-1 text-sm text-muted">{t("ask.noBasisBody")}</p>
-                )}
+                {!themenquelle ? (
+                  <>
+                    <span className="rounded-pill bg-trust-warn-bg px-2 py-0.5 font-mono text-klein font-semibold uppercase text-trust-warn-text">
+                      {t("ask.gapBadge")}
+                    </span>
+                    <p className="mt-2 text-[15px] font-semibold text-text">
+                      {t("ask.noBasisTitle")}
+                    </p>
+                    <p className="mt-1 text-sm text-muted">{t("ask.noBasisBody")}</p>
+                  </>
+                ) : null}
                 {/* R-0284: wogegen geprüft wurde — sonst weiss niemand, ob die Null etwas bedeutet. */}
                 {pruefrahmen ? <PruefrahmenSatz rahmen={pruefrahmen} /> : null}
                 {/* KORREKTURPFLICHT 1 (Ben, Runde 5) / Auftrag §6: DIESE KARTE TRÄGT DEN
