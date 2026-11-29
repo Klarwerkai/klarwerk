@@ -34,7 +34,7 @@ export interface AssistentEntwurf extends AssistentZeile {
   pruefung: {
     version: number;
     bestanden: boolean;
-    faelle: (Beispiel & { ist: Urteil; bestanden: boolean })[];
+    faelle: (Beispiel & { ist: Urteil; bestanden: boolean; pruefung?: "unvollstaendig" })[];
   } | null;
   freigegebeneVersionen: number[];
 }

@@ -217,8 +217,10 @@ describe("gemeinsam ausgeführte und wieder aufgenommene Teamvorgänge", () => {
   });
   it("hält auch bei einem neuen ungeklärten Wahrheitskonflikt zwischen unveränderten gebundenen Wissensfassungen", async () => {
     const zweite = await s.ko.create({
-      title: "Übergabe im Service",
-      statement: "Handover requires a written record.",
+      // The offline fixture starts with matching rules from two independent sources.
+      // Only the newly recorded conflict changes the already-running workflow.
+      title: "Netzfreigabe im Service",
+      statement: f.aussage,
       type: "best_practice",
       category: "Service",
       author: f.autor.id,

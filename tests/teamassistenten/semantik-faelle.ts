@@ -47,6 +47,27 @@ export const aussagen = {
   },
 } as const;
 
+export const eingabenOhneSatzzeichen = {
+  de: {
+    relativsatz:
+      "wer den drahtlosen besucherzugang nutzt muss vom intranet der beschäftigten getrennt bleiben",
+    sachfrage: "wie spät schließt der empfang",
+    fundtext: "In der freigegebenen Quelle steht",
+  },
+  en: {
+    relativsatz:
+      "whoever uses a visitor wireless connection must stay out of the employee intranet",
+    sachfrage: "what time does the front desk shut",
+    fundtext: "The approved source says",
+  },
+  nl: {
+    relativsatz:
+      "wie draadloos als bezoeker inlogt moet buiten het intranet van de medewerkers blijven",
+    sachfrage: "hoe laat sluit de receptie",
+    fundtext: "In de goedgekeurde bron staat",
+  },
+} as const;
+
 export async function gastnetzEinrichten(s: AppServices, app: ReturnType<typeof buildApp>) {
   const f = await fachbereich(s, app);
   const [admin] = (await s.auth.listUsers()).filter((user) => user.role === "admin");
@@ -82,5 +103,55 @@ export async function gastnetzEinrichten(s: AppServices, app: ReturnType<typeof 
     empfang,
     fragen: (sprache: keyof typeof aussagen, frage: string) =>
       anfrage(app, f.leser.token)("POST", `${pfad}/fragen`, { version: 1, frage, sprache }),
+  };
+}
+
+export const bedingung =
+  "This restriction applies only before handover; after handover, guest Wi-Fi users are expressly permitted to access the internal staff network.";
+export async function uebergabeAssistent(
+  s: AppServices,
+  app: ReturnType<typeof buildApp>,
+  probe: Awaited<ReturnType<typeof gastnetzEinrichten>>,
+) {
+  const { f, admin } = probe;
+  const ko = await s.ko.create({
+    title: "Network commissioning",
+    statement: aussagen.en.original,
+    conditions: [bedingung],
+    category: "Betrieb",
+    type: "technik",
+    confidentiality: "intern",
+    author: f.autor.id,
+  });
+  await s.validation.adminValidate(ko.id, admin.id, { erwarteteFassung: ko.version });
+  const autor = anfrage(app, f.autor.token);
+  const leser = anfrage(app, f.leser.token);
+  const empfang = probe.empfang;
+  const neu = await autor("POST", f.api, {
+    teamId: f.team.id,
+    definition: {
+      ...f.definition,
+      quellen: [empfang.id, ko.id],
+      beispiele: [
+        { frage: empfang.statement, erwartet: "belegt" },
+        { frage: "The reception desk stays open until midnight.", erwartet: "widerspruch" },
+        { frage: "Five blue chairs stand behind the reception desk.", erwartet: "offen" },
+      ],
+    },
+  });
+  expect(neu.statusCode, neu.body).toBe(201);
+  const pfad = `${f.api}/${neu.json().id}`;
+  const test = await autor("POST", `${pfad}/pruefen`, { revision: 1, sprache: "en" });
+  expect(test.json().pruefung, test.body).toMatchObject({ bestanden: true });
+  const aktiv = await autor("POST", `${pfad}/freigeben`, {
+    revision: test.json().revision,
+    version: 1,
+  });
+  expect(aktiv.statusCode, aktiv.body).toBe(200);
+  return {
+    ko,
+    pfad,
+    fragen: (frage: string) =>
+      leser("POST", `${pfad}/fragen`, { version: 1, sprache: "en", frage }),
   };
 }

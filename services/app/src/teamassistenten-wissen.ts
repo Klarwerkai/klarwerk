@@ -82,6 +82,15 @@ export function offeneTeamAntwort(sprache: TeamSprache): TeamAntwort {
   return { stand: "offen", text: texte[sprache].offen, quellen: [] };
 }
 
+function unvollstaendigeTeamAntwort(sprache: TeamSprache): TeamAntwort {
+  return {
+    stand: "offen",
+    text: texte[sprache].unvollstaendig,
+    pruefung: "unvollstaendig",
+    quellen: [],
+  };
+}
+
 // The team and source checks continue after the knowledge service returns.
 // Keep the model-run gate on the server until delivery, outside the JSON data.
 const modellAuslieferung = new WeakMap<
@@ -97,7 +106,7 @@ export function pruefeTeamAntwortVorAuslieferung(antwort: TeamAntwort): TeamAntw
     return antwort;
   } catch (e) {
     if (e instanceof AskError && e.code === "KI_ABGESCHALTET")
-      return offeneTeamAntwort(tor.sprache);
+      return unvollstaendigeTeamAntwort(tor.sprache);
     throw e;
   }
 }
@@ -229,31 +238,34 @@ interface Fundstelle {
 
 function fundstellen(artikel: KnowledgeObject[]): Fundstelle[] {
   const liste: Fundstelle[] = [];
-  for (const ko of artikel) {
-    const inhalte = [
-      ko.statement,
-      ko.bodyHtml ? htmlToPlainText(ko.bodyHtml) : "",
-      ...ko.conditions,
-      ...ko.measures,
-    ];
-    const saetze = new Set(
-      inhalte
-        .flatMap((text) => text.split(/(?<=[.!?])\s+|\n+/u))
-        .map((satz) => satz.trim())
-        .filter(Boolean),
-    );
-    for (const zitat of saetze) {
-      liste.push({
-        ko,
-        zitat,
-        ref: {
-          id: String(liste.length),
-          title: ko.title,
-          statement: zitat,
-          status: "validiert",
-          trust: ko.trust,
-        },
-      });
+  for (const [quelle, ko] of artikel.entries()) {
+    const felder = [
+      ["claim", [ko.statement]],
+      ["document", [ko.bodyHtml ? htmlToPlainText(ko.bodyHtml) : ""]],
+      ["condition", ko.conditions],
+      ["measure", ko.measures],
+    ] as const;
+    const gesehen = new Set<string>();
+    for (const [feld, texte] of felder) {
+      for (const text of texte) {
+        for (const teil of text.split(/(?<=[.!?])\s+|\n+/u)) {
+          const zitat = teil.trim();
+          if (!zitat || gesehen.has(zitat)) continue;
+          gesehen.add(zitat);
+          liste.push({
+            ko,
+            zitat,
+            ref: {
+              id: String(liste.length),
+              title: ko.title,
+              statement: zitat,
+              status: "validiert",
+              trust: ko.trust,
+              teamBeleg: { quelle: quelle + 1, feld },
+            },
+          });
+        }
+      }
     }
   }
   return liste;
@@ -406,9 +418,11 @@ export function baueTeamassistentWissen(dienste: {
       const stellen = fundstellen(artikel);
       const eingabe = normal(frage);
       if (!eingabe || !stellen.length) return offen;
-      const wortfrage =
-        FRAGE.test(eingabe) && (frage.trimEnd().endsWith("?") || !/[.!]$|,/u.test(frage.trimEnd()));
-      const sachfrage = wortfrage || HILFSVERB.test(eingabe) || frage.trimEnd().endsWith("?");
+      const fragezeichen = frage.trimEnd().endsWith("?");
+      // "Wer …" / "Wie …" may start a relative clause or a question in unpunctuated prose.
+      const wortfrage = FRAGE.test(eingabe) && fragezeichen;
+      const frageformErkennen = FRAGE.test(eingabe);
+      const sachfrage = HILFSVERB.test(eingabe) || fragezeichen;
       if (definition.sachfragen === false && sachfrage) return offen;
       const aussageform = (s: Fundstelle) => frageform(normal(s.zitat), eingabe);
       const fits = stellen.filter((s) => aussageform(s) === eingabe);
@@ -446,7 +460,20 @@ export function baueTeamassistentWissen(dienste: {
       }
       let quellen: TeamAntwort["quellen"] = [];
       const ask = dienste.ask;
-      const aussagePruefen = !wortfrage && !stellen.some((s) => normal(s.zitat) === eingabe);
+      const wortlaut = (text: string) =>
+        text
+          .normalize("NFC")
+          .trim()
+          .replace(/\s+/gu, " ")
+          .replace(/[.!?]$/u, "");
+      const identisch = wortlaut(frage);
+      const woertlich = stellen.some((s) => wortlaut(s.zitat) === identisch);
+      const lokalerBezug = gegensaetze[0] ?? fits[0];
+      const mehrdeutigerBezug =
+        !!lokalerBezug && stellen.some((s) => wortlaut(s.zitat) !== wortlaut(lokalerBezug.zitat));
+      const aussagePruefen = !woertlich || mehrdeutigerBezug;
+      let kontextGeprueft = !mehrdeutigerBezug;
+      let mitModellBeurteilt = false;
       const modellErlaubt =
         ask &&
         pruefeSitzung &&
@@ -456,31 +483,39 @@ export function baueTeamassistentWissen(dienste: {
         const erwartet = Object.fromEntries(artikel.map((ko) => [ko.id, ko.version]));
         const vergleichen = ask.pruefeTeamAussage.bind(ask);
         try {
-          const urteil = await pruefeGebundeneTeamAussage(frage, refs, async (gruppe, auftrag) => {
-            await pruefeSitzung();
-            const frisch = await lade(user, definition.quellen, erwartet);
-            if (frisch.length !== definition.quellen.length) return;
-            ask.kiSperreVorFrage(kiStand);
-            return vergleichen(
-              frage,
-              gruppe,
-              sprache,
-              user.id,
-              kiStand,
-              frisch.some((ko) => isConfidential(ko.confidentiality)),
-              auftrag,
-            );
-          });
+          const urteil = await pruefeGebundeneTeamAussage(
+            frage,
+            refs,
+            async (gruppe, auftrag) => {
+              await pruefeSitzung();
+              const frisch = await lade(user, definition.quellen, erwartet);
+              if (frisch.length !== definition.quellen.length) return;
+              ask.kiSperreVorFrage(kiStand);
+              return vergleichen(
+                frage,
+                gruppe,
+                sprache,
+                user.id,
+                kiStand,
+                frisch.some((ko) => isConfidential(ko.confidentiality)),
+                auftrag,
+              );
+            },
+            frageformErkennen ? "teamfrageform" : "teamfundstellen",
+          );
           vorAuslieferung = () => ask.kiSperreVorAuslieferung(kiStand);
           vorAuslieferung();
-          if (urteil.art === "unvollstaendig")
-            return { ...offen, text: t.unvollstaendig, pruefung: "unvollstaendig" };
+          if (urteil.art === "unvollstaendig") return unvollstaendigeTeamAntwort(sprache);
           if (urteil.art === "offen") return offen;
           if ("belege" in urteil) {
+            if (urteil.art === "sachfrage" && definition.sachfragen === false) return offen;
+            kontextGeprueft = true;
+            mitModellBeurteilt = true;
             const fundorte = stellen.filter((s) => urteil.belege.includes(s.ref.id));
             treffer = fundorte[0];
-            stand = urteil.art === "bestaetigt" ? "belegt" : "widerspruch";
-            aussage = stand === "belegt" ? t.belegt : t.widerspruch;
+            stand = urteil.art === "widersprochen" ? "widerspruch" : "belegt";
+            aussage =
+              urteil.art === "sachfrage" ? t.fund : stand === "belegt" ? t.belegt : t.widerspruch;
             quellen = fundorte.map((s) => beleg(s.ko, s.zitat));
             if (
               (await lade(user, definition.quellen, erwartet)).length !== definition.quellen.length
@@ -488,7 +523,8 @@ export function baueTeamassistentWissen(dienste: {
               return offen;
           }
         } catch (fehler) {
-          if (fehler instanceof AskError && fehler.code === "KI_ABGESCHALTET") return offen;
+          if (fehler instanceof AskError && fehler.code === "KI_ABGESCHALTET")
+            return unvollstaendigeTeamAntwort(sprache);
           throw fehler;
         }
       } else if (!treffer && sachfrage && definition.sachfragen !== false && modellErlaubt) {
@@ -512,7 +548,8 @@ export function baueTeamassistentWissen(dienste: {
           vorAuslieferung();
           quellen = modellBelege(out, stellen);
         } catch (fehler) {
-          if (fehler instanceof AskError && fehler.code === "KI_ABGESCHALTET") return offen;
+          if (fehler instanceof AskError && fehler.code === "KI_ABGESCHALTET")
+            return unvollstaendigeTeamAntwort(sprache);
           throw fehler;
         }
         const erste = quellen[0];
@@ -522,7 +559,7 @@ export function baueTeamassistentWissen(dienste: {
       if (!treffer) return offen;
       if (!quellen.length) quellen.push(beleg(treffer.ko, treffer.zitat));
       const gegenstelle = fits.find((s) => s.ko.id !== treffer?.ko.id || s.zitat !== treffer.zitat);
-      if (stand === "widerspruch" && gegenstelle) {
+      if (!mitModellBeurteilt && stand === "widerspruch" && gegenstelle) {
         quellen.push(beleg(gegenstelle.ko, gegenstelle.zitat));
         aussage = t.konflikt;
       } else if (artikel.length > 1) {
@@ -558,6 +595,9 @@ export function baueTeamassistentWissen(dienste: {
           aussage = t.konflikt;
         }
       }
+      // Without semantic adjudication a matching sentence cannot override another
+      // passage's scope. An explicitly identified conflict already includes both sides.
+      if (!kontextGeprueft && aussage !== t.konflikt) return unvollstaendigeTeamAntwort(sprache);
       const aktuell = await lade(user, [...new Set(quellen.map((q) => q.id))], gebundeneQuellen);
       if (quellen.some((q) => !aktuell.some((ko) => ko.id === q.id && ko.version === q.version)))
         return offen;

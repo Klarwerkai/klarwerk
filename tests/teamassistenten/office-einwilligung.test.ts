@@ -9,7 +9,6 @@ import {
   vi,
 } from "vitest";
 import { assembleServices, buildApp, inMemoryRepos } from "../../services/app/src/build-app";
-import { ABSAGE_MARKE } from "../../services/reasoner/src/provider-model";
 import { mitKiFreigabe } from "../../services/reasoner/src/testhelfer-ki-freigabe";
 import { anfrage, fachbereich } from "./aufbau";
 
@@ -53,7 +52,7 @@ describe("persönliche Office-Einwilligung für freigegebene Teamassistenten", (
     transport.mockImplementation(async (_system, nutzer) =>
       nutzer.includes(bereich.definition.beispiele[1]?.frage ?? "–")
         ? modellUrteil("widersprochen", `${bereich.aussage} [1]`)
-        : ABSAGE_MARKE,
+        : modellUrteil("offen"),
     );
     const autor = anfrage(app, bereich.autor.token);
     const probe = await autor("POST", `${bereich.pfad}/pruefen`, { revision: 1, sprache: "en" });

@@ -184,6 +184,7 @@ export type {
   ReasonerTaskChoice,
   ReasonerTaskConfig,
   ReasonerLocale,
+  TeamPruefauftrag,
   AnswerResult,
   AnswerStep,
   ArgumentationsGlied,

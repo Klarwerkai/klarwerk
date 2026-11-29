@@ -20,6 +20,7 @@ import type {
   ReasonerLocale,
   Relevanztext,
   StructureResult,
+  TeamPruefauftrag,
 } from "./types";
 
 // ================================================================================================
@@ -139,7 +140,7 @@ export interface ReasonerProvider {
     confidential?: boolean,
     relevanz?: Relevanztext,
     dokumenttext?: string,
-    auswahl?: "teamfundstellen" | "teamsuche",
+    auswahl?: TeamPruefauftrag,
   ): Promise<AnswerResult>;
   // FR-RSN-03: Text sprachlich präzisieren (ohne Inhalt zu erfinden).
   // SCRUM-312: optionale, frei-/aktionsbasierte Anweisung (z. B. „klarer", „strukturieren").

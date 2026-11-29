@@ -308,10 +308,12 @@ export function TeamassistentenEditor({
                       <div>
                         <p>{f.frage}</p>
                         <p className="text-xs text-muted">
-                          {t("teamassistenten.vergleich", {
-                            erwartet: t(`teamassistenten.${f.erwartet}`),
-                            ist: t(`teamassistenten.${f.ist}`),
-                          })}
+                          {f.pruefung === "unvollstaendig"
+                            ? t("teamassistenten.pruefungUnvollstaendig")
+                            : t("teamassistenten.vergleich", {
+                                erwartet: t(`teamassistenten.${f.erwartet}`),
+                                ist: t(`teamassistenten.${f.ist}`),
+                              })}
                         </p>
                       </div>
                     </li>

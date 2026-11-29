@@ -1,12 +1,12 @@
-import type { AnswerResult, KnowledgeRef } from "../../reasoner";
+import type { AnswerResult, KnowledgeRef, TeamPruefauftrag } from "../../reasoner";
 
 type Modellpruefung = (
   gruppe: readonly KnowledgeRef[],
-  auftrag: "teamfundstellen" | "teamsuche",
+  auftrag: TeamPruefauftrag,
 ) => Promise<AnswerResult | undefined>;
 
 type Urteil =
-  | { art: "bestaetigt" | "widersprochen"; belege: string[] }
+  | { art: "bestaetigt" | "widersprochen" | "sachfrage"; belege: string[] }
   | { art: "offen" | "unvollstaendig" | "ohne_modell" };
 
 // Large sources are searched in complete passages. Reserve one final model call to
@@ -65,6 +65,7 @@ export async function pruefeGebundeneTeamAussage(
   frage: string,
   stellen: readonly KnowledgeRef[],
   pruefen: Modellpruefung,
+  auftrag: "teamfundstellen" | "teamfrageform" = "teamfundstellen",
 ): Promise<Urteil> {
   const platz = GRUPPE_ZEICHEN - frage.length;
   const gruppen = quellgruppen(stellen, platz);
@@ -84,11 +85,13 @@ export async function pruefeGebundeneTeamAussage(
     auswahl = stellen.filter((stelle) => gefunden.has(stelle.id));
     if (quellgruppen(auswahl, platz)?.length !== 1) return { art: "unvollstaendig" };
   }
-  const out = await pruefen(auswahl, "teamfundstellen");
+  const out = await pruefen(auswahl, auftrag);
   if (out?.demo && !out.ersatzGrund) return { art: "ohne_modell" };
   if (out?.teamPruefstatus === "offen") return { art: "offen" };
   const art = out?.dokumentUrteil?.art;
   const belege = out && !out.demo ? zitierteStellen(out, auswahl) : undefined;
+  if (auftrag === "teamfrageform" && out?.teamPruefstatus === "sachfrage" && belege?.length)
+    return { art: "sachfrage", belege };
   return (art === "bestaetigt" || art === "widersprochen") && belege?.length
     ? { art, belege }
     : { art: "unvollstaendig" };

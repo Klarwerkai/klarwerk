@@ -26,6 +26,8 @@ export type ReasonerLocale = "de" | "en" | "nl";
 
 // Minimaler Wissens-Bezug (entkoppelt: reasoner kennt knowledge-object nicht direkt).
 export interface KnowledgeRef {
+  /** Source grouping and field role for the explicitly bounded team comparison. */
+  teamBeleg?: { quelle: number; feld: "claim" | "document" | "condition" | "measure" };
   id: string;
   title: string;
   statement: string;
@@ -159,12 +161,14 @@ export interface AbbruchBefund {
   zeichen: number;
 }
 
+export type TeamPruefauftrag = "teamfundstellen" | "teamfrageform" | "teamsuche";
+
 export interface AnswerResult {
   answered: boolean;
   answer: string | null;
   [QUELLWORTLAUTE]?: Quellabsatz[];
   /** Internal team-source comparison: a valid abstention or a completed passage search. */
-  teamPruefstatus?: "offen" | "fundstellen";
+  teamPruefstatus?: "offen" | "fundstellen" | "sachfrage";
   /** Lokalisierbarer erster Absatz einer belegten Dokumentprüfung. Quellzitate bleiben im Original. */
   dokumentUrteil?: {
     art: "bestaetigt" | "widersprochen";

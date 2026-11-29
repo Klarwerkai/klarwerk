@@ -18,7 +18,13 @@ interface Pruefung {
   sprache: TeamSprache;
   version: number;
   bestanden: boolean;
-  faelle: { frage: string; erwartet: TeamUrteil; ist: TeamUrteil; bestanden: boolean }[];
+  faelle: {
+    frage: string;
+    erwartet: TeamUrteil;
+    ist: TeamUrteil;
+    pruefung?: "unvollstaendig";
+    bestanden: boolean;
+  }[];
   quellstand: Record<string, number>;
 }
 
@@ -340,7 +346,12 @@ export class TeamassistentDienst {
         gebunden,
         pruefeSitzung,
       );
-      faelle.push({ ...b, ist: antwort.stand, bestanden: antwort.stand === b.erwartet });
+      faelle.push({
+        ...b,
+        ist: antwort.stand,
+        ...(antwort.pruefung && { pruefung: antwort.pruefung }),
+        bestanden: antwort.pruefung !== "unvollstaendig" && antwort.stand === b.erwartet,
+      });
     }
     return faelle;
   }
@@ -407,7 +418,7 @@ export class TeamassistentDienst {
       pruefung.quellstand,
       pruefeSitzung,
     );
-    if (!isDeepStrictEqual(pruefung.faelle, faelle))
+    if (!faelle.every((f) => f.bestanden) || !isDeepStrictEqual(pruefung.faelle, faelle))
       throw new TeamassistentFehler(409, "PRUEFUNG_FEHLT");
     const frisch = await this.recheck(user, sitzung);
     await pruefeQuellenstand(frisch);

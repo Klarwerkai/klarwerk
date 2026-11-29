@@ -111,7 +111,7 @@ function modellAntwort(ko: KnowledgeObject): AskResult {
 
 describe("Wissensgrundlage der Teamassistenten", () => {
   it("belegt den vollständigen Satz mit Version und wortgenauem Direktlink", async () => {
-    const w = wissen([artikel("Summary", { bodyHtml: `<p>${guest}</p>` })]);
+    const w = wissen([artikel(guest, { bodyHtml: `<p>${guest}</p>` })]);
     const ergebnis = await w.fragen(user, beispiel, guest, "en");
     expect(ergebnis.stand).toBe("belegt");
     expect(ergebnis.text).toContain(guest);
@@ -329,10 +329,16 @@ describe("Wissensgrundlage der Teamassistenten", () => {
       [b, 2, "belegt"],
     ] as const) {
       const w = wissen([a, artikelB], [{ ...k, koBVersion: version }]);
-      for (const eingabe of ["What is the delivery?", "Delivery takes six days."]) {
-        const antwort = await w.fragen(user, d, eingabe, "en");
-        expect(antwort.stand).toBe(stand);
-        expect(antwort.quellen.map((q) => q.id)).toEqual(stand === "belegt" ? ["a"] : ["a", "b"]);
+      const sachfrage = await w.fragen(user, d, "What is the delivery?", "en");
+      expect(sachfrage.stand).toBe(stand);
+      expect(sachfrage.quellen.map((q) => q.id)).toEqual(stand === "belegt" ? ["a"] : ["a", "b"]);
+      const aussage = await w.fragen(user, d, "Delivery takes six days.", "en");
+      if (artikelB === b && version === 2) {
+        // Both passages remain readable, but the conflict decision covers an older revision.
+        expect(aussage).toMatchObject({ stand: "offen", pruefung: "unvollstaendig", quellen: [] });
+      } else {
+        expect(aussage.stand).toBe(stand);
+        expect(aussage.quellen.map((q) => q.id)).toEqual(stand === "belegt" ? ["a"] : ["a", "b"]);
       }
     }
   });

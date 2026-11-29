@@ -33,6 +33,7 @@ import {
   type ReasonerLocale,
   type ReferenzRolle,
   type Relevanztext,
+  type TeamPruefauftrag,
   type ZuordnungsPaar,
   type ZweitmeinungErgebnis,
   antwortRolleVon,
@@ -1081,7 +1082,7 @@ export class AskService {
     actor: string,
     beginn: number | undefined,
     vertraulich: boolean,
-    auswahl: "teamfundstellen" | "teamsuche",
+    auswahl: TeamPruefauftrag,
   ): Promise<AnswerResult | undefined> {
     this.pruefeKiSperre("antwortweg", beginn);
     if (

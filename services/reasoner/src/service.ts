@@ -118,6 +118,7 @@ import type {
   ReferenzRolle,
   Relevanztext,
   StructureResult,
+  TeamPruefauftrag,
   ZweitmeinungAntwort,
   ZweitmeinungErgebnis,
   ZweitmeinungGrund,
@@ -2949,7 +2950,7 @@ export class Reasoner {
     // getragen hat (`services/ask/src/service.ts`). Ohne ihn ist der Aufruf Zeichen für Zeichen der
     // bisherige.
     dokumenttext?: string,
-    auswahl?: "teamfundstellen" | "teamsuche",
+    auswahl?: TeamPruefauftrag,
   ): Promise<AnswerResult> {
     // REF-02: das Glied, das GENAU DIESE Antwort geliefert hat (s. `ANTWORT_ROLLEN`).
     // PV-03-01: dazu der letzte gescheiterte Versuch davor (s. `mitErsatzGrund`).

@@ -42,6 +42,7 @@ const worte = {
     aktiv: "Für das Team aktiv",
     belegt: "Belegt",
     details: "Antwortdetails",
+    unvollstaendig: "Prüfung nicht abgeschlossen",
     version: "Assistentenversion 1",
   },
   en: {
@@ -52,6 +53,7 @@ const worte = {
     aktiv: "Active for the team",
     belegt: "Supported",
     details: "Answer details",
+    unvollstaendig: "Check incomplete",
     version: "assistant version 1",
   },
   nl: {
@@ -62,6 +64,7 @@ const worte = {
     aktiv: "Actief voor het team",
     belegt: "Onderbouwd",
     details: "Antwoorddetails",
+    unvollstaendig: "Controle niet afgerond",
     version: "assistentversie 1",
   },
 };
@@ -107,8 +110,36 @@ it.each(["de", "en", "nl"] as const)(
       expect(await page.getByTestId("teamassistent-freigeben").isDisabled()).toBe(true);
       const api = `/api/teamassistenten/${id}`;
       expect((await leser.request.get(api)).status()).toBe(404);
-      await page.getByTestId("teamassistent-pruefen").click();
       const pruefbericht = page.getByTestId("teamassistent-pruefergebnis");
+      // A stored incomplete run must explain the red row even when its expected verdict was open.
+      const entwurf = await (await autor.request.get(api)).json();
+      await page.route(
+        `**${api}/pruefen`,
+        (route) =>
+          route.fulfill({
+            json: {
+              ...entwurf,
+              pruefung: {
+                version: 1,
+                bestanden: false,
+                faelle: [
+                  {
+                    frage: "Unfinished",
+                    erwartet: "offen",
+                    ist: "offen",
+                    bestanden: false,
+                    pruefung: "unvollstaendig",
+                  },
+                ],
+              },
+            },
+          }),
+        { times: 1 },
+      );
+      await page.getByTestId("teamassistent-pruefen").click();
+      await pruefbericht.getByText(text.unvollstaendig, { exact: true }).waitFor();
+      expect(await page.getByTestId("teamassistent-freigeben").isDisabled()).toBe(true);
+      await page.getByTestId("teamassistent-pruefen").click();
       await pruefbericht.getByText(text.bestanden).waitFor();
       expect(await pruefbericht.getByRole("listitem").count()).toBe(3);
       await page.getByTestId("teamassistent-freigeben").click();
