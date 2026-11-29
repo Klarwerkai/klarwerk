@@ -2743,6 +2743,7 @@ export interface AntwortZuschnitt {
 
 // R-0284: wogegen geprüft wurde (Spiegel von `AskPruefrahmen`, services/ask/src/service.ts).
 export interface AskPruefrahmen {
+  themenquelle?: { id: string; titel: string; fassung: number };
   umfang: "validiert" | "nicht_vertraulich";
   verglichen: number;
   hoechstens: number;

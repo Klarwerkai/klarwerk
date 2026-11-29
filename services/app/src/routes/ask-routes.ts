@@ -1256,6 +1256,8 @@ export async function antwortLauf(
     [...(out.ungeprueft ?? []), ...(out.verschlossen ?? [])].map((h) => [h.id, h]),
   );
   const loesung = out.geloesteLuecke;
+  const themenquelle = out.pruefrahmen?.themenquelle;
+  if (themenquelle) grundlagen.add(themenquelle.id);
   const konfliktseiten = new Map(
     belastbarkeit.konflikte.flatMap((k) =>
       k.seiten.flatMap((seite) => (seite.einsehbar ? [[seite.koId, seite] as const] : [])),
@@ -1321,6 +1323,11 @@ export async function antwortLauf(
       const hinweis = hinweise.get(id);
       const konfliktseite = konfliktseiten.get(id);
       return (
+        (id === themenquelle?.id &&
+          (ko.deletedAt ||
+            ko.version !== themenquelle.fassung ||
+            ko.title !== themenquelle.titel ||
+            ko.status !== "validiert")) ||
         (id === loesung?.koId && (ko.version !== loesung.koVersion || ko.status !== "validiert")) ||
         (konfliktseite &&
           (ko.version !== konfliktseite.version ||

@@ -1,4 +1,5 @@
 // Öffentliche API des Moduls reasoner.
+export { standortWoerter, suchStandorte } from "./src/suchstandort";
 export { QUELLWORTLAUTE, formatiereQuellwortlaute, type Quellabsatz } from "./src/quellwortlaute";
 export {
   Reasoner,

@@ -2351,6 +2351,8 @@ const en: typeof de = {
   "ask.gapNext":
     "Next step: ask the question again using the terms your team actually uses — otherwise capture the knowledge or prioritise the gap in the risk board.",
   "ask.noBasisTitle": "No reliable basis.",
+  "ask.themenquelle": "Approved source on this topic",
+  "ask.offeneQuellenfrage": "This question still needs evidence.",
   "ask.noBasisBody":
     "No source matches this question closely enough. Instead of a made-up answer, a knowledge gap was created. Both are possible: the knowledge is still missing — or it is recorded under different terms.",
   // SCRUM-369 / AG-12/13/P2-4: the Ask gap as a guided "rescue this knowledge gap" entry (not a chatbot end).

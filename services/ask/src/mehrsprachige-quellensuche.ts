@@ -12,6 +12,8 @@ import {
   answerStanding,
   queryTokens,
   sourceLabel,
+  standortWoerter,
+  suchStandorte,
   waehleKandidaten,
 } from "../../reasoner";
 
@@ -65,6 +67,26 @@ export function mehrsprachigeSuchterme(
       ...bisher,
     ]),
   ];
+}
+
+// A related entry is navigation, not evidence that the answer is known. Only link an
+// unambiguous site and topic among the already visible, released candidates of this search.
+export function themenquelleBeiLuecke(
+  frage: string,
+  kandidaten: readonly KnowledgeRef[],
+  fassungen: ReadonlyMap<string, number>,
+): { id: string; titel: string; fassung: number } | undefined {
+  const orte = suchStandorte(frage);
+  const ort = orte[0];
+  if (!ort || orte.length !== 1 || !gastnetzThema(frage)) return undefined;
+  const passend = kandidaten.filter((ko) => {
+    const text = `${ko.title} ${ko.statement}`;
+    return standortWoerter(text).includes(ort) && gastnetzThema(text);
+  });
+  const quelle = passend[0];
+  if (!quelle || passend.length !== 1) return undefined;
+  const fassung = fassungen.get(quelle.id);
+  return fassung ? { id: quelle.id, titel: quelle.title, fassung } : undefined;
 }
 
 export function semantischeSuchauswahl(

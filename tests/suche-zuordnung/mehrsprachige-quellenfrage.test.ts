@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { assembleServices, buildApp, inMemoryRepos } from "../../services/app/src/build-app";
+import { themenquelleBeiLuecke } from "../../services/ask/src/mehrsprachige-quellensuche";
 import { zugeordneteSuchterme } from "../../services/ask/src/service";
 import { DeterministicProvider, type KnowledgeRef, ModelProvider } from "../../services/reasoner";
 import { mitKiFreigabe } from "../../services/reasoner/src/testhelfer-ki-freigabe";
@@ -170,9 +171,61 @@ describe("Mehrsprachige Fragen an freigegebene Quellen", () => {
     );
     expect(res.json().result).toMatchObject({ answered: false, sources: [], citedSources: [] });
   });
+  it.each([
+    [
+      "de",
+      "War das interne Mitarbeiternetz in Bright Harbor beim letzten Test über das Gast-WLAN erreichbar?",
+    ],
+    ["en", "Is the internal staff network at Bright Harbor reachable over guest Wi-Fi?"],
+    ["nl", "Is het interne personeelsnetwerk in Bright Harbor bereikbaar via het gastnetwerk?"],
+  ])(
+    "hält die freigegebene Standortquelle bei einer offenen Frage auffindbar (%s)",
+    async (sprache, frage) => {
+      transport.mockResolvedValue(JSON.stringify({ stellen: [], bedingungen: [] }));
+      const response = await fragen(frage, sprache);
+      expect(response.statusCode).toBe(200);
+      const { result, pruefrahmen, quellenStand } = response.json();
+      expect(result).toMatchObject({
+        answered: false,
+        answer: null,
+        sources: [],
+        citedSources: [],
+      });
+      expect(quellenStand).not.toHaveProperty(quelle);
+      expect(pruefrahmen.themenquelle).toEqual({ id: quelle, titel, fassung: 1 });
+    },
+  );
+  it.each([
+    ["Guest Wi-Fi at Unknown Harbor?"],
+    ["Compare guest Wi-Fi at Bright Harbor and Oak Dock."],
+    ["Is there a vegetarian canteen at Bright Harbor?"],
+  ])(
+    "zeigt keinen beliebigen Themenlink bei fehlendem oder mehrdeutigem Bezug (%s)",
+    async (frage) => {
+      transport.mockResolvedValue(JSON.stringify({ stellen: [], bedingungen: [] }));
+      const response = await fragen(frage, "en");
+      expect(response.statusCode).toBe(200);
+      expect(response.json().pruefrahmen.themenquelle).toBeUndefined();
+    },
+  );
 });
 
 describe("Wortlautbindung der semantischen Suche", () => {
+  it("wählt bei zwei gleich passenden Standortartikeln keinen willkürlichen Themenlink", () => {
+    const gleichfalls = { ...ref, id: "zweiter", title: "Bright Harbor visitor network" };
+    const frage = "Is the internal staff network at Bright Harbor reachable over guest Wi-Fi?";
+    expect(
+      themenquelleBeiLuecke(
+        frage,
+        [ref, gleichfalls],
+        new Map([
+          [ref.id, 1],
+          [gleichfalls.id, 2],
+        ]),
+      ),
+    ).toBeUndefined();
+    expect(themenquelleBeiLuecke(frage, [ref], new Map())).toBeUndefined();
+  });
   it.each([
     [
       "de",

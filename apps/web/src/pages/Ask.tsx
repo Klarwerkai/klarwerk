@@ -3875,8 +3875,25 @@ export function Ask(): JSX.Element {
                 <span className="rounded-pill bg-trust-warn-bg px-2 py-0.5 font-mono text-klein font-semibold uppercase text-trust-warn-text">
                   {t("ask.gapBadge")}
                 </span>
-                <p className="mt-2 text-[15px] font-semibold text-text">{t("ask.noBasisTitle")}</p>
-                <p className="mt-1 text-sm text-muted">{t("ask.noBasisBody")}</p>
+                <p className="mt-2 text-[15px] font-semibold text-text">
+                  {t(pruefrahmen?.themenquelle ? "ask.offeneQuellenfrage" : "ask.noBasisTitle")}
+                </p>
+                {pruefrahmen?.themenquelle ? (
+                  <div className="mt-2" data-testid="ask-themenquelle">
+                    <p className="text-sm text-muted">{t("ask.themenquelle")}</p>
+                    <Link
+                      to={demoHref(
+                        `/wissen/${encodeURIComponent(pruefrahmen.themenquelle.id)}?fassung=${pruefrahmen.themenquelle.fassung}`,
+                        params,
+                      )}
+                      className="font-semibold text-brand-text hover:underline"
+                    >
+                      {pruefrahmen.themenquelle.titel}
+                    </Link>
+                  </div>
+                ) : (
+                  <p className="mt-1 text-sm text-muted">{t("ask.noBasisBody")}</p>
+                )}
                 {/* R-0284: wogegen geprüft wurde — sonst weiss niemand, ob die Null etwas bedeutet. */}
                 {pruefrahmen ? <PruefrahmenSatz rahmen={pruefrahmen} /> : null}
                 {/* KORREKTURPFLICHT 1 (Ben, Runde 5) / Auftrag §6: DIESE KARTE TRÄGT DEN

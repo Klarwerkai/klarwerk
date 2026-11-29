@@ -2344,6 +2344,8 @@ const nl: typeof de = {
   "ask.gapNext":
     "Volgende stap: stel de vraag opnieuw met de vakwoorden uit jullie eigen bedrijf — leg anders de kennis vast of prioriteer het hiaat op het risicobord.",
   "ask.noBasisTitle": "Geen betrouwbare basis.",
+  "ask.themenquelle": "Goedgekeurde bron over dit onderwerp",
+  "ask.offeneQuellenfrage": "Voor deze vraag ontbreekt nog een onderbouwing.",
   "ask.noBasisBody":
     "Geen enkele bron past nauw genoeg bij deze vraag. In plaats van een verzonnen antwoord is er een kennishiaat aangemaakt. Beide zijn mogelijk: de kennis ontbreekt nog — of ze staat onder andere begrippen in de basis.",
   "ask.gap.rescueTitle": "Kennishiaat redden",

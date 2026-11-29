@@ -3004,6 +3004,8 @@ const de = {
   "ask.gapNext":
     "Nächster Schritt: die Frage noch einmal mit den Fachwörtern aus eurem Betrieb stellen — sonst Wissen erfassen oder die Lücke im Risiko-Board priorisieren.",
   "ask.noBasisTitle": "Keine belastbare Grundlage.",
+  "ask.themenquelle": "Freigegebene Quelle zum Thema",
+  "ask.offeneQuellenfrage": "Für diese Frage fehlt ein Beleg.",
   // mega53 C1: der Satz behauptete „Es gibt kein validiertes Wissen zu dieser Frage" — bei den
   // neuen Lücken aus Block A ist das falsch, das Wissen liegt oft daneben. Er sagt jetzt, was
   // wirklich gilt, und nennt beide möglichen Ursachen.

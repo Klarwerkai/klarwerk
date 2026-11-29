@@ -111,6 +111,7 @@ import {
   mehrsprachigeSuchterme,
   semantischeSuchauswahl,
   themenfundstellen,
+  themenquelleBeiLuecke,
 } from "./mehrsprachige-quellensuche";
 import { aussageFingerabdruck, signAnswerReceipt, verifyAnswerReceipt } from "./receipt";
 import { type AnswerSnapshotRepo, type GapRepo, gleicherLueckenstand } from "./repo";
@@ -846,6 +847,8 @@ export interface AskAntwortZuschnitt {
  * „keine Quelle deckte alle Fragebegriffe", nicht „es gibt nichts".
  */
 export interface AskPruefrahmen {
+  /** A released topic match which does not establish an answer to this specific question. */
+  themenquelle?: { id: string; titel: string; fassung: number };
   /** Wogegen gesucht wurde: nur validiertes Wissen, oder jedes nicht vertrauliche. */
   umfang: "validiert" | "nicht_vertraulich";
   /** Wie viele passende Einträge (alle Fragebegriffe gedeckt) dem Antwortweg vorlagen. */
@@ -1770,6 +1773,10 @@ export class AskService {
       prefiltered.filter((ko) => vorgelegt.has(ko.id)).map((ko) => [ko.id, ko.version]),
     );
     this.vorgelegteQuellstaende.set(result, staende);
+    if (!result.answered && bedeutungPruefen && !opts?.zweitmeinung) {
+      const themenquelle = themenquelleBeiLuecke(frageImZusammenhang, candidates, staende);
+      if (themenquelle) pruefrahmen.themenquelle = themenquelle;
+    }
     const quellenStand: Record<string, number> = {};
     for (const id of result.sources) {
       const fassung = staende.get(id);
