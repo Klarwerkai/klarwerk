@@ -448,15 +448,22 @@ describe("Direktvergleich in der Klara-App", () => {
       fassung: 1,
       titel: quelle.titel,
       freigegebenVon: expect.any(String),
+      freigegebenAm: expect.any(String),
     });
     const revision = await aendern({ action: "revise", changes: { title: "Revised Wi-Fi rules" } });
     expect(revision.statusCode, revision.body).toBe(200);
     expect((await lesen(1)).json()).toMatchObject({
       fassung: 1,
       titel: quelle.titel,
-      freigegebenVon: null,
+      freigegebenVon: v1.json().freigegebenVon,
+      freigegebenAm: v1.json().freigegebenAm,
     });
-    expect((await lesen(2)).json()).toMatchObject({ fassung: 2, titel: "Revised Wi-Fi rules" });
+    expect((await lesen(2)).json()).toMatchObject({
+      fassung: 2,
+      titel: "Revised Wi-Fi rules",
+      freigegebenVon: null,
+      freigegebenAm: null,
+    });
     expect((await lesen(3)).statusCode).toBe(404);
     const entzug = await aendern({ action: "confidentiality", level: "vertraulich" });
     expect(entzug.statusCode, entzug.body).toBe(200);

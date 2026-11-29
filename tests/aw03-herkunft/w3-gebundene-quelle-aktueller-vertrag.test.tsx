@@ -187,6 +187,70 @@ async function bis(soll: () => void) {
 }
 
 describe("W3 · gebundene Quelle am heutigen Öffnungsweg", () => {
+  it("zeigt die Freigabe der importierten Fassung nach weiteren Freigaben nur mit passendem Beleg", async () => {
+    const { app, services, admin, viewer } = await bestand();
+    const titel = "Importierte Gast-WLAN-Regel";
+    await services.library.importJson(
+      [
+        {
+          title: titel,
+          statement: "Gast-WLAN ist getrennt.",
+          type: "best_practice",
+          category: "W3",
+          provider: "Confluence",
+          externalId: "W3-WLAN",
+          sourceVersion: 1,
+          confidentiality: "intern",
+        },
+      ],
+      "w3-import",
+      () => ({ dublette: false }),
+      { zielDarf: () => true },
+    );
+    const quelle = (await services.ko.list()).find((eintrag) => eintrag.title === titel);
+    if (!quelle) throw new Error("Testimport fehlt");
+    const url = `/api/kos/${quelle.id}`;
+    const lesen = async (fassung: number) => {
+      const r = await app.inject({
+        method: "GET",
+        url: `${url}?belegfassung=${fassung}`,
+        headers: viewer,
+      });
+      expect(r.statusCode, r.body).toBe(200);
+      return r.json();
+    };
+    const freigeben = async (payload: Record<string, unknown>) => {
+      const r = await app.inject({ method: "PUT", url, headers: admin, payload });
+      expect(r.statusCode, r.body).toBe(200);
+    };
+    await freigeben({ action: "admin-validate" });
+    const original = await lesen(1);
+    expect(original).toMatchObject({
+      fassung: 1,
+      freigegebenVon: expect.any(String),
+      freigegebenAm: expect.any(String),
+    });
+    for (const fassung of [2, 3]) {
+      await freigeben({
+        action: "revise-release",
+        expectedVersion: fassung - 1,
+        changes: { statement: `Regel ${fassung}.` },
+      });
+      expect(await lesen(1)).toEqual({ ...original, aktuellBestaetigteFassung: fassung });
+    }
+    const versionen = await services.ko.versionsOf(quelle.id);
+    const nachfolger = versionen.find((v) => v.version === 2);
+    expect(nachfolger?.snapshot.annahmeRef?.koVersion).toBe(1);
+    const falscherHash = versionen.map((v) => {
+      const ref = v.snapshot.annahmeRef;
+      return v.version === 2 && ref
+        ? { ...v, snapshot: { ...v.snapshot, annahmeRef: { ...ref, auditHash: "ungueltig" } } }
+        : v;
+    });
+    vi.spyOn(services.ko, "versionsOf").mockResolvedValueOnce(falscherHash);
+    expect(await lesen(1)).toMatchObject({ freigegebenVon: null, freigegebenAm: null });
+  });
+
   it("vom tatsächlichen Absatzlink zur Quellfassung 7 trotz Re-Sync und manueller Fassung 3", async () => {
     const f = await bestand();
     const vorher = await f.services.ko.versionsOf(f.id);

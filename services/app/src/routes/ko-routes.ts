@@ -1483,12 +1483,21 @@ export function koRoutes(deps: KoRoutesDeps, guards: Guards): FastifyPluginAsync
    * übernimmt die Schreibklammer einen belegten Annahmebezug derselben Fassung als `annahmeRef`
    * (`KoService.belegteAnnahmeAusVerweis`) — die Annahme bleibt also auch im Bestand stehen.
    */
-  async function annahmeVon(item: KnowledgeObject) {
-    if (item.annahmeRef && item.annahmeRef.koVersion !== item.version) {
+  function annahmeVon(item: KnowledgeObject) {
+    if (
+      item.status !== "validiert" ||
+      (item.annahmeRef && item.annahmeRef.koVersion !== item.version)
+    ) {
       return undefined;
     }
-    const ref = item.annahmeRef ?? item.validationDecisionRef;
-    if (!audit || !ref || item.status !== "validiert") {
+    return annahmeAusBeleg(item, item.annahmeRef ?? item.validationDecisionRef);
+  }
+
+  async function annahmeAusBeleg(
+    item: KnowledgeObject,
+    ref: KnowledgeObject["validationDecisionRef"],
+  ) {
+    if (!audit || !ref) {
       return undefined;
     }
     const beleg = (await audit.list({ target: item.id })).find(
@@ -1909,23 +1918,28 @@ export function koRoutes(deps: KoRoutesDeps, guards: Guards): FastifyPluginAsync
         ) {
           return reply.code(400).send({ error: "BAD_REQUEST", message: "Ungültige Belegfassung." });
         }
-        const stand =
-          item.version === fassung
-            ? item
-            : (await ko.versionsOf(item.id)).find(
-                (v) => v.koId === item.id && v.version === fassung,
-              )?.snapshot;
-        if (
-          !stand ||
-          stand.id !== item.id ||
-          stand.version !== fassung ||
-          !darfSehen(user, stand)
-        ) {
+        const versionen = item.version === fassung ? [] : await ko.versionsOf(item.id);
+        const abbild = (nummer: number) =>
+          versionen.find(
+            (v) =>
+              v.koId === item.id &&
+              v.version === nummer &&
+              v.snapshot.id === item.id &&
+              v.snapshot.version === nummer,
+          )?.snapshot;
+        const stand = item.version === fassung ? item : abbild(fassung);
+        if (!stand || !darfSehen(user, stand)) {
           return reply
             .code(404)
             .send({ error: "NOT_FOUND", message: "Wissensobjekt nicht gefunden." });
         }
-        const annahme = await annahmeVon(stand);
+        // Beim Import entsteht das Abbild vor der fachlichen Freigabe. Beim nächsten
+        // Fassungswechsel enthält das neue Abbild noch den gebundenen Beleg der Vorfassung.
+        const beimWechsel = abbild(fassung + 1)?.annahmeRef;
+        const annahme =
+          beimWechsel?.koVersion === fassung
+            ? await annahmeAusBeleg(stand, beimWechsel)
+            : await annahmeVon(stand);
         const heutigeAnnahme = item.version === fassung ? annahme : await annahmeVon(item);
         return reply.send({
           id: stand.id,
