@@ -174,6 +174,69 @@ describe("Mehrsprachige Fragen an freigegebene Quellen", () => {
 
 describe("Wortlautbindung der semantischen Suche", () => {
   it.each([
+    [
+      "de",
+      "Können Geräte aus dem internen Mitarbeiternetz in Bright Harbor einen Laptop eines Besuchers im Gast-WLAN erreichen?",
+      false,
+    ],
+    [
+      "en",
+      "Can staff devices at Bright Harbor reach a visitor’s laptop from the internal network?",
+      false,
+    ],
+    [
+      "nl",
+      "Kunnen apparaten op het interne personeelsnetwerk in Bright Harbor de laptop van een bezoeker op het gastnetwerk bereiken?",
+      false,
+    ],
+    ["de", "Ist das interne Mitarbeiternetz in Bright Harbor über das Gast-WLAN erreichbar?", true],
+    ["en", "Is the internal staff network at Bright Harbor reachable over guest Wi-Fi?", true],
+    [
+      "nl",
+      "Is het interne personeelsnetwerk in Bright Harbor bereikbaar via het gastnetwerk?",
+      true,
+    ],
+    [
+      "de",
+      "Ist das Gast-WLAN in Bright Harbor für Mitarbeiter aus dem internen Netz erreichbar?",
+      false,
+    ],
+    [
+      "en",
+      "Is a visitor device at Bright Harbor accessible from the internal staff network?",
+      false,
+    ],
+    ["nl", "Is het personeelsnetwerk in Bright Harbor vanuit het gastnetwerk bereikbaar?", true],
+  ] as const)(
+    "belegt die erfragte Zugriffsrichtung auch bei anderer Satzstellung (%s, %s)",
+    async (locale, frage, vonGast) => {
+      const model = new ModelProvider({
+        name: "test",
+        complete: async () => JSON.stringify({ stellen: ["S1.1"], bedingungen: [] }),
+      });
+      const gegenrichtung =
+        "At Bright Harbor, staff devices on the internal company network must not connect to visitor devices on the guest Wi-Fi.";
+      for (const [statement, erwartet] of [
+        [satz, vonGast],
+        [gegenrichtung, !vonGast],
+      ] as const) {
+        const antwort = await model.answer(
+          frage,
+          [{ ...ref, statement }],
+          locale,
+          false,
+          undefined,
+          undefined,
+          "quellenfrage",
+        );
+        expect(antwort).toMatchObject({
+          answered: erwartet,
+          citedSources: erwartet ? [ref.id] : [],
+        });
+      }
+    },
+  );
+  it.each([
     ["de", "Darf das Gast-WLAN beim Wartungsfenster ins Mitarbeiternetz?", "Wartungsfenster"],
     ["en", "Can a visitor access the intranet if the manager signs off?", "manager signs off"],
     ["nl", "Werkt het gastnetwerk bij een noodgeval?", "noodgeval"],

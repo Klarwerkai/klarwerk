@@ -24,6 +24,7 @@ import {
 } from "./provider";
 import { QUELLWORTLAUTE, type Quellabsatz, formatiereQuellwortlaute } from "./quellwortlaute";
 import { sindSuchbedingungenBelegt } from "./suchbedingungen";
+import { istSuchrichtungBelegt } from "./suchrichtung";
 import {
   type AbbruchBefund,
   type AnswerResult,
@@ -3109,16 +3110,14 @@ export class ModelProvider implements ReasonerProvider {
     // `citedSources` ist dann genau diese eine. `sources` bleibt die vollständige Transparenzliste
     // der herangezogenen Kandidaten (B3, mega52: was `sources` bedeutet, ändert dieser Auftrag nicht).
     const deckung = pruefeDeckung(answerText, relevant);
+    const suchsaetze = quellenfrage ? argumentationAus(deckung).map((glied) => glied.aussage) : [];
     if (
       !deckung.gedeckt ||
       (dokumentAntwort && argumentationAus(deckung).length === 0) ||
       (quellenfrage &&
         (!vollstaendigeSuchzitate(deckung, relevant, answerText) ||
-          !sindSuchbedingungenBelegt(
-            question,
-            argumentationAus(deckung).map((glied) => glied.aussage),
-            dokumentAntwort?.bedingungen,
-          )))
+          !istSuchrichtungBelegt(question, suchsaetze) ||
+          !sindSuchbedingungenBelegt(question, suchsaetze, dokumentAntwort?.bedingungen)))
     ) {
       // Ein Prüfungsurteil darf nicht über einem ersetzten Beleg stehen bleiben. Eine kaputte
       // Dokumentprüfung wird deshalb nicht in einen beliebigen Quellwortlaut umgedeutet.
