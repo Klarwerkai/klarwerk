@@ -704,10 +704,6 @@ html[data-word-theme="dark"] {
 .kw-minimal #ask-btn {
   position: static;
 }
-.kw-minimal #antwortkarte.kompakte-korrektur:not(:has(.kw-weitere[open])) #ask-sources-block,
-.kw-minimal #antwortkarte.kompakte-korrektur:not(:has(.kw-weitere[open])) ~ #antwortkarte-aktionen {
-  display: none;
-}
 .kw-minimal #kw-vormachen {
   position: static !important;
   width: 100%;

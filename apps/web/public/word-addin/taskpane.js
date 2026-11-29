@@ -6949,7 +6949,6 @@
       var vergleich = outcome && outcome.direktvergleich;
       var istOffen = vergleich && vergleich.art === "offen";
       var karte = antwort.parentElement;
-      karte.classList.remove("kompakte-korrektur");
       antwort.replaceChildren();
       luecke.replaceChildren();
       antwort.hidden = !vergleich || istOffen;
@@ -7008,7 +7007,6 @@
       var direkteKorrektur = currentAskSourcesResolved && vergleich.art === "widersprochen" && askVergleichHatWordBereich(vergleich.dokument)
         && askKorrekturZeichnen(block, outcome, meldung);
       if (direkteKorrektur) {
-        karte.classList.add("kompakte-korrektur");
         var saetze = document.createElement("details");
         var beide = document.createElement("summary");
         beide.textContent = t("askVergleichBeide");
@@ -7069,7 +7067,6 @@
       }
       if (aktionen.childElementCount && direkteKorrektur) {
         var werkzeuge = document.createElement("details");
-        werkzeuge.className = "kw-weitere";
         var werkzeugTitel = document.createElement("summary");
         werkzeugTitel.textContent = t("askWeitereAktionen");
         werkzeuge.append(werkzeugTitel, aktionen);
