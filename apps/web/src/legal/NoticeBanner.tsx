@@ -184,7 +184,7 @@ export function NoticeBanner(): JSX.Element | null {
       // `region` + Beschriftung: mit der Tastatur und mit Vorlesesoftware ansteuerbar, ohne dass
       // der Fokus irgendwohin gerissen wird — es ist eine Information, kein Dialog.
       aria-label={t("notice.banner.aria")}
-      className="border-t border-hairline bg-hairline-soft px-4 py-3 sm:px-6"
+      className="kw-nutzungshinweis border-t border-hairline bg-hairline-soft px-4 py-3 sm:px-6"
     >
       {/* Die Höhenbegrenzung ist die mobile Zusage: der Text kann lang sein, die Fläche nicht.
           Nie mehr als 40 % der Bildschirmhöhe; was darüber hinausgeht, wird gescrollt statt die

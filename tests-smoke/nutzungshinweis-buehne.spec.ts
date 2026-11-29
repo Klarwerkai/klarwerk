@@ -114,3 +114,53 @@ test("Diagnose: serverseitig bestätigter Nutzungshinweis bleibt nach Neuladen e
   await blattSteht(page);
   await expect(banner(page)).toHaveCount(0);
 });
+
+test("Der Ersthinweis hält Figur und Hilfe neben dem Text und gibt die eigene Position wieder frei", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 640 });
+  let hinweisZeigen = () => {};
+  const freigabe = new Promise<void>((resolve) => {
+    hinweisZeigen = resolve;
+  });
+  await page.route(NOTICE, async (route) => {
+    const antwort = await route.fetch();
+    if (route.request().method() !== "GET") {
+      await route.fulfill({ response: antwort });
+      return;
+    }
+    const vermerk = await antwort.json();
+    await freigabe;
+    await route.fulfill({ json: { ...vermerk, due: true } });
+  });
+  try {
+    await ensureLoggedIn(page);
+    const figur = page.getByTestId("klara-figur");
+    await figur.press("Shift+ArrowLeft");
+    await figur.press("Shift+ArrowDown");
+    const eigenePosition = await figur.boundingBox();
+    expect(eigenePosition).not.toBeNull();
+    hinweisZeigen();
+    const hinweis = page.getByTestId("notice-banner");
+    const huelle = page.getByTestId("klara-figur-huelle");
+    const hilfe = page.getByRole("button", { name: /Hilfe zu dieser Seite/ });
+    async function nebenDemText(): Promise<boolean> {
+      const [band, avatar, knopf] = await Promise.all([
+        hinweis.boundingBox(),
+        huelle.boundingBox(),
+        hilfe.boundingBox(),
+      ]);
+      return !!band && !!avatar && !!knopf && Math.min(avatar.x, knopf.x) >= band.x + band.width;
+    }
+    await expect.poll(nebenDemText).toBe(true);
+    await hinweis.getByTestId("notice-decline-open").click();
+    await expect(hinweis.getByTestId("notice-decline-confirm")).toBeVisible();
+    await expect.poll(nebenDemText).toBe(true);
+    await hinweis.getByTestId("notice-decline-cancel").click();
+    await hinweis.getByTestId("notice-ack").click();
+    await expect(hinweis).toHaveCount(0);
+    await expect.poll(() => figur.boundingBox()).toEqual(eigenePosition);
+  } finally {
+    hinweisZeigen();
+  }
+});

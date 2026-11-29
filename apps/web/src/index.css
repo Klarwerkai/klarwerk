@@ -858,6 +858,52 @@ body.klara-inspect * {
     padding-right: 380px;
   }
 }
+/* Ist der Nutzungshinweis offen, teilen sich Hinweis und Werkzeuge eine Zeile.
+   Die beiden vorhandenen Auslöser liegen dann im Fluss – auch beim Scrollen und bei Zoom. */
+.kw-ersthinweis-arbeitsleiste,
+.kw-ersthinweis-werkzeuge {
+  display: contents;
+}
+.kw-ersthinweis-arbeitsleiste:has(> .kw-nutzungshinweis) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5rem;
+  border-top: 1px solid rgb(var(--kw-hairline));
+  background: rgb(var(--kw-hairline-soft));
+}
+.kw-ersthinweis-arbeitsleiste > .kw-nutzungshinweis {
+  min-width: 0;
+  border-top: 0;
+}
+.kw-nutzungshinweis + .kw-ersthinweis-werkzeuge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  max-height: calc(40vh + 1.5rem);
+  overflow: auto;
+  padding: 0.6rem 0.25rem;
+}
+.kw-nutzungshinweis + .kw-ersthinweis-werkzeuge .kw-assistenz-figur,
+.kw-nutzungshinweis + .kw-ersthinweis-werkzeuge .kw-seitenhilfe-oeffner {
+  position: static;
+  z-index: auto;
+  flex-shrink: 0;
+}
+.kw-nutzungshinweis + .kw-ersthinweis-werkzeuge .kw-assistenz-figur {
+  max-width: 100%;
+}
+.kw-nutzungshinweis + .kw-ersthinweis-werkzeuge .klara-figur {
+  max-width: 3rem;
+  max-height: 3rem;
+  cursor: pointer;
+}
+.kw-nutzungshinweis + .kw-ersthinweis-werkzeuge .kw-assistenz-figur-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .klara-zeiger {
   outline: 3px solid rgb(var(--kw-brand));
   outline-offset: 4px;

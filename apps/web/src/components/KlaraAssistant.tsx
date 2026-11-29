@@ -478,7 +478,7 @@ export function KlaraAssistant(): JSX.Element {
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={() => (open ? schliessen() : setOpen(true))}
-        className="fixed bottom-5 right-5 z-40 grid h-11 w-11 place-items-center rounded-full border border-hairline bg-ink text-page shadow-popover transition-opacity hover:opacity-85"
+        className="kw-seitenhilfe-oeffner fixed bottom-5 right-5 z-40 grid h-11 w-11 place-items-center rounded-full border border-hairline bg-ink text-page shadow-popover transition-opacity hover:opacity-85"
       >
         {/* WCAG 1.1.1: der Name steht am Knopf; das Symbol ist Schmuck. */}
         <HelpCircle size={20} aria-hidden="true" />

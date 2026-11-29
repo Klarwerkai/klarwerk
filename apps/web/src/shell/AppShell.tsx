@@ -79,10 +79,10 @@ function KlaraEbene(): JSX.Element {
     return (
       <>
         <KlaraKuerzelAusfuehrung />
-        <KlaraAssistant />
         <Suspense fallback={null}>
           <KlaraVorschau betriebsart="produkt" />
         </Suspense>
+        <KlaraAssistant />
         <Suspense fallback={null}>
           <KlaraBegleitung />
         </Suspense>
@@ -270,7 +270,12 @@ export function AppShell({ children }: { children: ReactNode }): JSX.Element {
                     : "contents"
                 }
               >
-                <NoticeBanner />
+                <div className="kw-ersthinweis-arbeitsleiste">
+                  <NoticeBanner />
+                  <div className="kw-ersthinweis-werkzeuge">
+                    <KlaraEbene />
+                  </div>
+                </div>
                 <AssistenzProfilLader />
                 <AssistenzEinrichtung />
               </ModalRegion>
@@ -278,7 +283,6 @@ export function AppShell({ children }: { children: ReactNode }): JSX.Element {
             <ModalRegion>
               <CommandPalette />
               <ToastViewport />
-              <KlaraEbene />
               <VormachenAnzeige />
             </ModalRegion>
             {narrow ? (

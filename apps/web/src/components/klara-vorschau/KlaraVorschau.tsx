@@ -681,8 +681,16 @@ export function KlaraVorschau({
   const [ziehPos, setZiehPos] = useState<Position | null>(null);
   const gezogenAm = useRef(Number.NEGATIVE_INFINITY);
 
+  // Im Ersthinweis haben Figur und Hilfe einen eigenen Platz. Der persönliche Platz bleibt
+  // erhalten und gilt wieder, sobald die Hinweisfläche schließt.
+  const figurImHinweis = () =>
+    Boolean(figurRef.current?.closest(".kw-ersthinweis-arbeitsleiste:has(> .kw-nutzungshinweis)"));
+
   let position: Position;
-  if (ziehPos) {
+  if (panelSichtbar && figurRef.current && figurImHinweis()) {
+    const { x, y } = figurRef.current.getBoundingClientRect();
+    position = { x, y };
+  } else if (ziehPos) {
     position = ziehPos;
   } else if (parkAbsatz) {
     const r = parkAbsatz.getBoundingClientRect();
@@ -729,6 +737,7 @@ export function KlaraVorschau({
   };
 
   const beiZeigerRunter = (e: PointerEvent<HTMLButtonElement>): void => {
+    if (figurImHinweis()) return;
     if (e.pointerType === "mouse" && e.button !== 0) {
       return;
     }
@@ -789,6 +798,7 @@ export function KlaraVorschau({
   };
 
   const beiFigurTaste = (e: KeyboardEvent<HTMLButtonElement>): void => {
+    if (figurImHinweis() && (e.key.startsWith("Arrow") || e.key === "Home")) return;
     const schritt = e.shiftKey ? 64 : 16;
     const versatz: Record<string, [number, number]> = {
       ArrowLeft: [-schritt, 0],
@@ -2438,7 +2448,7 @@ export function KlaraVorschau({
         data-klara="1"
         data-testid="klara-figur-huelle"
         data-zurueckgetreten={hilfeOffen ? "true" : "false"}
-        className={`fixed z-[60] flex-col items-center ${hilfeOffen ? "hidden" : "flex"}`}
+        className={`kw-assistenz-figur fixed z-[60] flex-col items-center ${hilfeOffen ? "hidden" : "flex"}`}
         data-darstellung={dunkel ? "dunkel" : "hell"}
         style={{ ...farbStil, left: position.x, top: position.y, width: FIGUR_GROESSE }}
       >
@@ -2500,7 +2510,7 @@ export function KlaraVorschau({
           <span
             data-testid="klara-figur-name"
             aria-hidden="true"
-            className="pointer-events-none mt-1 whitespace-nowrap rounded-pill bg-ink px-2 py-0.5 text-[11px] font-semibold text-page shadow-tile"
+            className="kw-assistenz-figur-name pointer-events-none mt-1 whitespace-nowrap rounded-pill bg-ink px-2 py-0.5 text-[11px] font-semibold text-page shadow-tile"
           >
             {anzeigeName}
           </span>
