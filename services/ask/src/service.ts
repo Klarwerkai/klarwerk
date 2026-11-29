@@ -464,9 +464,12 @@ export function zugeordneteSuchterme(
   const bekannt = new Set(getippt);
   const paare: ZuordnungsPaar[] = [];
   for (const zuordnung of zuordnungen) {
-    const getroffen = zuordnung.begriffe.filter((begriff) =>
-      queryTokens(begriff).some((t) => getippt.has(t)),
-    );
+    const getroffen = zuordnung.begriffe.filter((begriff) => {
+      const teile = queryTokens(begriff);
+      return zuordnung.ganzeBezeichnung
+        ? teile.length > 0 && teile.every((teil) => getippt.has(teil))
+        : teile.some((teil) => getippt.has(teil));
+    });
     if (getroffen.length === 0) {
       continue;
     }

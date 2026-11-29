@@ -36,7 +36,7 @@ describe("S2 · Z — jede Zuordnung ist belegt", () => {
       // eng: sie zaehlt benannte Dokumente auf, sie laesst nicht „irgendeinen Text" durch.
       // WP-RETEST7 R5 dokumentiert die Frage und die tatsächliche Bildfußnote im Regressionstest.
       expect(zuordnung.quelle, `${zuordnung.begriffe}: Quelle nennt keine Kennung`).toMatch(
-        /OFFEN\.md|PRIORITAETEN\.md|\.md:\d+|BEN-PRUEFUNG|tests\/app\/ask-caption-retrieval\.test\.ts/,
+        /OFFEN\.md|PRIORITAETEN\.md|\.md:\d+|BEN-PRUEFUNG|tests\/(?:app\/ask-caption-retrieval|suche-zuordnung\/mehrsprachige-quellenfrage)\.test\.ts/,
       );
     }
   });

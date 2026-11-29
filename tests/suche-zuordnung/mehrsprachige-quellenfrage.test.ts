@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { assembleServices, buildApp, inMemoryRepos } from "../../services/app/src/build-app";
+import { zugeordneteSuchterme } from "../../services/ask/src/service";
 import { DeterministicProvider, type KnowledgeRef, ModelProvider } from "../../services/reasoner";
 import { mitKiFreigabe } from "../../services/reasoner/src/testhelfer-ki-freigabe";
 
@@ -79,6 +80,31 @@ describe("Mehrsprachige Fragen an freigegebene Quellen", () => {
 
   const fragen = (question: string, locale: string) =>
     app.inject({ method: "POST", url: "/api/ask", headers, payload: { question, locale } });
+  it("findet dieselbe Fassung auch vom Suchfeld der Bibliothek aus", async () => {
+    for (const q of ["Gast-WLAN", "Guest Wi-Fi", "gastnetwerk", "Guest Wi‑Fi"]) {
+      const response = await app.inject({
+        method: "GET",
+        url: "/api/library/search",
+        query: { q, status: "validiert" },
+        headers,
+      });
+      expect(response.statusCode).toBe(200);
+      const treffer = response.json() as { id: string; version: number; status: string }[];
+      expect(treffer.map((ko) => ko.id)).toEqual(
+        expect.arrayContaining([quelle, ...weitereQuellen]),
+      );
+      expect(treffer.find((ko) => ko.id === quelle)).toMatchObject({
+        status: "validiert",
+        version: 1,
+      });
+      expect(treffer.every((ko) => ko.status === "validiert")).toBe(true);
+    }
+    for (const einzelwort of ["guest", "gast", "wlan"]) {
+      expect(zugeordneteSuchterme([einzelwort]).flatMap((paar) => paar.ergaenzt)).not.toContain(
+        "gastnetwerk",
+      );
+    }
+  });
   it.each([
     ["de", "Welche Regel gilt für das Gast-WLAN am Standort Bright Harbor?"],
     ["de", "Können Besucher am Bright Harbor per Funk ins Netz der Beschäftigten?"],

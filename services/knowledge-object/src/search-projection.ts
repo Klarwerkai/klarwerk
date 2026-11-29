@@ -1053,6 +1053,8 @@ export interface SuchZuordnung {
   readonly begriffe: readonly string[];
   /** Wo dieses Paar herkommt. Ohne Fundstelle kein Eintrag. */
   readonly quelle: string;
+  /** Ein einzelner Bestandteil wie „guest“ bezeichnet das Thema noch nicht. */
+  readonly ganzeBezeichnung?: boolean;
 }
 
 /**
@@ -1063,6 +1065,21 @@ export interface SuchZuordnung {
  * Deutsch abbildet. Eine solche Regel waere die „Uebersetzung", die S2 ausschliesst.
  */
 export const SUCH_ZUORDNUNGEN: readonly SuchZuordnung[] = [
+  {
+    begriffe: [
+      "gast-wlan",
+      "gast wlan",
+      "gast‐wlan",
+      "gästewlan",
+      "guest wi-fi",
+      "guest wi‐fi",
+      "guest wifi",
+      "gastnetwerk",
+    ],
+    quelle:
+      "tests/suche-zuordnung/mehrsprachige-quellenfrage.test.ts — Peters drei Suchbegriffe für denselben freigegebenen WLAN-Eintrag",
+    ganzeBezeichnung: true,
+  },
   { begriffe: ["klep", "ventil"], quelle: "OFFEN.md S2 — ‚klep' findet ‚Ventil' nicht" },
   {
     begriffe: ["urlaubsregelung", "urlaubszeiten"],
