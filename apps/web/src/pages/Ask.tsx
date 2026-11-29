@@ -129,6 +129,7 @@ import { conflictKnowledge, effectiveAnswer } from "../lib/effectiveAnswer";
 import { bestaetigeNeueAntwort } from "../lib/fragenArbeitsstand";
 // Pedi 28.09.2026 · Ergänzung 1: Entwurf und zuletzt angezeigte Antwort bleiben dem Konto erhalten.
 import {
+  type GespeicherteAntwort,
   LEERES_SZENARIO,
   type QuellenStand,
   type Szenario,
@@ -185,6 +186,7 @@ import { istIosGeraet } from "../lib/speechSupport";
 import { useAiAvailable } from "../lib/useAiAvailable";
 import { useAiBillable } from "../lib/useAiBillable";
 import { useAuthorName } from "../lib/useAuthorName";
+import { useFragenThemenquelle } from "../lib/useFragenThemenquelle";
 import { useKontoKennung } from "../lib/useKontoKennung";
 import { useReadiness } from "../lib/useReadiness";
 import { statusSchluessel } from "../lib/wissensstatus";
@@ -801,6 +803,14 @@ export function Ask(): JSX.Element {
   // Frage wie die Torlage. Nicht im Arbeitsstand: nach dem Neuladen steht ehrlich kein Satz, statt
   // eines Rahmens, den niemand mehr bestätigt hat.
   const [pruefrahmen, setPruefrahmen] = useState<AskPruefrahmen | null>(null);
+  const [themenbezug, setThemenbezug] = useState<GespeicherteAntwort["themenbezug"]>(
+    anfang?.antwort?.themenbezug,
+  );
+  const aufgenommeneQuelle = useFragenThemenquelle(
+    konto,
+    !pruefrahmen && result?.answered === false && konto === standFuer ? themenbezug : undefined,
+  );
+  const themenquelle = pruefrahmen?.themenquelle ?? aufgenommeneQuelle;
   // REF-02 (Ben nacharbeit-3): das Ergebnis der Referenzprüfung DIESER Antwort samt dem Text je
   // Aussage — an genau eine Frage gebunden wie Antwort und Receipt und mit ihr im Arbeitsstand, damit
   // es nach dem Rückweg von einer Fundstelle wieder an der Antwort steht.
@@ -1056,6 +1066,7 @@ export function Ask(): JSX.Element {
       setFundstellenAuszuege(new Map());
       setVerschlossen([]);
       setPruefrahmen(null);
+      setThemenbezug(undefined);
       setReferenzpruefung(null);
       setQuellenStand(undefined);
       setBeobachtet(undefined);
@@ -1161,6 +1172,7 @@ export function Ask(): JSX.Element {
     // einer Frage und darf nie neben dem Ergebnis einer anderen stehen.
     setVerschlossen([]);
     setPruefrahmen(null);
+    setThemenbezug(undefined);
     setReferenzpruefung(null);
     setAussageTexte(new Map());
     setFundstellenAuszuege(new Map());
@@ -1285,6 +1297,8 @@ export function Ask(): JSX.Element {
       // auf die leere Liste und damit auf die generische Leermeldung zurück.
       setVerschlossen(r.verschlossen ?? []);
       setPruefrahmen(r.pruefrahmen ?? null);
+      const bezug = r.pruefrahmen?.themenquelle;
+      setThemenbezug(bezug ? { id: bezug.id, fassung: bezug.fassung } : undefined);
       // REF-02: abwesend heißt „kein Prüfdienst oder keine beantwortete Frage" — dann steht nichts.
       setReferenzpruefung(r.referenzpruefung ?? null);
       setAussageTexte(new Map((r.aussagen?.aussagen ?? []).map((a) => [a.aussageId, a.text])));
@@ -1468,6 +1482,7 @@ export function Ask(): JSX.Element {
           ? {
               frage,
               result: stehendesResult,
+              ...(!stehendesResult.answered && themenbezug ? { themenbezug } : {}),
               ...(antwortRechtePruefen || rechtePruefung.current
                 ? { rechtepruefungAusstehend: true }
                 : {}),
@@ -1510,6 +1525,7 @@ export function Ask(): JSX.Element {
     receipt,
     answerId,
     verschlossen,
+    themenbezug,
     gapId,
     antwortAm,
     quellenStand,
@@ -1612,6 +1628,7 @@ export function Ask(): JSX.Element {
       setAntwortFingerabdruck(null);
       setVerschlossen(antwort?.verschlossen ?? []);
       setPruefrahmen(null);
+      setThemenbezug(antwort?.themenbezug);
       // REF-02: die Prüfung des neuen Kontos ersetzt die alte vollständig.
       setReferenzpruefung(antwort?.referenzpruefung ?? null);
       setAussageTexte(new Map(antwort?.aussageTexte ?? []));
@@ -3876,22 +3893,19 @@ export function Ask(): JSX.Element {
                   {t("ask.gapBadge")}
                 </span>
                 <p className="mt-2 text-[15px] font-semibold text-text">
-                  {t(pruefrahmen?.themenquelle ? "ask.offeneQuellenfrage" : "ask.noBasisTitle")}
+                  {t(themenquelle ? "ask.offeneQuellenfrage" : "ask.noBasisTitle")}
                 </p>
-                {pruefrahmen?.themenquelle ? (
+                {themenquelle ? (
                   <div className="mt-2" data-testid="ask-themenquelle">
                     <p className="text-sm text-muted">{t("ask.themenquelle")}</p>
                     <Link
                       to={demoHref(
-                        gespeicherteFassungHref(
-                          pruefrahmen.themenquelle.id,
-                          pruefrahmen.themenquelle.fassung,
-                        ),
+                        gespeicherteFassungHref(themenquelle.id, themenquelle.fassung),
                         params,
                       )}
                       className="font-semibold text-brand-text hover:underline"
                     >
-                      {pruefrahmen.themenquelle.titel}
+                      {themenquelle.titel}
                     </Link>
                   </div>
                 ) : (

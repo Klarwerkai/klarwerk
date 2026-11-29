@@ -51,6 +51,8 @@ lokaleEreignisse.addEventListener?.("storage", (e: Event) => {
 
 /** Die zuletzt angezeigte Antwort — genau das, was die Fläche zum Zeichnen braucht. */
 export interface GespeicherteAntwort {
+  /** The source title and its current visibility must be read again when returning. */
+  themenbezug?: { id: string; fassung: number };
   /** Bekannter Rechtewechsel: erst neue Quellenabrufe dürfen diese Antwort wieder freigeben. */
   rechtepruefungAusstehend?: true;
   /** Die Frage, zu der diese Antwort gehört. */
@@ -294,8 +296,20 @@ function antwortAus(roh: unknown): GespeicherteAntwort | null {
   const aussageTexte = aussageTexteAus(roh.aussageTexte);
   // REF-04: dieselbe strenge Lesart wie die Aussagetexte — beschädigt heißt „keine Passagen".
   const fundstellenAuszuege = aussageTexteAus(roh.fundstellenAuszuege);
+  const bezug = roh.themenbezug;
+  const themenbezug =
+    !result.answered &&
+    istObjekt(bezug) &&
+    typeof bezug.id === "string" &&
+    /^[\w-]{1,128}$/u.test(bezug.id) &&
+    typeof bezug.fassung === "number" &&
+    Number.isSafeInteger(bezug.fassung) &&
+    bezug.fassung > 0
+      ? { id: bezug.id, fassung: bezug.fassung }
+      : undefined;
   return {
     frage,
+    ...(themenbezug ? { themenbezug } : {}),
     ...(roh.rechtepruefungAusstehend === true ? { rechtepruefungAusstehend: true } : {}),
     result: result as unknown as AnswerResult,
     receipt,

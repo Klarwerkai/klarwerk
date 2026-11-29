@@ -90,6 +90,28 @@ describe("Ergänzung 1 · Arbeitsstand der Fragenseite — Regeln", () => {
     expect(zurueck?.angezeigtAm).toBe("2026-09-29T08:15:00.000Z");
   });
 
+  it("Eine offene Frage nimmt nur die Kennung und die Fassung ihrer Themenquelle wieder auf", () => {
+    const s = speicher();
+    const offeneFrage = {
+      ...STAND.antwort!,
+      result: { ...RESULT, answered: false, sources: [], citedSources: [] },
+    };
+    const bezug = { id: "quelle-1", fassung: 1 };
+    arbeitsstandSchreiben(s, "u1", { ...STAND, antwort: { ...offeneFrage, themenbezug: bezug } });
+    expect(arbeitsstandLesen(s, "u1")?.antwort?.themenbezug).toEqual(bezug);
+    const key = [...s.inhalt.keys()][0]!;
+    const lesen = (themenbezug: unknown, answered = false) => {
+      const antwort = { ...offeneFrage, result: { ...offeneFrage.result, answered }, themenbezug };
+      s.setItem(key, JSON.stringify({ ...STAND, antwort }));
+      return arbeitsstandLesen(s, "u1")?.antwort?.themenbezug;
+    };
+    expect(lesen({ ...bezug, titel: "Alter Titel" })).toEqual(bezug);
+    expect(lesen({ id: "../anderes", fassung: 1 })).toBeUndefined();
+    expect(lesen({ ...bezug, fassung: 0 })).toBeUndefined();
+    expect(lesen(undefined)).toBeUndefined();
+    expect(lesen(bezug, true)).toBeUndefined();
+  });
+
   it("R3 · ein leerer Stand löscht den Eintrag — der verworfene Entwurf taucht nicht wieder auf", () => {
     const s = speicher();
     arbeitsstandSchreiben(s, "u1", { entwurf: "Halbe Frage", antwort: null, startadressen: [] });
