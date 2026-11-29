@@ -16,6 +16,9 @@ beforeAll(async () => {
   stelleFlaecheBereit();
   await mitFlaeche().vorListen(app);
   f = await fachbereich(s, app);
+  const pruefer = (await s.auth.listUsers()).find((konto) => konto.name === "Ada");
+  if (!pruefer) throw new Error("Prüfkonto fehlt");
+  await s.validation.adminValidate(f.ko.id, pruefer.id, { erwarteteFassung: f.ko.version });
   expect(
     await s.teams.lege({
       ...f.team,
@@ -176,3 +179,24 @@ it.each(["de", "en", "nl"] as const)(
   },
   90_000,
 );
+
+it("führt ein Konto ohne freigegebenen Teamassistenten direkt in die gewöhnliche Klara-Frage", async () => {
+  const kontext = await profil("fremd", "de");
+  try {
+    const page = await kontext.newPage();
+    await page.goto("/begleiter");
+    await page.getByTestId("begleiter-figur").click();
+    await page.getByTestId("begleiter-menue-knopf").click();
+    await page.getByTestId("klara-menue-funktionen").click();
+    const team = page.getByTestId("begleiter-teamassistenten");
+    await team.locator("summary").press("Enter");
+    await team.getByRole("button", { name: "Im Gespräch fragen" }).press("Enter");
+    const feld = page.getByTestId("begleiter-eingabe");
+    await feld.fill(f.aussage);
+    expect(await page.getByTestId("begleiter-senden").isEnabled()).toBe(true);
+    expect(await page.getByTestId("begleiter-nav-notizen").isVisible()).toBe(true);
+    expect(await page.getByTestId("begleiter-nav-kalender").isVisible()).toBe(true);
+  } finally {
+    await kontext.close();
+  }
+});

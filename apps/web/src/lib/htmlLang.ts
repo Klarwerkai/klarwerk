@@ -107,22 +107,28 @@ export const ERLAUBTE_SPRACHEN: readonly string[] = ["de", "en", "nl"];
 // in `tests/app-sprachschalter/standard-und-gespeicherte-wahl.test.tsx` (E3) hält fest, dass jeder
 // Wert hier auch in `ERLAUBTE_SPRACHEN` steht. Ein `fr` liesse sich also nicht still eintragen.
 //
-// Kommt Klara eines Tages mit Niederländisch, ist das eine Zeile — und eine Entscheidung, die dann
-// jemand trifft, statt sie hier vorweggenommen zu finden.
+// Der Word-Dialog für eine zitierte Fassung unterstützt zusätzlich Niederländisch.
 export const EINTRITT_SPRACHEN: readonly string[] = ["de", "en"];
 
 // Was NICHT im Linkvertrag steht (`?lang=nl`, `?lang=xx`, leer, fehlend), gilt als nicht gesagt:
 // die Vorgabe bleibt stehen, es gibt keinen Absturz und keine Zurechtbiegung — dieselbe Regel wie
 // in `applyHtmlLang` und `gespeicherteSprache`. Ein ignoriertes `lang` nimmt dem Eintritt NICHTS
 // ausser der Sprache: `?draft=<id>` wird weiterhin geöffnet.
-export function sprachAusEintritt(suche?: string): string | null {
-  const roh =
-    suche ?? (globalThis as unknown as { location?: { search?: string } }).location?.search ?? "";
-  const wert = new URLSearchParams(roh).get("lang");
-  if (wert === null || !EINTRITT_SPRACHEN.includes(wert)) {
-    return null;
-  }
-  return wert;
+export function sprachAusEintritt(suche?: string, pfad?: string): string | null {
+  const ort = (globalThis as unknown as { location?: { search?: string; pathname?: string } })
+    .location;
+  const params = new URLSearchParams(suche ?? ort?.search ?? "");
+  const wert = params.get("lang");
+  if (wert === null || EINTRITT_SPRACHEN.includes(wert)) return wert;
+  const weg = pfad ?? ort?.pathname ?? "";
+  const wordQuelle = weg === "/word-quelle" || /^\/wissen\/[^/]+$/.test(weg);
+  return wert === "nl" &&
+    wordQuelle &&
+    params.get("von") === "word" &&
+    params.get("ansicht") === "gespeichert" &&
+    /^[1-9]\d*$/.test(params.get("fassung") ?? "")
+    ? wert
+    : null;
 }
 
 // Setzt das EINE Wurzel-Attribut. Zwei No-ops, beide bewusst:

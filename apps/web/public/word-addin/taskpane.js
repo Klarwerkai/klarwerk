@@ -1830,6 +1830,10 @@
         askVergleichQuelle: "Freigegebener Wortlaut",
         askVergleichBeleg: "Quellengestützte Antwort",
         askVergleichZeigen: "In Word zeigen",
+        askVergleichPruefer: "Freigegeben von {person}",
+        askVergleichOhnePruefer: "Freigabeperson nicht verfügbar",
+        askQuelleExtern: "Das Quellenfenster konnte nicht geöffnet werden. Öffne die Quelle über denselben Link im Browser.",
+        askWeitereAktionen: "Weitere Aktionen",
         askKorrekturAnwenden: "Korrektur übernehmen",
         askKorrekturZurueck: "Korrektur rückgängig",
         askVergleichErneut: "Aktuelle Passage erneut prüfen",
@@ -2261,6 +2265,10 @@
         askVergleichQuelle: "Approved wording",
         askVergleichBeleg: "Source-based answer",
         askVergleichZeigen: "Show in Word",
+        askVergleichPruefer: "Approved by {person}",
+        askVergleichOhnePruefer: "Approver unavailable",
+        askQuelleExtern: "The source window could not open. Use the same link to open the source in your browser.",
+        askWeitereAktionen: "More actions",
         askKorrekturAnwenden: "Apply correction",
         askKorrekturZurueck: "Undo correction",
         askVergleichErneut: "Recheck current passage",
@@ -2655,6 +2663,10 @@
         askVergleichQuelle: "Goedgekeurde tekst",
         askVergleichBeleg: "Antwoord op basis van de bron",
         askVergleichZeigen: "Tonen in Word",
+        askVergleichPruefer: "Goedgekeurd door {person}",
+        askVergleichOhnePruefer: "Goedkeurder niet beschikbaar",
+        askQuelleExtern: "Het bronvenster kon niet worden geopend. Gebruik dezelfde link om de bron in je browser te openen.",
+        askWeitereAktionen: "Meer acties",
         askKorrekturAnwenden: "Correctie overnemen",
         askKorrekturZurueck: "Correctie ongedaan maken",
         askVergleichErneut: "Huidige passage opnieuw controleren",
@@ -6304,6 +6316,8 @@
     // Version. UNGEPRUEFT (`ungeprueft`, JOB 1591 D1): nicht leer → EIN Satz mit Titel(n) in Karte
     // und Luecke; leer/abwesend → kein Satz, nie „alles geprueft" (mega77 Grund 2).
     // Aufbau ueber DOM-APIs (textContent), kein HTML-Sink: Titel bleiben escaped.
+    var askVergleichFreigaben = new WeakMap();
+
     function s6HerkunftZeile(id, quelle) {
       var zeile = document.createElement("p");
       zeile.className = "herkunft-zeile";
@@ -6318,13 +6332,39 @@
       if (stand) {
         link.href += "?fassung=" + stand.fassung + "&ansicht=gespeichert";
         var zitate = verglichen.belege.filter(function (b) { return b.woertlich && b.quellen.length === 1 && b.quellen[0] === id; });
-        if (zitate.length === 1) link.href += "#" + new URLSearchParams({ zitat: zitate[0].text }).toString();
+        if (zitate.length === 1) {
+          link.href += "#" + new URLSearchParams({ zitat: zitate[0].text }).toString();
+          var ergebnis = currentAskOutcome;
+          var anker = askVergleichWordAnker;
+          function gilt() { return currentAskOutcome === ergebnis && anker === askVergleichWordAnker && askVergleichHatWordBereich(verglichen.dokument); }
+          wordQuellfenster(link, lang, gilt, async function () {
+            if (!gilt()) return;
+            var aktuell = Array.from(document.querySelectorAll("#ask-herkunft .herkunft-zeile")).find(function (z) { return z.dataset.quelle === id; });
+            if (aktuell) aktuell.querySelector("a").focus({preventScroll:true});
+            var ausgabe = document.querySelector("#ask-vergleich .kw-vergleich-meldung");
+            try { if (await askVergleichInWordZeigen(verglichen.dokument, verglichen.dokumentMarke, gilt)) return; } catch (err) { /* Range no longer accessible. */ }
+            if (gilt() && ausgabe) ausgabe.textContent = t("askVergleichVeraltet");
+          }, function () {
+            var ausgabe = document.querySelector("#ask-vergleich .kw-vergleich-meldung");
+            if (ausgabe) ausgabe.textContent = t("askQuelleExtern");
+          });
+        }
       }
       link.target = "_blank";
       link.rel = "noopener noreferrer";
-      link.textContent = geladen ? askQuellenAnzeigetitel(quelle) : id;
+      link.textContent = geladen && (!stand || quelle.version === stand.fassung) ? askQuellenAnzeigetitel(quelle) : id;
       zeile.appendChild(link);
       var teile = geladen ? askQuelleStandTeile(quelle) : [t("askHerkunftNichtGeladen")];
+      if (stand) {
+        var freigaben = askVergleichFreigaben.get(currentAskOutcome);
+        var gebunden = freigaben && freigaben.find(function (f) { return f && f.id === id && f.fassung === stand.fassung; });
+        // The link targets the cited version, even if the current one has changed since the answer.
+        teile = [t("askHerkunftVersion", {n: String(stand.fassung)})];
+        if (gebunden) {
+          if (gebunden.titel) link.textContent = askQuellenAnzeigetitel({title:gebunden.titel, demoSeed:gebunden.demoSeed});
+          teile.unshift(gebunden.person ? t("askVergleichPruefer", {person:gebunden.person}) : t("askVergleichOhnePruefer"));
+        } else if (freigaben) teile.unshift(t("askVergleichOhnePruefer"));
+      }
       zeile.appendChild(document.createTextNode(" · " + teile.join(" · ")));
       return zeile;
     }
@@ -6856,6 +6896,13 @@
       };
       var vorschau = askKorrekturAusschnitt(aenderung);
       vorschau.classList.add("kw-korrektur");
+      var wortpaar = document.createElement("div");
+      wortpaar.className = "kw-korrekturpaar";
+      var pfeil = document.createElement("span");
+      pfeil.setAttribute("aria-hidden", "true");
+      pfeil.textContent = "→";
+      wortpaar.append(vorschau.firstElementChild, pfeil, vorschau.lastElementChild);
+      vorschau.appendChild(wortpaar);
       var uebernehmen = document.createElement("button");
       uebernehmen.type = "button";
       uebernehmen.textContent = t("askKorrekturAnwenden");
@@ -6892,6 +6939,7 @@
       });
       vorschau.appendChild(uebernehmen);
       block.appendChild(vorschau);
+      return true;
     }
 
     function renderAskDirektvergleich(outcome) {
@@ -6901,6 +6949,7 @@
       var vergleich = outcome && outcome.direktvergleich;
       var istOffen = vergleich && vergleich.art === "offen";
       var karte = antwort.parentElement;
+      karte.classList.remove("kompakte-korrektur");
       antwort.replaceChildren();
       luecke.replaceChildren();
       antwort.hidden = !vergleich || istOffen;
@@ -6953,7 +7002,19 @@
         zeile.classList.add("kw-vergleich-quelle");
         zeilen.appendChild(zeile);
       });
-      block.appendChild(zeilen);
+      var meldung = document.createElement("p");
+      meldung.className = "kw-vergleich-meldung";
+      meldung.setAttribute("role", "status");
+      var direkteKorrektur = currentAskSourcesResolved && vergleich.art === "widersprochen" && askVergleichHatWordBereich(vergleich.dokument)
+        && askKorrekturZeichnen(block, outcome, meldung);
+      if (direkteKorrektur) {
+        karte.classList.add("kompakte-korrektur");
+        var saetze = document.createElement("details");
+        var beide = document.createElement("summary");
+        beide.textContent = t("askVergleichBeide");
+        saetze.append(beide, zeilen);
+        block.appendChild(saetze);
+      } else block.appendChild(zeilen);
       if (kurz) {
         var details = document.createElement("details");
         var kopfBeide = document.createElement("summary");
@@ -6974,9 +7035,6 @@
         var zeigen = document.createElement("button");
         zeigen.type = "button";
         zeigen.textContent = t("askVergleichZeigen");
-        var meldung = document.createElement("p");
-        meldung.className = "kw-vergleich-meldung";
-        meldung.setAttribute("role", "status");
         zeigen.addEventListener("click", async function () {
           zeigen.disabled = true;
           try {
@@ -6988,7 +7046,6 @@
         });
         askRuecknahmeZeichnen(aktionen, meldung, askVergleichWordAnker, currentAskQuestion);
         aktionen.appendChild(zeigen);
-        if (currentAskSourcesResolved && vergleich.art === "widersprochen") askKorrekturZeichnen(block, outcome, meldung);
         block.appendChild(meldung);
       }
       if (!istOffen) {
@@ -7010,7 +7067,14 @@
         });
         aktionen.appendChild(editieren);
       }
-      if (aktionen.childElementCount) { block.appendChild(aktionen); }
+      if (aktionen.childElementCount && direkteKorrektur) {
+        var werkzeuge = document.createElement("details");
+        werkzeuge.className = "kw-weitere";
+        var werkzeugTitel = document.createElement("summary");
+        werkzeugTitel.textContent = t("askWeitereAktionen");
+        werkzeuge.append(werkzeugTitel, aktionen);
+        block.appendChild(werkzeuge);
+      } else if (aktionen.childElementCount) block.appendChild(aktionen);
     }
 
     function renderAskOutcome(outcome, truncated, entwurfBehalten) {
@@ -7058,6 +7122,16 @@
           renderAskSources(resolved, tragend);
           if (outcome.direktvergleich) renderAskDirektvergleich(outcome);
           renderAskHerkunft(); // JOB 3092 S6: die Ladezeile weicht den Herkunftszeilen
+          if (outcome.direktvergleich && outcome.direktvergleich.quellfassungen && outcome.direktvergleich.quellfassungen.length) {
+            wordQuellfreigaben(outcome.direktvergleich.quellfassungen).then(function(freigaben) {
+              if (generation !== askErgebnisGeneration || currentAskOutcome !== outcome) return;
+              askVergleichFreigaben.set(outcome, freigaben);
+              var herkunft = document.getElementById("ask-herkunft");
+              var beimLink = herkunft.contains(document.activeElement) && document.activeElement.closest("[data-quelle]");
+              renderAskHerkunft();
+              if (beimLink) Array.from(herkunft.querySelectorAll("[data-quelle]")).find(function(z){return z.dataset.quelle===beimLink.dataset.quelle;})?.querySelector("a")?.focus({preventScroll:true});
+            });
+          }
           updateInsertState(); // das Feld wird NICHT angefasst — laufende Bearbeitung bleibt
         });
         return;

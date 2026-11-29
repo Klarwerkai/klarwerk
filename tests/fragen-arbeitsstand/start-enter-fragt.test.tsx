@@ -22,7 +22,8 @@ vi.mock("../../apps/web/src/api/endpoints", () => {
   return {
     endpoints: {
       analytics: { overview: ok({ total: 0, byStatus: { offen: 0, validiert: 0 } }) },
-      validation: { board: ok({ columns: [] }) },
+      validation: { board: ok([]) },
+      drafts: { letzteEigene: ok([]) },
       conflicts: { list: ok([]) },
       lifecycle: { pending: ok([]) },
       gaps: { summary: ok({ open: 0, byPriority: { hoch: 0, mittel: 0, niedrig: 0 } }) },
@@ -123,6 +124,39 @@ afterEach(() => {
 });
 
 describe("N-0007 · Enter auf Start", () => {
+  it.each(["de", "en", "nl"])(
+    "der Sendepfeil stellt die eingegebene Frage per Klick (%s)",
+    async (sprache) => {
+      await act(async () => {
+        await i18n.changeLanguage(sprache);
+      });
+      const feld = container.querySelector<HTMLInputElement>("form input");
+      const senden = feld?.form?.querySelector<HTMLButtonElement>('button[type="submit"]');
+      const setze = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      if (!feld || !senden || !setze) throw new Error("Fragefeld oder Sendepfeil fehlt");
+      expect(senden.getAttribute("aria-label")).toBe(i18n.t("ask.submit"));
+      expect(senden.disabled).toBe(true);
+      const tippen = (text: string) =>
+        act(() => {
+          setze.call(feld, text);
+          feld.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+      tippen("   ");
+      expect(senden.disabled).toBe(true);
+      tippen("  Gast-WLAN & IT?  ");
+      expect(senden.disabled).toBe(false);
+      await act(async () => {
+        senden.click();
+        await flush();
+      });
+      const ziel = container.querySelector('[data-testid="ziel"]')?.textContent ?? "";
+      const url = new URL(ziel, "https://klarwerk.test");
+      expect(url.pathname).toBe("/fragen");
+      expect(url.searchParams.get("q")).toBe("Gast-WLAN & IT?");
+      expect(shouldAutoAskFromSearch(url.searchParams)).toBe(true);
+    },
+  );
+
   it("führt auf /fragen MIT Antwortwunsch — die Frage wird dort gestellt, nicht nur vorbefüllt", async () => {
     const feld = container.querySelector<HTMLInputElement>("form input");
     expect(feld, "Startfeld nicht gefunden").toBeTruthy();

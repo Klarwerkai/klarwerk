@@ -136,6 +136,15 @@
   flex-wrap: wrap;
   gap: 4px 8px;
 }
+#mini-begleiter-kurz {
+  cursor: pointer;
+  padding: 4px 0;
+  width: fit-content;
+  font-weight: 550;
+}
+#mini-begleiter[open] .mini-begleiter-zeile {
+  margin-top: 5px;
+}
 #mini-begleiter-lage {
   flex: 1 1 8em;
 }
@@ -523,6 +532,52 @@
 .kw-korrektur button {
   justify-self: start;
   margin-top: 4px;
+  min-height: 36px;
+  background: var(--text);
+  color: var(--surface);
+  border-color: var(--text);
+  font-weight: 650;
+}
+.kw-korrektur {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  gap: 10px;
+}
+.kw-korrekturpaar {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.kw-korrekturpaar p > span {
+  font-size: 16px;
+  color: var(--pos-text);
+  background: var(--pos-bg);
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+.kw-korrekturpaar p:first-child > span {
+  background: var(--vergleich-rot-hell, #fbe7e9);
+  color: var(--vergleich-rot, #922c3c);
+  text-decoration: line-through;
+}
+.kw-korrekturpaar p > strong {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  min-width: 0;
+  height: 1px;
+  overflow: hidden;
+}
+.kw-korrektur + details dl {
+  margin-top: 6px;
+}
+.kw-minimal #antwortkarte.mit-vergleich #ask-herkunft .herkunft-zeile {
+  line-height: 1.55;
+}
+.kw-minimal #antwortkarte.mit-vergleich #ask-herkunft a {
+  font-weight: 650;
 }
 .kw-vergleich p {
   margin: 0;
@@ -648,6 +703,10 @@ html[data-word-theme="dark"] {
 
 .kw-minimal #ask-btn {
   position: static;
+}
+.kw-minimal #antwortkarte.kompakte-korrektur:not(:has(.kw-weitere[open])) #ask-sources-block,
+.kw-minimal #antwortkarte.kompakte-korrektur:not(:has(.kw-weitere[open])) ~ #antwortkarte-aktionen {
+  display: none;
 }
 .kw-minimal #kw-vormachen {
   position: static !important;

@@ -1,5 +1,5 @@
 import { type ComponentType, Suspense, lazy } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useRole } from "./app/RoleContext";
 import { GUARDED_ITEMS, HOME_ROUTE, type NavItem, roleAllows } from "./app/navigation";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -346,6 +346,36 @@ function vordertuerEintrag(): NavItem {
 }
 const VORDERTUER_ITEM = vordertuerEintrag();
 
+function WordQuellDialog(): JSX.Element {
+  const { search, hash } = useLocation();
+  const params = new URLSearchParams(search);
+  const id = params.get("ko");
+  const fassung = params.get("fassung");
+  if (
+    !id ||
+    !/^[\w-]+$/u.test(id) ||
+    params.get("von") !== "word" ||
+    !fassung ||
+    !/^[1-9]\d*$/u.test(fassung) ||
+    !new URLSearchParams(hash.slice(1)).get("zitat")
+  ) {
+    return <Navigate to={HOME_ROUTE} replace />;
+  }
+  const ziel = new URLSearchParams({
+    fassung,
+    ansicht: "gespeichert",
+    von: "word",
+  });
+  const language = params.get("lang");
+  if (language && ["de", "en", "nl"].includes(language)) ziel.set("lang", language);
+  return (
+    <Navigate
+      to={{ pathname: `/wissen/${encodeURIComponent(id)}`, search: ziel.toString(), hash }}
+      replace
+    />
+  );
+}
+
 export function AppRoutes(): JSX.Element {
   // JOB 3030: GENAU EINE Grenze für alle Routen. Sie steht um `<Routes>` herum und nicht je Route,
   // weil zu jedem Zeitpunkt genau eine Seite gerendert wird — je Route wären es 30 gleiche Grenzen
@@ -359,6 +389,7 @@ export function AppRoutes(): JSX.Element {
           <Route key={item.id} path={item.path} element={<Guarded item={item} />} />
         ))}
         <Route path="/wissen/:id" element={<KnowledgeDetail />} />
+        <Route path="/word-quelle" element={<WordQuellDialog />} />
         {/* produkt:20261007:artikel-gemeinsam: derselbe Entwurf für alle Bearbeitenden, erreichbar
             aus dem Artikelgespräch und dem Artikel. Ohne `Guarded`, wie `/wissen/:id`: die Türen
             dahinter fordern `ko.create` und Sichtbarkeit am Server (`gemeinsam-routes.ts`). */}

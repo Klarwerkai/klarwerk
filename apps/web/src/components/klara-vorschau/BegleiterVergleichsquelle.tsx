@@ -1,6 +1,6 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { endpoints } from "../../api/endpoints";
@@ -15,25 +15,105 @@ import { ZitierteQuellansicht } from "../ZitierteQuellansicht";
 
 type Belegfassung = Awaited<ReturnType<typeof endpoints.ko.belegfassung>>;
 
+export function Fassungsquelle(props: {
+  id: string;
+  fassung: number;
+  zitat: string;
+  titel: string;
+  nummer: number;
+  zurueckText: string;
+}) {
+  const { user } = useSession();
+  const beleg = useQuery({
+    queryKey: ["begleiter-belegfassung", user?.id, props.id, props.fassung],
+    queryFn: user ? () => endpoints.ko.belegfassung(props.id, props.fassung) : skipToken,
+    retry: false,
+    gcTime: 0,
+  });
+  const quelle =
+    beleg.isSuccess &&
+    !beleg.isFetching &&
+    beleg.data.id === props.id &&
+    beleg.data.fassung === props.fassung
+      ? beleg.data
+      : undefined;
+  return (
+    <Quellverweis
+      {...props}
+      quelle={quelle}
+      freigabeFehlt={!beleg.isFetching && !beleg.isPending && !quelle}
+    />
+  );
+}
+
 export function Quellverweis({
   id,
   fassung,
   nummer,
   zitat,
   quelle,
+  titel,
+  zurueckText,
+  freigabeFehlt,
 }: {
   id: string;
   fassung: number | undefined;
   nummer: number;
   zitat: string;
   quelle: Belegfassung | undefined;
+  titel?: string;
+  zurueckText?: string;
+  freigabeFehlt?: boolean;
 }): JSX.Element {
   const { t } = useTranslation();
   const name = useAuthorName();
+  return (
+    <div className="begleiter-quellverweis mt-1.5 text-[12px] leading-snug">
+      <KlaraQuelllink
+        id={id}
+        fassung={fassung}
+        zitat={zitat}
+        zurueckText={zurueckText ?? t("quellen.fokus.zumVergleich")}
+      >
+        {quelle?.titel ? (
+          <Belegtitel titel={quelle.titel} demoSeed={quelle.demoSeed} />
+        ) : (
+          (titel ?? t("begleiter.vergleich.quelllink", { nummer }))
+        )}
+      </KlaraQuelllink>
+      {fassung !== undefined && (
+        <span className="mt-0.5 block text-muted">
+          {t("begleiter.vergleich.fassung", { fassung })}
+          {quelle &&
+            ` · ${
+              quelle.freigegebenVon
+                ? t("begleiter.vergleich.freigegebenVon", { person: name(quelle.freigegebenVon) })
+                : t("begleiter.vergleich.freigabeUnbekannt")
+            }`}
+          {freigabeFehlt && ` · ${t("begleiter.vergleich.freigabeUnbekannt")}`}
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function KlaraQuelllink({
+  id,
+  fassung,
+  zitat,
+  zurueckText,
+  children,
+}: {
+  id: string;
+  fassung: number | undefined;
+  zitat: string;
+  zurueckText: string;
+  children: ReactNode;
+}): JSX.Element {
   const [offen, setOffen] = useState(false);
   const ausloeser = useRef<HTMLAnchorElement>(null);
   return (
-    <div className="begleiter-quellverweis mt-1.5 text-[12px] leading-snug">
+    <>
       <a
         href={
           fassung
@@ -56,37 +136,23 @@ export function Quellverweis({
         }}
         target="_blank"
         rel="noopener noreferrer"
-        className="rounded-sm font-semibold text-brand-text underline underline-offset-2 focus-visible:outline focus-visible:outline-2"
+        className="rounded-sm font-semibold text-brand-text underline underline-offset-2 focus-visible:outline focus-visible:outline-2 [overflow-wrap:anywhere]"
       >
-        {quelle?.titel ? (
-          <Belegtitel titel={quelle.titel} demoSeed={quelle.demoSeed} />
-        ) : (
-          t("begleiter.vergleich.quelllink", { nummer })
-        )}
+        {children}
       </a>
-      {fassung !== undefined && (
-        <span className="mt-0.5 block text-muted">
-          {t("begleiter.vergleich.fassung", { fassung })}
-          {quelle &&
-            ` · ${
-              quelle.freigegebenVon
-                ? t("begleiter.vergleich.freigegebenVon", { person: name(quelle.freigegebenVon) })
-                : t("begleiter.vergleich.freigabeUnbekannt")
-            }`}
-        </span>
-      )}
       {offen && (
         <Quellfenster
           id={id}
           fassung={fassung}
           zitat={zitat}
+          zurueckText={zurueckText}
           beiRueckkehr={() => {
             setOffen(false);
             ausloeser.current?.focus();
           }}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -95,11 +161,13 @@ function Quellfenster({
   fassung,
   zitat,
   beiRueckkehr,
+  zurueckText,
 }: {
   id: string;
   fassung: number | undefined;
   zitat: string;
   beiRueckkehr: () => void;
+  zurueckText: string;
 }): JSX.Element {
   const { t } = useTranslation();
   const [heute, setHeute] = useState(false);
@@ -143,7 +211,7 @@ function Quellfenster({
             onClick={schliessen}
           >
             <ArrowLeft aria-hidden="true" size={16} />
-            {t("quellen.fokus.zumVergleich")}
+            {zurueckText}
           </button>
         </header>
         <div className="min-h-0 overflow-y-auto px-3 pb-3">

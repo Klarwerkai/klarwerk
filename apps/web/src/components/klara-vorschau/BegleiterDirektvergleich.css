@@ -7,14 +7,15 @@
 }
 
 [data-vorfuehrung="an"] .begleiter-direktvergleich h3 {
-  align-items: baseline;
+  align-items: center;
   padding: 0.75rem 1rem;
   font-size: clamp(1.625rem, 3vw, 2rem);
   line-height: 1.2;
 }
 
-[data-vorfuehrung="an"] .begleiter-direktvergleich h3 > span {
-  font-size: inherit;
+[data-vorfuehrung="an"] .begleiter-direktvergleich h3 > svg {
+  height: 0.9em;
+  width: 0.9em;
 }
 
 [data-vorfuehrung="an"] .begleiter-direktvergleich > div {

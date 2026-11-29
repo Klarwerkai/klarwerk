@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Klara · Word</title>
+  <style>body{font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:2rem auto;padding:0 1.25rem;max-width:36rem;color:#253128}button{font:inherit;padding:.5rem .85rem}</style>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js" async></script>
+</head>
+<body>
+  <h1>Klara · Word</h1>
+  <p id="hinweis" role="status">Wechsle zum Dokument, um die Prüfung in Word fortzusetzen.</p>
+  <button type="button" id="quelle" hidden>Zurück zur Quelle</button>
+  <a id="oeffnen" hidden>Quelle öffnen</a>
+  <script>
+    const de = ["Wechsle zum Dokument, um die Prüfung in Word fortzusetzen.", "Zurück zur Quelle"];
+    const en = ["Switch to your document to continue the check in Word.", "Back to the source"];
+    const nl = ["Ga naar je document om de controle in Word voort te zetten.", "Terug naar de bron"];
+    const lang = new URLSearchParams(location.search).get("lang") || navigator.language.slice(0, 2);
+    const text = lang === "nl" ? nl : lang === "en" ? en : de;
+    document.documentElement.lang = text === en ? "en" : text === nl ? "nl" : "de";
+    document.getElementById("hinweis").textContent = text[0];
+    const terug = document.getElementById("quelle");
+    terug.textContent = text[1];
+    if (history.length > 1) { terug.hidden = false; terug.onclick = () => history.back(); }
+    // Initialize Office at the address carrying the host's first _host_info. Keep only
+    // the source reference on the next hop. No document or user session key is forwarded.
+    const params = new URLSearchParams(location.search);
+    const ko = params.get("ko");
+    let ziel = null;
+    if (params.get("von") === "word" && ko && /^[\w-]+$/u.test(ko) && /^[1-9]\d*$/u.test(params.get("fassung") || "") && new URLSearchParams(location.hash.slice(1)).get("zitat")) {
+      ziel = new URL("/word-quelle", location.origin);
+      ziel.search = new URLSearchParams({ko, fassung:params.get("fassung"),ansicht:"gespeichert",von:"word",lang:document.documentElement.lang});
+      ziel.hash = location.hash;
+      const open = document.getElementById("oeffnen");
+      open.hidden = false;
+      open.href = ziel.href;
+      open.textContent = text === en ? "Open source" : text === nl ? "Bron openen" : "Quelle öffnen";
+      document.getElementById("hinweis").textContent = text === en ? "Opening source…" : text === nl ? "Bron openen…" : "Quelle wird geöffnet …";
+      terug.hidden = true;
+    }
+    function zumDokument() {
+      if (!window.Office?.onReady) return;
+      Office.onReady().then(() => {
+        if (ziel) location.replace(ziel.href);
+        else if (Office.context?.ui?.messageParent)
+          Office.context.ui.messageParent("klarwerk.word.quelle.zurueck", {targetOrigin: location.origin});
+      }).catch(() => {});
+    }
+    if (window.Office?.onReady) zumDokument(); else window.addEventListener("load", zumDokument, {once:true});
+  </script>
+</body>
+</html>

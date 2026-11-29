@@ -878,6 +878,7 @@
       if (!direkt || !direktLage || !direktHinweis) { return; }
       var direktGruppe = document.getElementById("mini-begleiter");
       if (direktGruppe) direktGruppe.classList.toggle("mini-begleiter-verfuegbar", officeDa || begleiterAn);
+      begleiterTextSetzen(document.getElementById("mini-begleiter-kurz"), begleiterT(begleiterAn ? (lage === "verbunden" ? "kurzVerbunden" : lage) : "verbinden"));
       direkt.disabled = schalter.disabled;
       begleiterTextSetzen(direkt, begleiterT(begleiterAn ? "trennen" : "verbinden"));
       begleiterTextSetzen(direktLage, begleiterT(lage === "verbunden" ? "kurzVerbunden" : lage));

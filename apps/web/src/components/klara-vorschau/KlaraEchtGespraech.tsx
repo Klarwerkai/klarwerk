@@ -29,6 +29,7 @@ import { useAiAvailable } from "../../lib/useAiAvailable";
 import { useAuthorName } from "../../lib/useAuthorName";
 import { type ExternStand, externStand } from "../../shell/ExternStatus";
 import { AnswerMarkdown } from "../AnswerMarkdown";
+import { KlaraQuelllink } from "./BegleiterVergleichsquelle";
 import { KiArbeitsweg } from "./KiArbeitsweg";
 import { KlaraBrowserAuftraege } from "./KlaraBrowserAuftraege";
 import { VorlesenKnopf } from "./KlaraSprache";
@@ -150,6 +151,7 @@ function QuellenZeile({
         const a = angaben.get(q);
         const geprueft = a?.geprueft === true ? "ja" : a?.geprueft === false ? "nein" : "unbekannt";
         const fassung = a?.fassung ?? null;
+        const linktext = `[${a?.kandidatenIndex ?? "?"}] ${a?.titel ?? t("klarakontext.quelle.ohneTitel")}`;
         return (
           <li
             key={q}
@@ -159,16 +161,27 @@ function QuellenZeile({
             data-geprueft={geprueft}
             className="min-w-0"
           >
-            <Link
-              to={
-                fassung
-                  ? gespeicherteFassungHref(q, fassung)
-                  : leserHref({ koId: q, fassung: null })
-              }
-              className="rounded-sm font-semibold text-brand-text underline underline-offset-2 focus-visible:outline focus-visible:outline-2 [overflow-wrap:anywhere]"
-            >
-              [{a?.kandidatenIndex ?? "?"}] {a ? a.titel : t("klarakontext.quelle.ohneTitel")}
-            </Link>
+            {kompakt && fassung && geprueft === "ja" ? (
+              <KlaraQuelllink
+                id={q}
+                fassung={fassung}
+                zitat=""
+                zurueckText={t("teamassistenten.zurAntwort")}
+              >
+                {linktext}
+              </KlaraQuelllink>
+            ) : (
+              <Link
+                to={
+                  fassung
+                    ? gespeicherteFassungHref(q, fassung)
+                    : leserHref({ koId: q, fassung: null })
+                }
+                className="rounded-sm font-semibold text-brand-text underline underline-offset-2 focus-visible:outline focus-visible:outline-2 [overflow-wrap:anywhere]"
+              >
+                {linktext}
+              </Link>
+            )}
             <div className="flex flex-wrap items-baseline gap-x-2 text-muted">
               <span>
                 {fassung

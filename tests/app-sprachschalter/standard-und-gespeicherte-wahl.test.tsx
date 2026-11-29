@@ -162,6 +162,19 @@ describe("JOB 3323 E1 · Vorgabe ist Deutsch — die Browsersprache entscheidet 
 // unabhängig auseinanderzulaufen. Die Wahl von Niederländisch unter /profil und im Konto-Menü
 // bleibt davon unberührt: dort entscheidet der Mensch, nicht ein Link.
 describe("JOB 3323 E3 · der Eintritt mit `?lang=` — die Adresse darf die Sprache setzen", () => {
+  it("nimmt Niederländisch bei der zitierten Word-Fassung an und behält die gespeicherte Browserwahl", () => {
+    window.localStorage.setItem(SPRACHE_STORAGE_KEY, "en");
+    const anfrage = "?von=word&fassung=2&ansicht=gespeichert&lang=nl";
+    for (const pfad of ["/word-quelle", "/wissen/gast-wlan"]) {
+      expect(sprachAusEintritt(anfrage, pfad)).toBe("nl");
+      expect(sprachAusEintritt(anfrage.replace("von=word", "von=app"), pfad)).toBeNull();
+      expect(sprachAusEintritt(anfrage.replace("fassung=2", "fassung=0"), pfad)).toBeNull();
+      expect(sprachAusEintritt(anfrage.replace("lang=nl", "lang=fr"), pfad)).toBeNull();
+    }
+    expect(sprachAusEintritt(anfrage, "/profil")).toBeNull();
+    expect(gespeicherteSprache()).toBe("en");
+  });
+
   it("nennt die Adresse `de` oder `en`, gilt sie — auch neben `?draft=`", () => {
     expect(sprachAusEintritt("?lang=en")).toBe("en");
     expect(sprachAusEintritt("?lang=de")).toBe("de");

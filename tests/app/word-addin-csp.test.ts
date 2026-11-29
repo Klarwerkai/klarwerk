@@ -56,6 +56,7 @@ describe("WP-KLARA-1b K1: Header-Matrix gegen die reale Registrierung (inject)",
       "/word-addin/taskpane.html",
       "/word-addin/anmeldung.html",
       "/word-addin/begleitung.html",
+      "/word-addin/quellrueckkehr.html",
     ]);
     for (const path of WORD_ADDIN_CSP_PATHS) {
       const res = await app.inject({ method: "GET", url: path });
@@ -239,6 +240,7 @@ describe("AUFTRAG-JOB507-D4: CSP und Panelverhalten sind konsistent", () => {
       "lernziel.js?v=__KW_FASSUNG__",
       "vormachen.js?v=__KW_FASSUNG__",
       "dokumentvergleich.js?v=__KW_FASSUNG__",
+      "quellenfenster.js?v=__KW_FASSUNG__",
       "rueckweg.js?v=__KW_FASSUNG__",
       "taskpane.js?v=__KW_FASSUNG__",
       "wortvergleich.js?v=__KW_FASSUNG__",

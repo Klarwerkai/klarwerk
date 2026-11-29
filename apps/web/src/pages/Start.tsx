@@ -1,4 +1,4 @@
-import { Mic, Search } from "lucide-react";
+import { ArrowUp, Mic, Search } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -409,7 +409,7 @@ export function Start(): JSX.Element {
         {/* Zielbild Z.38: 640 px, Lupe links, Mikrofon rechts, Radius 14, Rahmen, Schatten. */}
         <form
           onSubmit={absenden}
-          className="flex w-[640px] max-w-full items-center gap-3 rounded-[14px] border border-hairline bg-surface px-5 py-4 shadow-tile"
+          className="flex w-[640px] max-w-full items-center gap-3 rounded-[14px] border border-hairline bg-surface px-5 py-4 shadow-tile focus-within:border-ink/50"
         >
           <Search
             size={20}
@@ -442,6 +442,15 @@ export function Start(): JSX.Element {
               <Mic size={18} strokeWidth={1.8} aria-hidden="true" />
             </button>
           ) : null}
+          <button
+            type="submit"
+            disabled={!frage.trim()}
+            aria-label={t("ask.submit")}
+            title={t("ask.submit")}
+            className="-my-2 grid size-10 shrink-0 place-items-center rounded-full bg-ink text-white hover:opacity-90 focus-visible:outline-offset-2 disabled:opacity-35"
+          >
+            <ArrowUp size={18} strokeWidth={2.2} aria-hidden="true" />
+          </button>
         </form>
         {kontoId && routePathAllows("/erfassen", role) ? (
           <Weiterarbeiten

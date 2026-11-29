@@ -40,7 +40,7 @@ export const ergaenzungen: Redaktionseintrag[] = [
   {
     id: "V03",
     group: "bibliothek-und-suche",
-    platforms: ["klarwerk", "app"],
+    platforms: ["klarwerk", "office", "app"],
     status: "available",
     title: {
       de: "Zitierte Fassung mit Freigabeperson öffnen",
@@ -48,12 +48,12 @@ export const ergaenzungen: Redaktionseintrag[] = [
       nl: "De aangehaalde versie met de goedkeurder openen",
     },
     description: {
-      de: "Die Antwortkarte zeigt die Freigabeperson und die zitierte Fassung. Über den Quellentitel öffnet sich genau diese Fassung in Klarwerk. Fehlt ein historischer Freigabebeleg, wird das angezeigt.",
-      en: "The answer card shows the approving reviewer and cited version. Selecting the source title opens that version in Klarwerk. A missing historical approval record is indicated.",
-      nl: "De antwoordkaart toont wie de aangehaalde versie goedkeurde. Via de brontitel opent precies die versie in Klarwerk. Ontbrekende historische goedkeuringsinformatie wordt aangegeven.",
+      de: "Über die Quelle öffnest du die zitierte Fassung mit dem markierten Belegsatz. Du siehst, wer diese Fassung freigegeben hat, und kannst zum geprüften Satz in Word oder zur Antwort in Klara zurückkehren. Fehlt der historische Freigabebeleg, zeigt Klarwerk das an.",
+      en: "Open the source to see the cited version with the supporting sentence highlighted. You can see who approved that version and return to the sentence in Word or the answer in Klara. Klarwerk indicates when the historical approval record is missing.",
+      nl: "Open de bron om de aangehaalde versie met de gemarkeerde bewijszin te lezen. Je ziet wie deze versie heeft goedgekeurd en kunt terug naar de zin in Word of het antwoord in Klara. Klarwerk geeft aan als het oorspronkelijke goedkeuringsbewijs ontbreekt.",
     },
     ablauf: "V03",
-    belege: [["delivery", "24.11.2026 · .1137, .1138"]],
+    belege: [["delivery", "24.11.2026 · .1137, .1138 · 29.11.2026 · .1161"]],
   },
   {
     id: "V04",

@@ -406,12 +406,30 @@ describe("W3 · gebundene Quelle am heutigen Öffnungsweg", () => {
   });
 
   it.each([
-    ["de", "Vollständige Fassung und Quellen", "Heutigen Eintrag öffnen"],
-    ["en", "Full version and sources", "Open the current entry"],
-    ["nl", "Volledige versie en bronnen", "Huidig item openen"],
+    [
+      "de",
+      "Vollständige Fassung und Quellen",
+      "Heutigen Eintrag öffnen",
+      "Fassung 3",
+      "Zurück zum Satz in Word",
+    ],
+    [
+      "en",
+      "Full version and sources",
+      "Open the current entry",
+      "Version 3",
+      "Back to the sentence in Word",
+    ],
+    [
+      "nl",
+      "Volledige versie en bronnen",
+      "Huidig item openen",
+      "Versie 3",
+      "Terug naar de zin in Word",
+    ],
   ])(
     "öffnet Zitat, Freigabeperson und vollständige Fassung in %s",
-    async (lang, volltext, aktuell) => {
+    async (lang, volltext, aktuell, sichtbareFassung, wordZurueck) => {
       const f = await bestand();
       const zitat = "W3 heutige Fachüberarbeitung";
       const freigabe = await f.app.inject({
@@ -437,7 +455,13 @@ describe("W3 · gebundene Quelle am heutigen Öffnungsweg", () => {
           children: createElement(
             MemoryRouter,
             {},
-            createElement(ZitierteQuellansicht, { koId: f.id, fassung: 3, ankerId: null, zitat }),
+            createElement(ZitierteQuellansicht, {
+              koId: f.id,
+              fassung: 3,
+              ankerId: null,
+              zitat,
+              ausWordDialog: true,
+            }),
           ),
         }),
       );
@@ -449,6 +473,13 @@ describe("W3 · gebundene Quelle am heutigen Öffnungsweg", () => {
       expect(container.querySelector('[data-testid="quellenfokus-zitat"]')?.textContent).toBe(
         zitat,
       );
+      const wortlink = container.querySelector('a[href^="/word-addin/quellrueckkehr.html"]');
+      expect(wortlink?.textContent).toBe(wordZurueck);
+      expect(wortlink?.getAttribute("href")).toBe(`/word-addin/quellrueckkehr.html?lang=${lang}`);
+      expect(wortlink?.getAttribute("target")).toBe("_self");
+      const byline = container.querySelector('[data-testid="quellenfokus-freigabe"]');
+      expect(byline?.textContent).toContain(sichtbareFassung);
+      expect(byline?.closest("details")).toBeNull();
       const gespeichert = (await f.services.ko.versionsOf(f.id)).find((v) => v.version === 3);
       expect(marke(container, "-titel")?.textContent).toBe(gespeichert?.snapshot.title);
       const gespeicherteZeit =
@@ -460,6 +491,8 @@ describe("W3 · gebundene Quelle am heutigen Öffnungsweg", () => {
       expect(container.textContent).toContain(formatKoTimestamp(metadaten.freigegebenAm, lang));
       const details = container.querySelector("details");
       expect(details?.open).toBe(false);
+      expect(details?.contains(marke(container, "-titelzeile"))).toBe(true);
+      expect(details?.textContent).toContain(formatKoTimestamp(metadaten.freigegebenAm, lang));
       const summary = details?.querySelector("summary");
       expect(summary?.textContent).toBe(volltext);
       await act(async () => summary?.click());

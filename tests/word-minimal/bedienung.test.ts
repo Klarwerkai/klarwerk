@@ -988,13 +988,25 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
         const d=Office.context.document, basis=d.getSelection();
         const range={...basis.paragraphs.items[0].getRange(),text:${JSON.stringify(gastWlan)},
           search(query){const pos=this.text.indexOf(query);return {load(){},items:pos < 0 ? [] : [{
-            text:query, insertText:(text,ort)=>{ if(ort!=="Before") throw Error("unexpected range");
+            text:query, select:()=>window.__wordSelections.push(query),
+            insertText:(text,ort)=>{ if(ort!=="Before") throw Error("unexpected range");
             this.text=this.text.slice(0,pos)+text+this.text.slice(pos); window.__wordWrites.push([query,text,ort]); },
             delete:()=>{ this.text=this.text.slice(0,pos)+this.text.slice(pos+query.length); window.__wordWrites.push([query,"","Delete"]); }
           }]};}
         };
         window.__editRange=range;
         d.getSelection=()=>range;
+        Office.EventType.DialogMessageReceived="source-msg";
+        Office.EventType.DialogEventReceived="source-closed";
+        Office.context.ui.displayDialogAsync=(url,options,done)=>{
+          window.__sourceUrl=url;
+          window.__dialogHandlers={};
+          window.__closeCount=0;
+          done({status:"succeeded",value:{
+            addEventHandler:(name,fn)=>{window.__dialogHandlers[name]=fn;},
+            close:()=>window.__closeCount++
+          }});
+        };
       })()`);
         // WebKit hosts cannot rely on automatic browser scroll anchoring for a late feed redraw.
         await page.addStyleTag({ content: ".mini-viewport { overflow-anchor: none; }" });
@@ -1011,6 +1023,19 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
           );
         const kontrollen: string[] = [];
         let version = 1;
+        await page.route("**/api/kos/wifi?belegfassung=1", (route) =>
+          route.fulfill({
+            json: {
+              id: "wifi",
+              fassung: 1,
+              titel: "Guest Wi-Fi separation",
+              freigegebenVon: "ada",
+            },
+          }),
+        );
+        await page.route("**/api/directory", (route) =>
+          route.fulfill({ json: [{ id: "ada", name: "Ada Quinn" }] }),
+        );
         await page.route("**/api/kos/wifi", (route) =>
           route.fulfill({
             json: {
@@ -1088,6 +1113,32 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
         await page.evaluate(
           `Office.context.document.getSelection=()=>({text:${JSON.stringify(gastWlan)},load(){}})`,
         );
+        await page
+          .locator("#ask-herkunft")
+          .getByText("Ada Quinn", { exact: false })
+          .first()
+          .waitFor();
+        await page.locator("#ask-herkunft a").click();
+        const quelle = new URL(await page.evaluate<string>("window.__sourceUrl"));
+        expect(quelle.pathname).toBe("/word-addin/quellrueckkehr.html");
+        expect(Object.fromEntries(quelle.searchParams)).toEqual({
+          ko: "wifi",
+          fassung: "1",
+          ansicht: "gespeichert",
+          von: "word",
+          lang: locale,
+        });
+        expect(new URLSearchParams(quelle.hash.slice(1)).get("zitat")).toBe(firmenregel);
+        await page.evaluate(`window.__dialogHandlers["source-msg"]({origin:"https://other.test",message:"klarwerk.word.quelle.zurueck"});
+          window.__dialogHandlers["source-msg"]({origin:location.origin,message:"other"})`);
+        expect(await page.evaluate("window.__closeCount")).toBe(0);
+        expect(await page.evaluate("window.__wordSelections")).toEqual([]);
+        await page.evaluate(`window.__dialogHandlers["source-msg"]({origin:location.origin,message:"klarwerk.word.quelle.zurueck"});
+          window.__dialogHandlers["source-closed"]({error:12006})`);
+        await page.waitForFunction("window.__wordSelections.length === 1");
+        expect(await page.evaluate("window.__wordSelections")).toEqual(["must provide"]);
+        expect(await page.evaluate("window.__wordWrites")).toEqual([]);
+        expect(await page.evaluate("window.__closeCount")).toBe(1);
         expect(await page.locator(".kw-korrektur p > span").allTextContents()).toEqual([
           "must provide",
           "must not provide",

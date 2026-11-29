@@ -288,16 +288,14 @@ function Fassungskarte({
         <Belegtitel titel={ko.title} demoSeed={ko.demoSeed} />
       </h2>
       {zitat && (
-        <p data-testid="quellenfokus-freigabe" className="mt-1 text-sm font-medium text-text">
+        <p data-testid="quellenfokus-freigabe" className="mt-1 text-sm text-muted">
           {freigabeperson
             ? t("begleiter.vergleich.freigegebenVon", { person: freigabeperson })
             : t("begleiter.vergleich.freigabeUnbekannt")}
+          {" · "}
+          {t("quellen.fokus.fassung", { version: satz.version })}
         </p>
       )}
-      {zitat && freigabezeit && (
-        <p className={HINWEIS}>{t("quellen.fokus.freigabeAm", { zeit: freigabezeit })}</p>
-      )}
-      {zitat && zeitzeile}
       <Volltext>
         {zitat && (
           <summary
@@ -307,6 +305,10 @@ function Fassungskarte({
             {t("quellen.fokus.volltext")}
           </summary>
         )}
+        {zitat && freigabezeit && (
+          <p className={HINWEIS}>{t("quellen.fokus.freigabeAm", { zeit: freigabezeit })}</p>
+        )}
+        {zitat && zeitzeile}
         <Fassungswortlaut
           key={`${satz.koId}:${satz.version}`}
           aussage={ko.statement}

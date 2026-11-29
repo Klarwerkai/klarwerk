@@ -1791,7 +1791,7 @@ function BegleiterInhalt(): JSX.Element {
                   testId="begleiter-teamassistenten"
                   titel={t("begleiter.teamassistenten")}
                 >
-                  <TeamassistentenNutzen />
+                  <TeamassistentenNutzen zumGespraech={zurueck} />
                 </Funktionsbereich>
               )}
               <div className="space-y-3 peer-open:hidden">

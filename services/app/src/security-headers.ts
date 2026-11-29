@@ -27,6 +27,7 @@ export const WORD_ADDIN_CSP_PATHS: readonly string[] = [
   "/word-addin/taskpane.html",
   "/word-addin/anmeldung.html",
   "/word-addin/begleitung.html",
+  "/word-addin/quellrueckkehr.html",
 ];
 
 // aufnahme:20260922:excel-erster-weg (KO-04-01): DAS AUFGABENFENSTER FÜR EXCEL UND POWERPOINT.
@@ -167,7 +168,14 @@ export const OFFICE_DIALOG_PATH = "/word-addin/anmeldung.html";
 export const OFFICE_DIALOG_COOP = "unsafe-none";
 
 export function isOfficeDialogPath(rawUrl: string | undefined): boolean {
-  return pfadOhneQuery(rawUrl) === OFFICE_DIALOG_PATH;
+  const pfad = pfadOhneQuery(rawUrl);
+  // The source dialog opens a dedicated SPA entry and then navigates client-side to
+  // its versioned source. Only these two top-level documents keep the Office opener.
+  return (
+    pfad === OFFICE_DIALOG_PATH ||
+    pfad === "/word-quelle" ||
+    pfad === "/word-addin/quellrueckkehr.html"
+  );
 }
 
 // Globale Security-Header (helmet) + die exakt gebundene Word-Add-in-CSP-Ausnahme. Alle Routen außer

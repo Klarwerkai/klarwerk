@@ -12,7 +12,7 @@ import { LesevarianteHinweis } from "../components/LesevarianteHinweis";
 import { SanitizedHtml } from "../components/SanitizedHtml";
 import { SpaceZeile } from "../components/SpaceZeile";
 import { VorlagenHerkunft } from "../components/VorlagenHerkunft";
-import { ZitierteQuellansicht } from "../components/ZitierteQuellansicht";
+import { ZitierteQuellansicht, ZurWordStelle } from "../components/ZitierteQuellansicht";
 import { BibliothekFlaeche } from "../components/bibliothek/BibliothekFlaeche";
 import { Card, SectionLabel } from "../components/ui";
 import { STELLE_PARAM, zitatAusFragment } from "../lib/belegstelle";
@@ -65,7 +65,7 @@ import { useGelesenerStand } from "../lib/useGelesenerStand";
 export function KnowledgeDetail(): JSX.Element {
   const { id = "" } = useParams();
   const [params] = useSearchParams();
-  const { hash } = useLocation();
+  const { hash, state } = useLocation();
   const gespeichert = leseGespeicherteFassung(params);
   const zitat = zitatAusFragment(hash);
   if (gespeichert && zitat)
@@ -76,9 +76,15 @@ export function KnowledgeDetail(): JSX.Element {
         ankerId={gespeichert.ankerId}
         zitat={zitat}
         notizbezug={notizPruefbezug(params)}
+        ausWordDialog={params.get("von") === "word"}
       />
     );
-  return <Wissenseintrag />;
+  return (
+    <>
+      {state?.wordQuellobjekt === id && id && <ZurWordStelle />}
+      <Wissenseintrag />
+    </>
+  );
 }
 
 function Wissenseintrag(): JSX.Element {
