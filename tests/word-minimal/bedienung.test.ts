@@ -680,6 +680,98 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
       }
     },
   );
+  it("Vordergrund: ein im Hintergrund gestartetes Word verbindet sich beim ersten sichtbaren Bild", async () => {
+    const caret = { paragraphs: [firmenregel], index: 0, selected: firmenregel };
+    let navigations = 0;
+    const page = await open("taskpane.html", false, "", "en", caret, async (page) => {
+      page.on("framenavigated", (frame) => {
+        if (frame === page.mainFrame()) navigations++;
+      });
+      await page.addInitScript(`
+        let hidden = true;
+        let width = 0;
+        Object.defineProperty(document, "hidden", { get: () => hidden });
+        Object.defineProperty(window, "innerWidth", { get: () => width });
+        window.__showWord = () => {
+          hidden = false;
+          document.dispatchEvent(new Event("visibilitychange"));
+          window.dispatchEvent(new Event("focus"));
+        };
+        window.__sizeWord = () => { width = 320; window.dispatchEvent(new Event("resize")); };
+      `);
+      await page.route("https://appsforoffice.microsoft.com/**", (route) =>
+        route.fulfill({
+          contentType: "text/javascript",
+          body: `${wordOfficeScript("en", caret)}
+            const ready = Office.onReady;
+            window.__readyCalls = 0;
+            Office.onReady = (callback) => {
+              window.__readyCalls++;
+              if (document.hidden) return new Promise((_, reject) => { window.__rejectOld = reject; });
+              return new Promise(resolve => { window.__releaseReady = () => resolve(ready(callback)); });
+            };
+          `,
+        }),
+      );
+    });
+    try {
+      const input = page.locator("#ask-input");
+      const shortcut = page.getByRole("button", { name: "Create knowledge draft", exact: true });
+      await input.fill("Is this correct?");
+      await page.waitForFunction("typeof window.__rejectOld === 'function'");
+      expect(await page.evaluate("window.__selectionRegistrations")).toBe(0);
+      await page.evaluate("window.__showWord(); new Promise(requestAnimationFrame)");
+      expect(await page.evaluate("window.__selectionRegistrations")).toBe(0);
+      await page.evaluate("window.__sizeWord()");
+      await page.waitForFunction("typeof window.__releaseReady === 'function'");
+      for (let i = 0; i < 3; i++) {
+        await page.evaluate(
+          "window.dispatchEvent(new Event('focus')); new Promise(requestAnimationFrame)",
+        );
+      }
+      expect(await page.evaluate("window.__readyCalls")).toBe(2);
+      await page.evaluate("window.__releaseReady()");
+      await shortcut.waitFor({ timeout: 5000 });
+      await page.evaluate("window.__rejectOld(new Error('suspended Word'))");
+      expect(await input.inputValue()).toBe("Is this correct?");
+      expect(navigations).toBe(1);
+      expect(await page.evaluate("window.__wordWrites")).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+  it("Vordergrund: Word liefert auch nach ausgebliebenem Auswahlereignis die aktuelle Markierung", async () => {
+    const page = await open("taskpane.html", false, "", "de", {
+      paragraphs: [firmenregel, gastWlan],
+      index: 0,
+      selected: firmenregel,
+    });
+    try {
+      const shortcut = page.locator("#ask-capture-selection");
+      const passage = page.locator("#ask-auswahlvorschau blockquote");
+      await shortcut.waitFor();
+      const registrations = await page.evaluate("window.__selectionRegistrations");
+      const returnToWord = (text: string) =>
+        page.evaluate(`
+          Object.defineProperty(document, "hidden", { configurable: true, value: true });
+          document.dispatchEvent(new Event("visibilitychange"));
+          window.__wordSelect(${JSON.stringify(text)}, false);
+          Object.defineProperty(document, "hidden", { configurable: true, value: false });
+          document.dispatchEvent(new Event("visibilitychange"));
+          window.dispatchEvent(new Event("focus"));
+          window.dispatchEvent(new Event("pageshow"));
+        `);
+      await returnToWord(gastWlan);
+      await passage.filter({ hasText: gastWlan }).waitFor({ timeout: 5000 });
+      await returnToWord("");
+      await shortcut.waitFor({ state: "hidden", timeout: 5000 });
+      expect(await passage.textContent()).toBe("");
+      expect(await page.evaluate("window.__selectionRegistrations")).toBe(registrations);
+      expect(await page.evaluate("window.__wordWrites")).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
   it("Wissensentwurf: Cursor und verlorene Auswahl öffnen keinen direkten Erfassungsweg", async () => {
     const page = await open("taskpane.html", false, "", "de", {
       paragraphs: [firmenregel],

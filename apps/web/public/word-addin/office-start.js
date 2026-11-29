@@ -6,10 +6,17 @@
   let waitingFor = null;
   let readyOffice = null;
   let notify = null;
+  let foreground = null;
   let reportedDocument;
   let downloadFailed = false;
   let retry = 0;
   let timer = 0;
+  let background = !visible();
+  let framePending = false;
+
+  function visible() {
+    return !document.hidden && window.innerWidth !== 0 && window.innerHeight !== 0;
+  }
 
   function report() {
     if (!notify || !readyOffice) return;
@@ -29,22 +36,25 @@
     }
   }
 
-  function connect() {
+  function connect(renewPending = false) {
     const office = window.Office;
-    if (!office || typeof office.onReady !== "function" || waitingFor === office) return;
+    if (!office || typeof office.onReady !== "function") return;
     if (readyOffice === office) {
       report();
       return;
     }
-    waitingFor = office;
+    if (waitingFor?.office === office && !renewPending) return;
+    const attempt = { office, retried: waitingFor?.office === office };
+    waitingFor = attempt;
     function failed() {
-      if (waitingFor !== office) return;
+      if (waitingFor !== attempt) return;
       waitingFor = null;
       scheduleRetry();
     }
     try {
       const promise = office.onReady(() => {
-        if (waitingFor !== office || window.Office !== office) return;
+        // After suspension either registration may be the first to hear from the same host.
+        if (window.Office !== office) return;
         waitingFor = null;
         readyOffice = office;
         retry = 0;
@@ -56,7 +66,7 @@
     }
   }
 
-  function recover() {
+  function recover(renewPending = false) {
     if (downloadFailed) {
       const previous = document.getElementById(sdkId);
       if (!previous) return;
@@ -67,7 +77,7 @@
       downloadFailed = false;
       previous.replaceWith(next);
     } else {
-      connect();
+      connect(renewPending);
     }
   }
 
@@ -80,18 +90,45 @@
   // Capture on the document before the browser even starts parsing the SDK element.
   document.addEventListener("load", resource, true);
   document.addEventListener("error", resource, true);
-  function wake() {
-    if (document.hidden || timer) return;
-    if (retry === retryDelays.length) retry = 0;
-    recover();
+  function onPaint() {
+    framePending = false;
+    if (!visible()) return;
+    const returning = background;
+    background = false;
+    const sameDocument = readyOffice === window.Office && reportedDocument &&
+      readyOffice.context?.document === reportedDocument;
+    if (returning) {
+      window.clearTimeout(timer);
+      timer = 0;
+      retry = 0;
+    }
+    if (!timer) {
+      if (retry === retryDelays.length) retry = 0;
+      // Focus can repeat within one visit. Keep at most one renewed handshake for that visit.
+      recover(returning || !waitingFor?.retried);
+    }
+    if (returning) foreground?.(Boolean(sameDocument));
+  }
+  function wake(event) {
+    if (!visible() || event?.persisted) background = true;
+    if (framePending) return;
+    // WKWebView may send focus while the pane still has no drawable viewport.
+    // A pending animation frame resumes when Word can paint again.
+    framePending = true;
+    if (window.requestAnimationFrame) window.requestAnimationFrame(onPaint);
+    else onPaint();
   }
   window.addEventListener("online", wake);
   window.addEventListener("focus", wake);
   window.addEventListener("pageshow", wake);
   document.addEventListener("visibilitychange", wake);
+  window.addEventListener("pagehide", () => { background = true; });
+  window.addEventListener("resize", () => { if (background || !visible()) wake(); });
+  if (background) wake();
 
-  window.kwWordOfficeStart = (callback) => {
+  window.kwWordOfficeStart = (callback, onForeground) => {
     notify = callback;
+    foreground = onForeground;
     connect();
   };
 })();

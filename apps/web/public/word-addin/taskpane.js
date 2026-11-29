@@ -2961,10 +2961,7 @@
         sendBtn.disabled = true;
         sendBtn.title = t("noOffice"); // ehrlicher Grund direkt am deaktivierten Knopf
       } else if (!officeChecked) {
-        // JOB 3018 (P7): die Erkennung laeuft noch. Gesperrt ist der Knopf hier aus EINEM Grund —
-        // Word hat sich noch nicht gemeldet —, und der steht am Knopf. Der Hinweiskasten bleibt
-        // bewusst still: ein Warnkasten fuer die Wartezeit waere Laerm im Normalfall, und
-        // `noOffice` waere hier schlicht unwahr (nichts ist bisher festgestellt).
+        // JOB 3018 (P7): Während der Erkennung genügt der Hinweis am gesperrten Knopf.
         hint.className = "hidden";
         hint.textContent = "";
         hintBtn.className = "ghost capture-knopf hidden";
@@ -2975,11 +2972,7 @@
         hint.textContent = "";
         hintBtn.className = "ghost capture-knopf hidden";
         sendBtn.title = "";
-        // JOB 3057 K2 (§5.3): frei nur mit Anmeldung, Word UND einer Markierung — ohne
-        // Erklaersatz am Knopf; ohne Markierung sagt es die Karte selbst („Markiere Text in Word.").
-        // JOB 3594 K2b: und nicht, solange ein Versand offen ist. KEIN neuer Satz am Knopf — der
-        // Grund steht bereits im Statusfeld („Wird gesendet …", `sendBusy`), und zwei Saetze zu
-        // derselben Sache waeren einer zu viel. Der Titel bleibt deshalb leer.
+        // JOB 3057 K2 / 3594 K2b: Karte und Versandstatus erklären die jeweilige Sperre.
         sendBtn.disabled = !(signedIn && officeUsable() && captureMarkierung.length > 0) ||
           captureSendeLauf !== null;
       }
@@ -8026,7 +8019,13 @@
     if (window.kwWordOfficeStart || (window.Office && Office.onReady)) {
       officeTimer = setTimeout(function () { markOfficeChecked(false); }, OFFICE_READY_TIMEOUT_MS);
       if (window.kwWordOfficeStart) {
-        window.kwWordOfficeStart(officeBereitschaftMelden);
+        window.kwWordOfficeStart(officeBereitschaftMelden, function (gleichesDokument) {
+          updateSendState();
+          if (gleichesDokument && signedIn && askMitlesen) {
+            captureMarkierungLesen();
+            updateAskSourceNote();
+          }
+        });
       } else {
         Office.onReady(function () { officeBereitschaftMelden(); });
       }
