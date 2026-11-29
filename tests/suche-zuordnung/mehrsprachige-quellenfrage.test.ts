@@ -227,6 +227,16 @@ describe("Wortlautbindung der semantischen Suche", () => {
     expect(themenquelleBeiLuecke(frage, [ref], new Map())).toBeUndefined();
   });
   it.each([
+    "Could someone calling in at Bright Harbor use the wireless connection meant for outsiders to reach employee-only systems?",
+    "Kun je in Bright Harbor als buitenstaander via de wifi voor bezoek bij de interne systemen van het personeel komen?",
+  ])("hält die Standortquelle auch bei umschriebener Besucherrolle erreichbar (%s)", (frage) => {
+    expect(themenquelleBeiLuecke(frage, [ref], new Map([[ref.id, 1]]))).toEqual({
+      id: ref.id,
+      titel,
+      fassung: 1,
+    });
+  });
+  it.each([
     [
       "de",
       "Können Geräte aus dem internen Mitarbeiternetz in Bright Harbor einen Laptop eines Besuchers im Gast-WLAN erreichen?",

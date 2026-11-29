@@ -40,7 +40,8 @@ export function istGastnetzStichwort(frage: string): boolean {
 function gastnetzThema(text: string): boolean {
   const normal = netzschreibweise(text);
   if (gastnetzBezeichnung.test(normal)) return true;
-  const besucher = /\b(?:guests?|visitors?|g[aä]ste?n?|gast|besucher\p{L}*|bezoeker\p{L}*)\b/u;
+  const besucher =
+    /\b(?:guests?|visitors?|outsiders?|people visiting|g[aä]ste?n?|gast|besucher\p{L}*|bezoek(?:er\p{L}*)?|buitenstaander\p{L}*)\b/u;
   const verbindung =
     /\b(?:wi\s*fi|wlan|wireless\p{L}*|draadlo\p{L}*|drahtlos\p{L}*|funkverbindung\p{L}*|intranet|networks?|netwerk\p{L}*|netz\p{L}*)\b/u;
   return besucher.test(normal) && verbindung.test(normal);

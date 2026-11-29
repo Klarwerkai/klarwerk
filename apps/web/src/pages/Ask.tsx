@@ -3883,7 +3883,10 @@ export function Ask(): JSX.Element {
                     <p className="text-sm text-muted">{t("ask.themenquelle")}</p>
                     <Link
                       to={demoHref(
-                        `/wissen/${encodeURIComponent(pruefrahmen.themenquelle.id)}?fassung=${pruefrahmen.themenquelle.fassung}`,
+                        gespeicherteFassungHref(
+                          pruefrahmen.themenquelle.id,
+                          pruefrahmen.themenquelle.fassung,
+                        ),
                         params,
                       )}
                       className="font-semibold text-brand-text hover:underline"
