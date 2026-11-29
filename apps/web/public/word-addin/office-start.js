@@ -95,7 +95,9 @@
     if (!visible()) return;
     const returning = background;
     background = false;
-    const sameDocument = readyOffice === window.Office && reportedDocument &&
+    const sameDocument =
+      readyOffice === window.Office &&
+      reportedDocument &&
       readyOffice.context?.document === reportedDocument;
     if (returning) {
       window.clearTimeout(timer);
@@ -122,8 +124,12 @@
   window.addEventListener("focus", wake);
   window.addEventListener("pageshow", wake);
   document.addEventListener("visibilitychange", wake);
-  window.addEventListener("pagehide", () => { background = true; });
-  window.addEventListener("resize", () => { if (background || !visible()) wake(); });
+  window.addEventListener("pagehide", () => {
+    background = true;
+  });
+  window.addEventListener("resize", () => {
+    if (background || !visible()) wake();
+  });
   if (background) wake();
 
   window.kwWordOfficeStart = (callback, onForeground) => {

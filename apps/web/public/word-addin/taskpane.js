@@ -8020,8 +8020,10 @@
       officeTimer = setTimeout(function () { markOfficeChecked(false); }, OFFICE_READY_TIMEOUT_MS);
       if (window.kwWordOfficeStart) {
         window.kwWordOfficeStart(officeBereitschaftMelden, function (gleichesDokument) {
+          var neuLesen = gleichesDokument && signedIn && askMitlesen;
+          if (neuLesen) { captureMarkierung = []; }
           updateSendState();
-          if (gleichesDokument && signedIn && askMitlesen) {
+          if (neuLesen) {
             captureMarkierungLesen();
             updateAskSourceNote();
           }

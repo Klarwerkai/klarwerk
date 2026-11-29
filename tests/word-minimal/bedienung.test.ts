@@ -761,7 +761,20 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
           window.dispatchEvent(new Event("focus"));
           window.dispatchEvent(new Event("pageshow"));
         `);
+      await page.evaluate(`
+        const doc = Office.context.document;
+        const read = doc.getSelectedDataAsync.bind(doc);
+        const pending = [];
+        doc.getSelectedDataAsync = (...args) => pending.push(() => read(...args));
+        window.__releaseSelection = () => {
+          doc.getSelectedDataAsync = read;
+          pending.forEach(deliver => deliver());
+        };
+      `);
       await returnToWord(gastWlan);
+      await shortcut.waitFor({ state: "hidden", timeout: 5000 });
+      expect(await passage.textContent()).toBe("");
+      await page.evaluate("window.__releaseSelection()");
       await passage.filter({ hasText: gastWlan }).waitFor({ timeout: 5000 });
       await returnToWord("");
       await shortcut.waitFor({ state: "hidden", timeout: 5000 });
