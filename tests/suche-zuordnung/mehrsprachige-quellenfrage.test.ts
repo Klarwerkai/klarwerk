@@ -104,7 +104,7 @@ describe("Mehrsprachige Fragen an freigegebene Quellen", () => {
         .split("\n")
         .find((zeile) => zeile.includes(titel))
         ?.match(/^\[(\d+)\]/u)?.[1];
-      return nummer ? JSON.stringify({ urteil: "sachfrage", belege: `${satz} [${nummer}]` }) : "";
+      return nummer ? JSON.stringify({ stellen: [`S${nummer}.1`], bedingungen: [] }) : "";
     });
     const res = await fragen(frage, sprache);
     expect(res.statusCode, res.body).toBe(200);
@@ -137,7 +137,7 @@ describe("Mehrsprachige Fragen an freigegebene Quellen", () => {
     expect(transport).not.toHaveBeenCalled();
   });
   it("verwendet keinen Kandidaten als Ersatz für eine unbelegte Ausnahme", async () => {
-    transport.mockResolvedValue(JSON.stringify({ urteil: "offen", belege: "" }));
+    transport.mockResolvedValue(JSON.stringify({ stellen: [], bedingungen: [] }));
     const res = await fragen(
       "Mag het gastnetwerk in Bright Harbor tijdens onderhoud op het bedrijfsnetwerk?",
       "nl",
@@ -158,8 +158,7 @@ describe("Wortlautbindung der semantischen Suche", () => {
         name: "test",
         complete: async () =>
           JSON.stringify({
-            urteil: "sachfrage",
-            belege: `${satz} [1]`,
+            stellen: ["S1.1"],
             bedingungen: [{ frage: aspekt, beleg: "guest Wi-Fi" }],
           }),
       });
@@ -178,8 +177,7 @@ describe("Wortlautbindung der semantischen Suche", () => {
     async (locale, vraag) => {
       const model = new ModelProvider({
         name: "test",
-        complete: async () =>
-          JSON.stringify({ urteil: "sachfrage", belege: `${satz} [1]`, bedingungen: [] }),
+        complete: async () => JSON.stringify({ stellen: ["S1.1"], bedingungen: [] }),
       });
       expect(
         (await model.answer(vraag, [ref], locale, false, undefined, undefined, "quellenfrage"))
@@ -196,8 +194,7 @@ describe("Wortlautbindung der semantischen Suche", () => {
       name: "test",
       complete: async () =>
         JSON.stringify({
-          urteil: "sachfrage",
-          belege: `${original} [1]`,
+          stellen: ["S1.1"],
           bedingungen: [
             { frage: "bei einer Wartung", beleg: "During maintenance" },
             { frage: "Genehmigung des IT-Leiters", beleg: "approved by the IT manager" },
@@ -231,9 +228,8 @@ describe("Wortlautbindung der semantischen Suche", () => {
         name: "test",
         complete: async () =>
           JSON.stringify({
-            urteil: "sachfrage",
+            stellen: samen ? ["S1.1"] : ["S1.1", "S2.1"],
             bedingungen: [{ frage: deel, beleg: toestemming }],
-            belege: samen ? `${eerste} [1]` : `${eerste} [1] ${elders} [2]`,
           }),
       });
       const resultaat = await model.answer(
@@ -274,6 +270,86 @@ describe("Wortlautbindung der semantischen Suche", () => {
     );
     expect(out).toMatchObject({ answered: false, citedSources: [] });
   });
+  it("löst Satz-IDs gegen das Original auf und bietet PDF-/Word-Zeilenumbrüche nicht als eigene Sätze an", async () => {
+    const model = new ModelProvider({
+      name: "test",
+      complete: async (_system, angebot) => {
+        expect(angebot).toContain(`S1.1 | ${satz}`);
+        expect(angebot).not.toContain("S1.2 |");
+        return 'Result:\n```json\n{"stellen":["S1.1"],"bedingungen":[]}\n```';
+      },
+    });
+    const result = await model.answer(
+      "Wat geldt er in Bright Harbor voor bezoekers?",
+      [
+        {
+          ...ref,
+          bodyText: satz.replace("must not", "\r\nmust not"),
+        },
+      ],
+      "nl",
+      false,
+      undefined,
+      undefined,
+      "quellenfrage",
+    );
+    expect(result).toMatchObject({ answered: true, answer: `${satz} [1]`, citedSources: [ref.id] });
+  });
+  it.each([
+    '{"stellen":["S1.1","S1.9"]}',
+    '{"stellen":["S100.1"]}',
+    '{"stellen":["S1.1"],"urteil":"offen"}',
+    '{"stellen":[]} {"stellen":["S1.1"]}',
+    '{"stellen":["S1.1: must provide access"]}',
+    '{"stellen":[1]}',
+  ])("unbekannte, unklare und frei erfundene Fundstellen bleiben offen (%s)", async (antwort) => {
+    const model = new ModelProvider({ name: "test", complete: async () => antwort });
+    expect(
+      (
+        await model.answer(
+          "Which rule applies?",
+          [ref],
+          "en",
+          false,
+          undefined,
+          undefined,
+          "quellenfrage",
+        )
+      ).answered,
+    ).toBe(false);
+  });
+  it.each([
+    ["de", "Wie ist das am Standort Bright Harbor mit dem Gast-WLAN?"],
+    ["en", "What rules apply at Bright Harbor?"],
+    ["nl", "Mogen gasten in Bright Harbor via wifi op het personeelsnetwerk?"],
+  ] as const)(
+    "eine allgemeine Quelle ersetzt den ausdrücklich genannten Standort nicht (%s)",
+    async (locale, frage) => {
+      const general = {
+        ...ref,
+        id: "allgemein",
+        title: "Guest network",
+        statement: "Guest Wi-Fi is available to visitors.",
+      };
+      const model = new ModelProvider({
+        name: "test",
+        complete: async () => JSON.stringify({ stellen: ["S2.1"], bedingungen: [] }),
+      });
+      expect(
+        (
+          await model.answer(
+            frage,
+            [ref, general],
+            locale,
+            false,
+            undefined,
+            undefined,
+            "quellenfrage",
+          )
+        ).answered,
+      ).toBe(false);
+    },
+  );
   it("ein Modell-Ausfall macht die lexikalische Vorauswahl nicht zum Beleg", async () => {
     const aus = new DeterministicProvider();
     expect(
