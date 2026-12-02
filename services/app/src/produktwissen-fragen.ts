@@ -131,12 +131,12 @@ export function findeHandbuchstelle(
     });
     if (eintrag.size !== suchworte.length) continue;
     for (const { text, abschnitt, direkt, ort } of teile) {
-      if (
-        !direkt.length ||
-        new Set([...direkt, ...ort, ...titel]).size < Math.ceil(suchworte.length * 0.6)
-      )
-        continue;
+      const abdeckung = new Set([...direkt, ...ort, ...titel]).size;
+      if (!direkt.length || abdeckung < Math.ceil(suchworte.length * 0.6)) continue;
+      // Reward each distinct concept covered by the quotation in its own context.
+      // An incidental list of keywords elsewhere in the handbook may cover less of the question.
       const wert =
+        abdeckung * 6 +
         direkt.length * 8 +
         titel.length * 3 +
         ort.length * 2 +

@@ -18,7 +18,8 @@ import { repoPfad } from "../support/repoPfad";
 const NAMEN: Record<string, string> = { "u-pia": "Pia Admin", "u-bo": "Bo Prüfer" };
 const nameOf = (id: string): string => NAMEN[id] ?? `Unbekannte Person (${id})`;
 
-type Marke = Pick<KnowledgeObject, "verifizierung" | "aiCheck">;
+type Marke = Pick<KnowledgeObject, "verifizierung" | "aiCheck" | "spaceId" | "annahme"> &
+  Partial<Pick<KnowledgeObject, "version">>;
 
 function zeige(ko: Marke): string {
   return renderMarkup(createElement(Verifizierungsmarke, { ko, nameOf }));
@@ -35,6 +36,77 @@ const BELEGT: Marke["verifizierung"] = {
   },
   validiertVon: ["u-bo", "u-pia"],
 };
+
+const atlasFreigabe = {
+  spaceId: "klarwerk-produktwissen-atlas",
+  version: 1,
+  annahme: {
+    fassung: 1,
+    person: "Atlas",
+    zeitpunkt: "2026-12-02T10:00:00.000Z",
+    kontoregel: "eigentuemerfreigabe",
+  },
+  verifizierung: {
+    mensch: {
+      stand: "belegt",
+      art: "eigentuemer",
+      pruefer: "Atlas",
+      zeitpunkt: "2026-12-02T10:00:00.000Z",
+      fassung: 1,
+      aktuell: true,
+    },
+    validiertVon: ["Atlas", "u-bo"],
+  },
+} satisfies Marke;
+
+describe("Atlas als nachgewiesene Freigabeperson des privaten Handbuchs", () => {
+  it.each([
+    ["de", "Fachlich freigegeben von Atlas", "Validiert von: Atlas, Bo Prüfer"],
+    ["en", "Approved by Atlas", "Validated by: Atlas, Bo Prüfer"],
+    ["nl", "Inhoudelijk goedgekeurd door Atlas", "Gevalideerd door: Atlas, Bo Prüfer"],
+  ] as const)(
+    "nennt Atlas an beiden Stellen der angenommenen Fassung auf %s",
+    async (lang, geprueft, validiert) => {
+      await setLanguage(lang);
+      const html = zeige(atlasFreigabe);
+      expect(html).toContain(geprueft);
+      expect(html).toContain(validiert);
+      expect(html).not.toContain("Unbekannte Person");
+    },
+  );
+
+  it("ersetzt weder einen fremden Akteur noch einen fehlenden oder fassungsfremden Beleg", async () => {
+    await setLanguage("de");
+    const { annahme, ...ohneAnnahme } = atlasFreigabe;
+    for (const stand of [
+      ohneAnnahme,
+      { ...atlasFreigabe, spaceId: "anderer-bereich" },
+      { ...atlasFreigabe, version: 2 },
+      { ...atlasFreigabe, annahme: { ...annahme, fassung: 2 } },
+      { ...atlasFreigabe, annahme: { ...annahme, person: "u-bo" } },
+      {
+        ...atlasFreigabe,
+        verifizierung: {
+          ...atlasFreigabe.verifizierung,
+          mensch: { ...atlasFreigabe.verifizierung.mensch, fassung: null },
+        },
+      },
+    ]) {
+      const html = zeige(stand);
+      expect(html).toContain("Fachlich freigegeben von Unbekannte Person (Atlas)");
+      expect(html).toContain("Validiert von: Unbekannte Person (Atlas), Bo Prüfer");
+    }
+    const fremd = zeige({
+      ...atlasFreigabe,
+      verifizierung: {
+        mensch: { ...atlasFreigabe.verifizierung.mensch, pruefer: "u-unbekannt" },
+        validiertVon: ["u-unbekannt"],
+      },
+    });
+    expect(fremd).toContain("Fachlich freigegeben von Unbekannte Person (u-unbekannt)");
+    expect(fremd).toContain("Validiert von: Unbekannte Person (u-unbekannt)");
+  });
+});
 
 const VOLL = {
   available: 10,

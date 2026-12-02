@@ -135,7 +135,8 @@ function Wissenseintrag(): JSX.Element {
   // Liste, und eine Warnung, die aus einer Liste von vorhin stammt, ist keine. Die ausgeschriebene
   // Begründung samt der zwei gemessenen Befunde steht in `lib/lesevariante.ts`.
   const sprache = sprachcode(i18n.language);
-  const lage = useFrischeLesevariante(id, sprache);
+  const eintrag = useKo(id);
+  const lage = useFrischeLesevariante(eintrag.data, sprache);
   const variante = lage.zustand === "da" ? lage.variante : undefined;
   const [zeigtOriginal, setZeigtOriginal] = useState(false);
   // Arbeitswege am selben Artikel: genannte Fassung (Adresse) gegen die, die die Lesefläche
@@ -159,7 +160,6 @@ function Wissenseintrag(): JSX.Element {
   // Dokumenttitel — er wird nicht ersetzt, nur ergänzt, und beim Verlassen zurückgestellt.
   // `useKo` ist DIESELBE Abfrage, die die Lesefläche stellt (gleicher Schlüssel): kein zweiter Abruf.
   // Nur hier, nicht auf `/bibliothek`: dort ist die Vorwahl rechts keine getroffene Wahl.
-  const eintrag = useKo(id);
   const gezeigterTitel = variante && !zeigtOriginal ? variante.title : eintrag.data?.title;
   const tabTitel = (gezeigterTitel ?? "").trim();
   const notizbezug = notizPruefbezug(params);

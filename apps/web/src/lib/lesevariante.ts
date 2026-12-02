@@ -20,7 +20,13 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../api/client";
 import { endpoints } from "../api/endpoints";
-import type { KandidatenLesevariante, Lesevariante, LesevarianteKurz } from "../api/types";
+import type {
+  KandidatenLesevariante,
+  KnowledgeObject,
+  Lesevariante,
+  LesevarianteKurz,
+} from "../api/types";
+import { PRODUKTWISSEN_SPACE } from "./produktwissen";
 
 // ================================================================================================
 // DIE TEXTE DIESER FUNKTION — und WARUM sie hier stehen und nicht in `i18n.ts` (JOB 3326 R4).
@@ -526,10 +532,13 @@ function useFrischeVariante<V extends { originalLanguage: string }>(
 
 /** Die Übersetzung eines WISSENSOBJEKTS (`/wissen/:id`, Bibliotheks-Lesefläche). */
 export function useFrischeLesevariante(
-  koId: string | undefined,
+  ko: Pick<KnowledgeObject, "id" | "spaceId"> | undefined,
   uiSprache: string,
 ): LesevariantenLage {
-  return useFrischeVariante(KO_VARIANTE, koId, uiSprache);
+  // Private handbooks use an explicitly requested, version-bound local reading translation.
+  const koId = ko?.spaceId === PRODUKTWISSEN_SPACE ? undefined : ko?.id;
+  const lage = useFrischeVariante(KO_VARIANTE, koId, uiSprache);
+  return koId ? lage : { zustand: "aus" };
 }
 
 /**

@@ -63,6 +63,7 @@ import { studioSaveConfidence } from "../../lib/editorApplySafety";
 import { EDITOR_BLOCKS } from "../../lib/editorBlocks";
 import { eigeneKollisionDetail } from "../../lib/eigeneKollision";
 import { meldeUebergabe, pruefeUebergabe, useKlaraUebergabe } from "../../lib/klaraUebernahme";
+import { freigabename } from "../../lib/koAuthor";
 import { formatKoTimestamp } from "../../lib/koDates";
 import { darfWissensobjektLoeschen } from "../../lib/koLoeschrecht";
 import { koOverview } from "../../lib/koOverview";
@@ -77,6 +78,7 @@ import { sprachcode, useFrischeLesevariante } from "../../lib/lesevariante";
 import type { MatchField } from "../../lib/librarySearch";
 import { useNetzOnline } from "../../lib/netzzustand";
 import { fragenMitBezug, meldeGelesenenStand } from "../../lib/objektbezug";
+import { PRODUKTWISSEN_SPACE } from "../../lib/produktwissen";
 import { toReasonerLocale } from "../../lib/reasonerLocale";
 import { draftProvenance } from "../../lib/reasonerProvenance";
 import { canRevalidate } from "../../lib/revalidation";
@@ -1194,7 +1196,10 @@ export function BibliothekLesen({
   // Historie, der Weg nach „Fragen" — bleibt WÖRTLICH am Original. Das Bearbeiten-Formular sieht die
   // Übersetzung nie: `startEdit` liest `ko`, und gespeichert wird immer das Original.
   const sprache = sprachcode(i18n.language);
-  const leselage = useFrischeLesevariante(lesevarianteSchonGesagt ? undefined : koId, sprache);
+  const leselage = useFrischeLesevariante(
+    lesevarianteSchonGesagt ? undefined : query.data,
+    sprache,
+  );
   const lesevariante = leselage.zustand === "da" ? leselage.variante : undefined;
   const [zeigtOriginal, setZeigtOriginal] = useState(false);
   // Ein Sprachwechsel setzt die Wahl „Original anzeigen" zurück — sie gehörte zur vorherigen
@@ -3304,13 +3309,7 @@ export function BibliothekLesen({
         {/* AW06-K02: die Annahme dieser Fassung samt Kontoregel — aus ihrem Beleg, vom Server. */}
         <AnnahmeZeile
           annahme={ko.annahme}
-          nameOf={(id) =>
-            ko.spaceId === "klarwerk-produktwissen-atlas" &&
-            ko.annahme?.person === "Atlas" &&
-            id === "Atlas"
-              ? "Atlas"
-              : nameOf(id)
-          }
+          nameOf={(id) => freigabename(ko, id, ko.version, nameOf)}
         />
         {/* Antworten 18/19: die eigene Weisung unmittelbar gültig einstellen (Weisungsbefugnis
             am KONTO, nicht aus der Rolle) und ihre Sichtung durch die benannte Person. */}
@@ -3961,7 +3960,7 @@ export function BibliothekLesen({
             {/* JOB 3362: die Kennzeichnung steht ÜBER dem Titel, den sie betrifft — mit dem
                 Umschalter zurück zum Original. Derselbe Baustein wie auf `/wissen/:id` und in
                 keiner zweiten Fassung. Ohne Variante steht hier nichts. */}
-            {ko.spaceId === "klarwerk-produktwissen-atlas" && <HandbuchFrage key={ko.id} />}
+            {ko.spaceId === PRODUKTWISSEN_SPACE && <HandbuchFrage key={`handbuchfrage:${ko.id}`} />}
             <ArtikelLesesprache key={`${ko.id}:${ko.version}`} koId={ko.id} fassung={ko.version} />
             {lesevariante ? (
               <LesevarianteHinweis

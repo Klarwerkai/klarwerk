@@ -1,10 +1,31 @@
 // The browser uses only this dependency-free parser. Other knowledge-object exports require Node.
 import { importierterKlarname } from "../../../../services/knowledge-object/src/herkunft";
+import type { KnowledgeObject } from "../api/types";
+import { PRODUKTWISSEN_SPACE } from "./produktwissen";
 
 // SCRUM-70 / FR-LIF-04: Vermächtnis-Framing — der Autor ist überall am KO sichtbar.
 // Reiner, DOM-freier Helfer: löst Autor (+ Originalautor bei Transfer) zu Anzeigenamen
 // auf. Keine neue Backend-Logik, keine Transfer-Logik — nur Darstellung.
 export type NameResolver = (id: string) => string;
+
+/** Atlas is the audit actor of the signed handbook, without a directory account. */
+export function freigabename(
+  ko: Partial<Pick<KnowledgeObject, "spaceId" | "version" | "annahme">>,
+  person: string,
+  fassung: number | null,
+  nameOf: NameResolver,
+): string {
+  if (
+    ko.spaceId === PRODUKTWISSEN_SPACE &&
+    person === "Atlas" &&
+    ko.annahme?.person === person &&
+    ko.annahme.fassung === fassung &&
+    ko.version === fassung
+  ) {
+    return person;
+  }
+  return nameOf(person);
+}
 
 export interface KoAuthorRef {
   author: string;

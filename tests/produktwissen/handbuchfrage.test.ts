@@ -1,12 +1,41 @@
 import { expect, it, vi } from "vitest";
 import { assembleServices, buildApp, inMemoryRepos } from "../../services/app/src/build-app";
 import { artikelId } from "../../services/app/src/produktwissen";
+import { findeHandbuchstelle } from "../../services/app/src/produktwissen-fragen";
 import { arbeitswegBeobachtung } from "../../services/app/src/vormachen-arbeitswege";
 import { fixture, sha } from "./fixture";
 
 vi.mock("../../services/app/src/produktwissen-freigabe", async () => ({
   ATLAS_PAKET_SHA256: (await import("./fixture")).sha,
 }));
+
+it("prefers a passage that answers the question in its article context over an incidental list of keywords", async () => {
+  const { ko } = assembleServices(inMemoryRepos());
+  const source = { author: "fixture", type: "technik", category: "Lab" } as const;
+  const instructions = await ko.create({
+    ...source,
+    title: "Calibrate the active sensor and verify calibration",
+    statement: "Use the instructions for the installed instrument.",
+    bodyHtml: "<p>Cobalt calibration begins with a dark reference reading.</p>",
+  });
+  const inventory = await ko.create({
+    ...source,
+    title: "Inventory records",
+    statement: "Calibration of the active cobalt sensor is recorded here.",
+    bodyHtml: "<p>Calibrate and verify signatures on the inventory form.</p>",
+  });
+  const question = "How do I calibrate the active cobalt sensor and verify calibration?";
+  for (const articles of [
+    [inventory, instructions],
+    [instructions, inventory],
+  ]) {
+    expect(findeHandbuchstelle(articles, question)).toMatchObject({
+      id: instructions.id,
+      zitat: "Cobalt calibration begins with a dark reference reading.",
+    });
+    expect(findeHandbuchstelle(articles, `${question} Is cryogenic cooling required?`)).toBeNull();
+  }
+});
 
 it("answers a private reader with a versioned verbatim passage, without generating a model answer, recording a question or leaking after revocation", async () => {
   vi.stubEnv("KLARWERK_PRODUKTWISSEN_OWNER_EMAIL", "owner@atlas-fixture.example");

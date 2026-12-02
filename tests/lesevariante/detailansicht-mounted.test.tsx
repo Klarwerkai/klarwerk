@@ -63,6 +63,7 @@ vi.mock("../../apps/web/src/api/endpoints", () => {
   });
   return {
     endpoints: {
+      library: { search: leer },
       ko: {
         get: vi.fn(async () => box.ko),
         list: leer,
@@ -197,6 +198,10 @@ async function mount(): Promise<void> {
     await flush();
   });
   await act(flush);
+  await vi.waitFor(async () => {
+    await act(flush);
+    expect(container.querySelector('[data-testid="bib-titel"]')).not.toBeNull();
+  });
 }
 
 /**

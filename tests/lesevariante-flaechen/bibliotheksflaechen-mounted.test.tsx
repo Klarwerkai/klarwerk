@@ -150,6 +150,7 @@ const EN: Record<string, Lesevariante> = {
 const box = vi.hoisted(() => ({
   /** Wird gesetzt, antwortet `fuerKo` für DIESE Kennung mit einem echten Serverfehler. */
   fehlerFuer: null as string | null,
+  privatesHandbuch: false,
   uebersichtRufe: [] as string[],
   fuerKoRufe: [] as string[],
 }));
@@ -166,7 +167,35 @@ vi.mock("../../apps/web/src/api/hooks", async () => {
     useDirectory: () => ok([{ id: "u9", name: "Eva" }]),
     useConflicts: () => ok([]),
     useEigeneBefunde: () => ok([]),
-    useKo: (id: string) => ok(KOS.find((k) => k.id === id)),
+    useKo: (id: string) => {
+      const stand = KOS.find((k) => k.id === id);
+      return ok(
+        box.privatesHandbuch && stand?.id === "ko-gamma"
+          ? {
+              ...stand,
+              spaceId: "klarwerk-produktwissen-atlas",
+              confidentiality: "vertraulich",
+              annahme: {
+                fassung: stand.version,
+                person: "Atlas",
+                zeitpunkt: stand.createdAt,
+                kontoregel: "eigentuemerfreigabe",
+              },
+              verifizierung: {
+                mensch: {
+                  stand: "belegt",
+                  art: "eigentuemer",
+                  pruefer: "Atlas",
+                  zeitpunkt: stand.createdAt,
+                  fassung: stand.version,
+                  aktuell: true,
+                },
+                validiertVon: ["Atlas"],
+              },
+            }
+          : stand,
+      );
+    },
     useAudit: () => ok([]),
     useReasonerStatus: () => ok({ active: false, mode: "off" }),
   };
@@ -220,7 +249,9 @@ import { act, createElement } from "../../apps/web/node_modules/react";
 import { createRoot } from "../../apps/web/node_modules/react-dom/client";
 import { MemoryRouter, Route, Routes } from "../../apps/web/node_modules/react-router-dom";
 // Der Import richtet die i18n-Instanz ein — ohne ihn stünde überall der SCHLÜSSEL.
+import { endpoints } from "../../apps/web/src/api/endpoints";
 import i18n from "../../apps/web/src/i18n";
+import { formatKoTimestamp } from "../../apps/web/src/lib/koDates";
 import { lesevariantenVerwerfen } from "../../apps/web/src/lib/lesevariante";
 import { KnowledgeDetail } from "../../apps/web/src/pages/KnowledgeDetail";
 import { Library } from "../../apps/web/src/pages/Library";
@@ -282,6 +313,7 @@ async function spracheAuf(lang: string): Promise<void> {
 
 beforeEach(async () => {
   box.fehlerFuer = null;
+  box.privatesHandbuch = false;
   box.uebersichtRufe = [];
   box.fuerKoRufe = [];
   window.localStorage.clear();
@@ -294,6 +326,7 @@ afterEach(async () => {
     root.unmount();
   });
   container.remove();
+  vi.restoreAllMocks();
   lesevariantenVerwerfen();
   await i18n.changeLanguage("de");
 });
@@ -575,4 +608,63 @@ describe("V · /wissen/:id sagt es nicht zweimal", () => {
     expect(zeilenTitel("ko-alpha")).toBe("Zeta Druckgrenzen");
     expect(zeilenKennzeichnung("ko-alpha")).not.toBeNull();
   });
+});
+
+describe.each(["bibliothek", "direktlink"])("Privates Produkthandbuch · %s", (weg) => {
+  it.each(["en", "de", "nl"] as const)(
+    "zeigt auf %s das Original und übersetzt erst auf ausdrückliche Anforderung",
+    async (sprache) => {
+      box.privatesHandbuch = true;
+      box.fehlerFuer = "ko-gamma";
+      const lesedienst = vi
+        .spyOn(endpoints.ko, "leseuebersetzung")
+        .mockImplementation(async (id, fassung, sprache, seite) => ({
+          id,
+          fassung,
+          sprache,
+          seite,
+          seiten: 1,
+          original: false,
+          text: "Lokaler Lesetext",
+        }));
+      await i18n.changeLanguage(sprache);
+      if (weg === "direktlink") {
+        await detail("ko-gamma");
+      } else {
+        await bibliothek();
+        await waehle("ko-gamma");
+      }
+
+      expect(leseTitel()).toBe("Gamma untranslated entry");
+      expect(leseText()).toContain("Original body of the gamma article.");
+      expect(container.querySelector('[data-testid="ko-verifizierung-belegt"]')?.textContent).toBe(
+        i18n.t("verifizierung.mensch.eigentuemer", {
+          name: "Atlas",
+          zeit: formatKoTimestamp("2026-07-20T00:00:00.000Z", sprache),
+        }),
+      );
+      expect(
+        container.querySelector('[data-testid="ko-verifizierung-validiert_von"]')?.textContent,
+      ).toBe(i18n.t("verifizierung.validiertVon", { namen: "Atlas" }));
+      expect(box.fuerKoRufe).not.toContain(`ko-gamma:${sprache}`);
+      expect(container.querySelector('[data-testid$="lesevariante-fehler"]')).toBeNull();
+      expect(lesedienst).not.toHaveBeenCalled();
+
+      const lesesprache = container.querySelector(
+        `section[aria-label="${i18n.t("begleiter.lesesprache.titel")}"]`,
+      );
+      const oeffnen = lesesprache?.querySelector("button");
+      expect(oeffnen).toBeInstanceOf(HTMLButtonElement);
+      await act(async () => oeffnen?.click());
+      expect(lesedienst).not.toHaveBeenCalled();
+      const anfordern = lesesprache?.querySelector<HTMLButtonElement>("[data-klara-lesart] button");
+      expect(anfordern).toBeInstanceOf(HTMLButtonElement);
+      await act(async () => anfordern?.click());
+      expect(lesedienst.mock.calls).toEqual([["ko-gamma", 1, sprache, 1]]);
+      expect(lesesprache?.querySelector('[aria-live="polite"]')?.textContent).toContain(
+        "Lokaler Lesetext",
+      );
+      expect(leseText()).toContain("Original body of the gamma article.");
+    },
+  );
 });

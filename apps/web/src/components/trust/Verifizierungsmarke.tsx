@@ -5,7 +5,7 @@ import {
   aiCheckCoverageComplete,
   kiPruefzustand,
 } from "../../lib/aiCheckStatusCard";
-import type { NameResolver } from "../../lib/koAuthor";
+import { type NameResolver, freigabename } from "../../lib/koAuthor";
 import { formatKoTimestamp } from "../../lib/koDates";
 import { Button } from "../ui";
 
@@ -42,7 +42,12 @@ const KI_TEXT: Record<KiPruefzustand, string> = {
 
 export interface VerifizierungsmarkeProps {
   ko: Pick<KnowledgeObject, "verifizierung" | "aiCheck"> &
-    Partial<Pick<KnowledgeObject, "weisung" | "externeFreigabe" | "version" | "geschlossen">>;
+    Partial<
+      Pick<
+        KnowledgeObject,
+        "weisung" | "externeFreigabe" | "version" | "geschlossen" | "spaceId" | "annahme"
+      >
+    >;
   nameOf: NameResolver;
   /**
    * Entscheidung 19: nur gesetzt, wenn die angemeldete Person die benannte Verantwortliche einer
@@ -96,12 +101,19 @@ export function Verifizierungsmarke({
 
   // --- Mensch ------------------------------------------------------------------------------------
   const v = ko.verifizierung;
+  const pruefername = (person: string) =>
+    freigabename(
+      ko,
+      person,
+      v?.mensch.stand === "belegt" && v.mensch.aktuell ? v.mensch.fassung : null,
+      nameOf,
+    );
   if (!v) {
     zeilen.push({ schluessel: "nicht_erhoben", text: t("verifizierung.mensch.nichtErhoben") });
   } else if (v.mensch.stand === "belegt") {
     const m = v.mensch;
     let text = t(`verifizierung.mensch.${m.art}`, {
-      name: nameOf(m.pruefer),
+      name: pruefername(m.pruefer),
       zeit: zeit(m.zeitpunkt),
     });
     if (m.fassung === null) {
@@ -121,7 +133,7 @@ export function Verifizierungsmarke({
   if (v && v.validiertVon.length > 0) {
     zeilen.push({
       schluessel: "validiert_von",
-      text: t("verifizierung.validiertVon", { namen: v.validiertVon.map(nameOf).join(", ") }),
+      text: t("verifizierung.validiertVon", { namen: v.validiertVon.map(pruefername).join(", ") }),
     });
   }
 
