@@ -1,4 +1,5 @@
-import { importierterKlarname } from "../../../../services/knowledge-object/public";
+// The browser uses only this dependency-free parser. Other knowledge-object exports require Node.
+import { importierterKlarname } from "../../../../services/knowledge-object/src/herkunft";
 
 // SCRUM-70 / FR-LIF-04: Vermächtnis-Framing — der Autor ist überall am KO sichtbar.
 // Reiner, DOM-freier Helfer: löst Autor (+ Originalautor bei Transfer) zu Anzeigenamen
