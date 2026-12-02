@@ -24,12 +24,12 @@ gebundenen** Stand?*
 
 | Paket | Ort in package-lock.json | Gebundene Version | Urteil |
 |---|---|---|---|
-| `@fastify/static` | `node_modules/@fastify/static` | 9.1.3 | nicht exponiert |
-| `brace-expansion` (unter `@fastify/static`) | `node_modules/@fastify/static/node_modules/brace-expansion` | 5.0.12 | nicht exponiert |
+| `@fastify/static` | `node_modules/@fastify/static` | 10.1.9 | nicht exponiert |
+| `brace-expansion` (unter `@fastify/static`) | `node_modules/@fastify/static/node_modules/brace-expansion` | 5.1.2 | nicht exponiert |
 | `brace-expansion` (Wurzel, dev-markiert) | `node_modules/brace-expansion` | 2.1.7 | nicht exponiert |
 | `fast-uri` | `node_modules/fast-uri` | 3.1.9 | nicht exponiert |
-| `fastify` | `node_modules/fastify` | 5.12.1 | nicht exponiert |
-| `find-my-way` | `node_modules/find-my-way` | 9.6.0 | nicht exponiert |
+| `fastify` | `node_modules/fastify` | 5.12.7 | nicht exponiert |
+| `find-my-way` | `node_modules/find-my-way` | 9.10.0 | nicht exponiert |
 | `nodemailer` | `node_modules/nodemailer` | 10.1.4 | nicht exponiert |
 | `sharp` | `node_modules/sharp` | 0.35.5 | nicht exponiert |
 
@@ -767,3 +767,23 @@ sind an 23.16.8 gebunden. Ein neues Bündel oder ein nichtliteraler Wert macht
 die Prüfung rot und verlangt eine erneute Bewertung. Es wird kein Angriff
 gegen die laufende Anwendung ausgeführt und keine allgemeine Aussage zu
 anderen i18next-Meldungen getroffen.
+
+
+## Nachtrag 02.12.2026 · Statische Auslieferung
+
+Die neue Laufzeitbindung an `@fastify/static` 10.1.9 hebt `glob` auf 14.0.7,
+`minimatch` auf 11.0.10 und die zugehörige `brace-expansion` auf 5.1.2.
+Fastify bleibt bei 5.12.7. 10.1.9 ist die erste 10.x-Pluginversion mit einem
+Abhängigkeitsbereich für glob 14. Das echte Root-Audit des neuen Lockfiles
+am 02.12.2026 meldete keine Advisories. Die beiden neuen Meldungen sind laut
+Upstream ab glob 14.0.6 bzw. minimatch 11.0.8 behoben.
+[Glob-Advisory](https://github.com/advisories/GHSA-qxr8-q827-836c),
+[Minimatch-Advisory](https://github.com/advisories/GHSA-c859-jr93-m5j4).
+
+Die Pluginregistrierung wurde mit den frisch installierten Laufzeitabhängigkeiten
+getestet. Der Startseitenaufruf und eine vorhandene JavaScript-Datei lieferten
+Status 200 und den erwarteten Inhalt. Ein nach dem Start geschriebenes Asset
+war über die dynamische Route mit 200 abrufbar. Die Kontrolle mit der beim
+Start ermittelten Dateiliste lieferte für dasselbe neue Asset 404. Der
+Regressionstest in `static-glob-exposition-20261031.test.ts` bindet diese
+beiden Fälle, die drei installierten Paketversionen und den Pluginquelltext.

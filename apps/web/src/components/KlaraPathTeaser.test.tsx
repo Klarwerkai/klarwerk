@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { StaticRouter } from "react-router-dom/server";
+import { StaticRouter } from "react-router-dom";
 import { afterEach, describe, expect, it } from "vitest";
 import { setLanguage } from "../test/render";
 import { KlaraPathTeaser } from "./KlaraPathTeaser";

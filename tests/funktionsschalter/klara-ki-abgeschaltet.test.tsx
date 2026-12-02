@@ -135,7 +135,6 @@ async function panelMitFrage(): Promise<void> {
           MemoryRouter,
           {
             initialEntries: ["/bibliothek"],
-            future: { v7_startTransition: true, v7_relativeSplatPath: true },
           },
           createElement(KlaraAssistant),
         ),

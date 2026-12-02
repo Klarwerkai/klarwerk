@@ -4,7 +4,7 @@
 // ================================================================================================
 //
 // produkt:20261009:admin-verwaltung-uebersicht. Gemessen an den ECHTEN Bauteilen (`pages/Admin`,
-// `pages/Risk`) unter den echten Anbietern, mit echtem Verlauf (`createMemoryHistory`, wie
+// `pages/Risk`) unter den echten Anbietern, mit echtem Verlauf (BrowserRouter, wie
 // `tests/admin-navigation/vorrichtung.tsx`) und ohne echtes Netz: `fetch` beantwortet genau die
 // genannten GET-Pfade mit FIKTIVEN Beständen und lässt alles andere scheitern.
 //
@@ -40,22 +40,17 @@ vi.mock("../../apps/web/src/api/auth", async (importOriginal) => {
 });
 
 import {
-  type MemoryHistory,
-  createMemoryHistory,
-} from "../../apps/web/node_modules/@remix-run/router";
-import {
   QueryClient,
   QueryClientProvider,
 } from "../../apps/web/node_modules/@tanstack/react-query";
-import {
-  type ReactNode,
-  act,
-  createElement,
-  useLayoutEffect,
-  useState,
-} from "../../apps/web/node_modules/react";
+import { act, createElement } from "../../apps/web/node_modules/react";
 import { createRoot } from "../../apps/web/node_modules/react-dom/client";
-import { Route, Router, Routes, useLocation } from "../../apps/web/node_modules/react-router-dom";
+import {
+  BrowserRouter,
+  Route,
+  Routes,
+  useLocation,
+} from "../../apps/web/node_modules/react-router-dom";
 import { AuthProvider } from "../../apps/web/src/app/AuthContext";
 import { ImageDescribeProvider } from "../../apps/web/src/app/ImageDescribeContext";
 import { NavGuardProvider } from "../../apps/web/src/app/NavGuardContext";
@@ -193,36 +188,12 @@ function Ortsanzeige(): JSX.Element {
   return createElement("div", { "data-testid": "ort" }, `${o.pathname}${o.search}`);
 }
 
-function VerlaufsRouter({
-  verlaufsspeicher,
-  children,
-}: {
-  verlaufsspeicher: MemoryHistory;
-  children?: ReactNode;
-}): JSX.Element {
-  const [zustand, setZustand] = useState({
-    action: verlaufsspeicher.action,
-    location: verlaufsspeicher.location,
-  });
-  useLayoutEffect(() => verlaufsspeicher.listen(setZustand), [verlaufsspeicher]);
-  return createElement(Router, {
-    location: zustand.location,
-    navigationType: zustand.action,
-    navigator: verlaufsspeicher,
-    children,
-  });
-}
-
 function montiere(pfad: string): Stand {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  const verlaufsspeicher = createMemoryHistory({
-    initialEntries: [pfad],
-    initialIndex: 0,
-    v5Compat: true,
-  });
+  window.history.replaceState(null, "", pfad);
   const seiten = createElement(
     Routes,
     null,
@@ -239,8 +210,8 @@ function montiere(pfad: string): Stand {
         QueryClientProvider,
         { client: qc },
         createElement(
-          VerlaufsRouter,
-          { verlaufsspeicher },
+          BrowserRouter,
+          null,
           createElement(
             AuthProvider,
             null,
@@ -262,7 +233,7 @@ function montiere(pfad: string): Stand {
       ),
     );
   });
-  return { container, root, verlaufsspeicher };
+  return { container, root, fenster: window };
 }
 
 let stand: Stand | null = null;
@@ -276,7 +247,7 @@ async function oeffne(pfad: string): Promise<Stand> {
 
 /** Neuladen: dieselbe Adresse, ein frisch gebauter Baum und ein frischer Zwischenspeicher. */
 async function neuLaden(s: Stand): Promise<Stand> {
-  const adresse = `${s.verlaufsspeicher.location.pathname}${s.verlaufsspeicher.location.search}`;
+  const adresse = `${s.fenster.location.pathname}${s.fenster.location.search}`;
   abbauen(s);
   return oeffne(adresse);
 }

@@ -103,7 +103,7 @@ function alleZiele(): ReturnType<typeof direktzugangZiele> {
 }
 
 describe("JOB 3337 · A · der Bestand ist vollständig und adressierbar", () => {
-  it("A0 · KALIBRIERUNG: der Griff in den Quelltext greift die 21 Kennungen der Vorlage", () => {
+  it("A0 · KALIBRIERUNG: der Griff in den Quelltext greift die 26 Kennungen der Vorlage", () => {
     const kennungen = kennungenAusQuelltext();
     // Die Vorlage nannte 17. Weniger hieße: der Griff hat den Switch verfehlt (und alles Folgende
     // wäre über einer zu kleinen Menge trivial grün).
@@ -127,7 +127,7 @@ describe("JOB 3337 · A · der Bestand ist vollständig und adressierbar", () =>
     //
     // produkt:20261013:produktbudget-anwender-admin: 24 → 25. Die neue Kennung ist `produktbudget`
     // — Verwaltung → KI → Produktbudgets (`pages/AdminProduktbudget.tsx`).
-    expect(kennungen, `gefunden: ${kennungen.join(" · ")}`).toHaveLength(25);
+    expect(kennungen, `gefunden: ${kennungen.join(" · ")}`).toHaveLength(26);
     for (const pflicht of [
       "nutzer:",
       "rolle:",
@@ -136,6 +136,7 @@ describe("JOB 3337 · A · der Bestand ist vollständig und adressierbar", () =>
       "ki",
       "kiReferenz",
       "produktbudget",
+      "produktwissen",
       "demo",
       "pakete",
       "testimporte",
@@ -164,12 +165,14 @@ describe("JOB 3337 · A · der Bestand ist vollständig und adressierbar", () =>
   // JOB 4309: 21 → 22 Navigationsziele, mit dem Audit-Deep-Link also 23. Der neue Punkt
   // „Gesamtanweisungen" ist genau deshalb in `NAV_GROUPS` gebaut worden und nicht in einer
   // Nebenliste: nur so erbt ihn der Direktzugang „Gehe zu …" von selbst mit.
-  it("A2 · alle 23 Routenziele der Vorlage stehen im Direktzugang", () => {
+  it("A2 · alle 25 Routenziele der Vorlage stehen im Direktzugang", () => {
     const pfade = alleZiele().map((z) => z.path);
     const fehlend = [...ALL_ITEMS.map((i) => i.path), ANALYTICS_AUDIT_PATH].filter(
       (p) => !pfade.includes(p),
     );
-    expect(ALL_ITEMS, "die Quelle selbst ist geschrumpft").toHaveLength(22);
+    expect(ALL_ITEMS, "die Quelle selbst ist geschrumpft").toHaveLength(24);
+    expect(pfade).toContain("/teamassistenten");
+    expect(pfade).toContain("/teamworkflows");
     expect(fehlend, `ohne Weg im Direktzugang: ${fehlend.join(" · ")}`).toEqual([]);
   });
 
@@ -181,7 +184,7 @@ describe("JOB 3337 · A · der Bestand ist vollständig und adressierbar", () =>
     // ADMIN-06: 18 → 19 (`teams`). R-1034: 19 → 20 (die neue Kennung `uebersetzungen`, siehe A0).
     // REF-03: 20 → 21 (`kiReferenz`, siehe A0). produktbudget-anwender-admin: 21 → 22
     // (`produktbudget`, siehe A0).
-    expect(statisch, "der Griff fand keine statische Kennung").toHaveLength(22);
+    expect(statisch, "der Griff fand keine statische Kennung").toHaveLength(23);
     expect(fehlend, `kein direktes Ziel: ${fehlend.join(" · ")}`).toEqual([]);
   });
 

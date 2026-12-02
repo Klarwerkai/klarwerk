@@ -1,7 +1,3 @@
-import {
-  type MemoryHistory,
-  createMemoryHistory,
-} from "../../apps/web/node_modules/@remix-run/router";
 // ================================================================================================
 // JOB 3337 · ADMIN-NAVIGATION — DIE GEMEINSAME VORRICHTUNG.
 // ================================================================================================
@@ -15,16 +11,8 @@ import {
 //  1  DIE ÜBERSETZUNGEN SIND ECHT (`apps/web/src/i18n.ts` wird importiert, nicht gemockt). Ein Test
 //     mit Attrappentexten prüfte seine eigene Attrappe (Regelwerk §7).
 //
-//  2  DER ROUTER BEKOMMT EINEN ECHTEN VERLAUF (`createMemoryHistory`), nicht `MemoryRouter`. Nur so
-//     gibt es einen Zurück-Knopf: `history.go(-1)` ist der Browser-Zurück dieses Prüfstands. Mit
-//     `MemoryRouter` ließe sich Kante (d) des Auftrags — „Zurück/Vorwärts/Reload bleiben im Detail"
-//     — gar nicht messen, sondern nur behaupten.
-//
-//     NICHT `createMemoryRouter`: der Datenrouter baut für jede Navigation ein `Request`-Objekt und
-//     stößt sich dabei an der `AbortSignal`-Klasse von jsdom („Expected signal to be an instance of
-//     AbortSignal"). Gemessen in dieser Runde — 16 Fehler, drei rote Fälle, alle aus dieser einen
-//     Wurzel. Der Verlaufsrouter unten ist genau die Bauform, die `unstable_HistoryRouter` in
-//     react-router selbst hat, und er kommt ohne `Request` aus.
+//  2  BrowserRouter verwendet denselben DOM-Verlauf wie die Anwendung. Zurück und Vorwärts
+//     werden über die History des Fensters ausgelöst, Reload montiert die aktuelle URL neu.
 //
 //  3  ES GIBT KEIN NETZ. `fetch` wird abgewiesen, statt Endpunkte einzeln zu mocken. Das ist der
 //      EHRLICHERE Prüfstand für eine Navigationsmessung: die Wege müssen auch dann tragen, wenn
@@ -35,15 +23,14 @@ import {
   QueryClient,
   QueryClientProvider,
 } from "../../apps/web/node_modules/@tanstack/react-query";
-import {
-  type ReactNode,
-  act,
-  createElement,
-  useLayoutEffect,
-  useState,
-} from "../../apps/web/node_modules/react";
+import { type ReactNode, act, createElement } from "../../apps/web/node_modules/react";
 import { type Root, createRoot } from "../../apps/web/node_modules/react-dom/client";
-import { Route, Router, Routes, useLocation } from "../../apps/web/node_modules/react-router-dom";
+import {
+  BrowserRouter,
+  Route,
+  Routes,
+  useLocation,
+} from "../../apps/web/node_modules/react-router-dom";
 import { AuthProvider } from "../../apps/web/src/app/AuthContext";
 import { ImageDescribeProvider } from "../../apps/web/src/app/ImageDescribeContext";
 import { NavGuardProvider } from "../../apps/web/src/app/NavGuardContext";
@@ -57,7 +44,7 @@ import { Admin } from "../../apps/web/src/pages/Admin";
 export interface Stand {
   container: HTMLDivElement;
   root: Root;
-  verlaufsspeicher: MemoryHistory;
+  fenster: Window;
 }
 
 /** Der Schalter „Erweiterte Module" wohnt im localStorage (`lib/stufe2Storage.ts`). */
@@ -170,51 +157,22 @@ function Rahmen({ kinder }: { kinder?: ReactNode }): JSX.Element {
  * Montiert die Anwendungshülle an `pfad`. `kinder` sind zusätzliche Bauteile im selben Baum (etwa
  * die Schnellnavigation oder die Zahnrad-Einträge) — EINE Instanz, EIN RoleProvider, EINE i18n.
  */
-/** Die Bauform von `unstable_HistoryRouter`: der Verlauf treibt, React folgt. */
-function VerlaufsRouter({
-  verlaufsspeicher,
-  children,
-}: {
-  verlaufsspeicher: MemoryHistory;
-  children?: ReactNode;
-}): JSX.Element {
-  const [zustand, setZustand] = useState({
-    action: verlaufsspeicher.action,
-    location: verlaufsspeicher.location,
-  });
-  useLayoutEffect(() => verlaufsspeicher.listen(setZustand), [verlaufsspeicher]);
-  return createElement(Router, {
-    location: zustand.location,
-    navigationType: zustand.action,
-    navigator: verlaufsspeicher,
-    children,
-  });
-}
-
 export function montiere(pfad: string, kinder?: ReactNode): Stand {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  // `v5Compat: true` ist hier keine Zierde: OHNE dieses Flag meldet `push`/`replace` KEINEM
-  // Zuhörer etwas (`@remix-run/router/dist/router.cjs.js:170,182` — `if (v5Compat && listener)`).
-  // Der Baum wäre dann bei jeder Navigation stehengeblieben, und die Fälle unten hätten „die Zeile
-  // öffnet keine Karte" gemeldet, wo die Fläche in Ordnung ist. Genau so gemessen in dieser Runde.
-  const verlaufsspeicher = createMemoryHistory({
-    initialEntries: [pfad],
-    initialIndex: 0,
-    v5Compat: true,
-  });
+  window.history.replaceState(null, "", pfad);
   act(() => {
     root.render(
       createElement(
         QueryClientProvider,
         { client: qc },
-        createElement(VerlaufsRouter, { verlaufsspeicher }, createElement(Rahmen, { kinder })),
+        createElement(BrowserRouter, null, createElement(Rahmen, { kinder })),
       ),
     );
   });
-  return { container, root, verlaufsspeicher };
+  return { container, root, fenster: window };
 }
 
 export function abbauen(stand: Stand): void {
@@ -275,7 +233,7 @@ export function feldMitBeschriftung(stand: Stand, beschriftung: string): HTMLInp
 /** Einen Verlaufsschritt gehen (Browser Zurück/Vorwärts) und die Folge abwarten. */
 export async function verlauf(stand: Stand, schritte: number): Promise<void> {
   await act(async () => {
-    stand.verlaufsspeicher.go(schritte);
+    stand.fenster.history.go(schritte);
     await new Promise((r) => setTimeout(r, 0));
   });
   await beruhige(3);
@@ -283,7 +241,7 @@ export async function verlauf(stand: Stand, schritte: number): Promise<void> {
 
 /** Ein Neuladen: dieselbe Adresse, ein frisch gebauter Baum — kein Zustand überlebt im Speicher. */
 export function neuLaden(stand: Stand, kinder?: ReactNode): Stand {
-  const adresse = `${stand.verlaufsspeicher.location.pathname}${stand.verlaufsspeicher.location.search}`;
+  const adresse = `${stand.fenster.location.pathname}${stand.fenster.location.search}`;
   abbauen(stand);
   return montiere(adresse, kinder);
 }

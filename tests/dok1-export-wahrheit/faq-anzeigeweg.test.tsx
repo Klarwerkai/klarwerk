@@ -44,7 +44,6 @@ describe("DOK1-R: Exportantworten erreichen den Menschen über Klara", () => {
               MemoryRouter,
               {
                 initialEntries: ["/bibliothek"],
-                future: { v7_startTransition: true, v7_relativeSplatPath: true },
               },
               createElement(KlaraAssistant),
             ),

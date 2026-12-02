@@ -93,7 +93,9 @@ describe("Kante 8: Dokumentwechsel außerhalb der SPA bleiben durch beforeunload
     // Schutz, ein Anmelder weniger. Die Zusage darunter (jede Dirty-Seite braucht
     // `useUnloadGuard`) gilt für den neuen Eintrag unverändert.
     expect(dirtyFlowPages.map(rel).sort()).toEqual([
+      "components/bibliothek/BibliothekLesen.tsx",
       "components/erfassen/Blatt.tsx",
+      "pages/AblaufUebernahme.tsx",
       "pages/Capture.tsx",
       "pages/Mobile.tsx",
     ]);
@@ -113,7 +115,7 @@ describe("Kante 8: Dokumentwechsel außerhalb der SPA bleiben durch beforeunload
     expect(without).toEqual([]);
   });
 
-  it("die drei Seiten benutzen DIESELBE Vorrichtung, keine eigene beforeunload-Verdrahtung", () => {
+  it("alle fünf Seiten benutzen DIESELBE Vorrichtung, keine eigene beforeunload-Verdrahtung", () => {
     // Eine zweite Autorität wäre der Anfang des Auseinanderlaufens. Der Handler hängt genau einmal
     // in `NavGuardContext.tsx` (useUnloadGuard); die Seiten reichen nur ihr Dirty-Prädikat herein.
     for (const file of dirtyFlowPages) {

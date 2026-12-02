@@ -13,7 +13,7 @@
 // statischen Dateipfad").
 //
 // DIE ANTWORT, NACHGELESEN UND HIER GEHALTEN: Es gibt genau EINE Registrierung von
-// `@fastify/static` im ganzen Produkt (`services/app/src/web-static.ts:109`), und sie liefert genau
+// `@fastify/static` im ganzen Produkt (`services/app/src/web-static.ts`), und sie liefert genau
 // EIN Verzeichnis aus — `apps/web/dist`, die gebaute SPA (`services/app/src/server.ts:61-66`).
 // Dieses Verzeichnis ist ÖFFENTLICH PER BAUART: ein Browser lädt es, bevor sich irgendjemand
 // angemeldet hat. Über ihm liegt keine Rechteprüfung, die umgangen werden könnte. Vor der
@@ -73,13 +73,11 @@ const ERLAUBTE_HOOKS = ["onSend"] as const;
 
 describe("JOB 4272 · @fastify/static: es gibt keinen geschützten statischen Pfad", () => {
   it("genau EINE Registrierung im ganzen Produkt — gezählt werden Aufrufstellen, nicht Importe", () => {
-    const gefunden = statischeRegistrierungen(quellen(join(WURZEL, "services"))).map(
-      (r) => `${r.pfad}:${r.zeile}`,
-    );
+    const gefunden = statischeRegistrierungen(quellen(join(WURZEL, "services"))).map((r) => r.pfad);
     expect(
       gefunden,
       "Die Menge der @fastify/static-Registrierungen hat sich geändert. Damit ist nicht mehr belegt, dass kein geschützter statischer Pfad existiert — die Einordnung gehört neu gemacht, dieser Test NICHT angepasst.",
-    ).toEqual(["app/src/web-static.ts:109"]);
+    ).toEqual(["app/src/web-static.ts"]);
   });
 
   it("der einzige ausgelieferte Baum ist die gebaute SPA — ohne Rechteprüfung davor", () => {

@@ -4,7 +4,7 @@
 // ================================================================================================
 //
 // produkt:20261009:admin-qualitaetsaufgaben. Gemessen am ECHTEN Bauteil (`pages/Qualitaetsaufgaben`)
-// mit echtem Verlauf (`createMemoryHistory`) und ohne echtes Netz: `fetch` beantwortet genau
+// mit echtem Verlauf (BrowserRouter) und ohne echtes Netz: `fetch` beantwortet genau
 // `GET /api/qualitaetsaufgaben` und die Übernahme mit FIKTIVEN Beständen.
 //
 //   U1  Typ, Zustand, Zuständigkeit, Frist und Alter stehen da; fehlende Zuständigkeit und fehlende
@@ -20,22 +20,17 @@
 // NICHT hier: Layout, Fokusring und 390 px im echten Browser (`tests-smoke/admin-qualitaetsaufgaben`).
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  type MemoryHistory,
-  createMemoryHistory,
-} from "../../apps/web/node_modules/@remix-run/router";
-import {
   QueryClient,
   QueryClientProvider,
 } from "../../apps/web/node_modules/@tanstack/react-query";
-import {
-  type ReactNode,
-  act,
-  createElement,
-  useLayoutEffect,
-  useState,
-} from "../../apps/web/node_modules/react";
+import { act, createElement } from "../../apps/web/node_modules/react";
 import { createRoot } from "../../apps/web/node_modules/react-dom/client";
-import { Route, Router, Routes, useLocation } from "../../apps/web/node_modules/react-router-dom";
+import {
+  BrowserRouter,
+  Route,
+  Routes,
+  useLocation,
+} from "../../apps/web/node_modules/react-router-dom";
 import type {
   QualitaetsUebersicht,
   QualitaetsVorgang,
@@ -200,26 +195,6 @@ function Ortsanzeige(): JSX.Element {
   return createElement("div", { "data-testid": "ort" }, `${o.pathname}${o.search}`);
 }
 
-function VerlaufsRouter({
-  verlaufsspeicher,
-  children,
-}: {
-  verlaufsspeicher: MemoryHistory;
-  children?: ReactNode;
-}): JSX.Element {
-  const [zustand, setZustand] = useState({
-    action: verlaufsspeicher.action,
-    location: verlaufsspeicher.location,
-  });
-  useLayoutEffect(() => verlaufsspeicher.listen(setZustand), [verlaufsspeicher]);
-  return createElement(Router, {
-    location: zustand.location,
-    navigationType: zustand.action,
-    navigator: verlaufsspeicher,
-    children,
-  });
-}
-
 let stand: Stand | null = null;
 
 async function oeffne(pfad: string): Promise<Stand> {
@@ -227,19 +202,15 @@ async function oeffne(pfad: string): Promise<Stand> {
   document.body.appendChild(container);
   const root = createRoot(container);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  const verlaufsspeicher = createMemoryHistory({
-    initialEntries: [pfad],
-    initialIndex: 0,
-    v5Compat: true,
-  });
+  window.history.replaceState(null, "", pfad);
   act(() => {
     root.render(
       createElement(
         QueryClientProvider,
         { client: qc },
         createElement(
-          VerlaufsRouter,
-          { verlaufsspeicher },
+          BrowserRouter,
+          null,
           createElement(Ortsanzeige),
           createElement(
             Routes,
@@ -257,7 +228,7 @@ async function oeffne(pfad: string): Promise<Stand> {
       ),
     );
   });
-  stand = { container, root, verlaufsspeicher };
+  stand = { container, root, fenster: window };
   await beruhige();
   return stand;
 }

@@ -115,23 +115,8 @@ export async function registerWebStatic(
 
   await app.register(fastifyStatic, {
     root: dist,
-    setHeaders: (res, filePath) => {
-      // Gehashte Assets sind unveränderlich; index.html nie cachen.
-      // BEFUND AUFTRAG-mega69 Block D (am Draht gemessen, tests/app/mega69-klara-auslieferung):
-      // dieser Callback wird von @fastify/static ANSCHLIESSEND überschrieben — auf dem Draht stand
-      // für ALLE Pfade `public, max-age=0` (Plugin-Default cacheControl/maxAge), nie das hier
-      // Gesetzte. Für die Frische ist max-age=0 zufällig gutartig (sofort stale → Revalidierung),
-      // aber `immutable` für Assets war eine tote Absicht. Der onSend-Hook unten setzt die Zusage
-      // für die EINE Fläche durch, an der sie vertraglich gebraucht wird (Klara-Manifest zeigt auf
-      // /word-addin/taskpane.html); die App-weite Regel bleibt bewusst unangetastet — sie zu
-      // „reparieren" wäre eine Verhaltensänderung der ganzen Auslieferung und gehört als eigene
-      // Entscheidung vor den Kopf (Registerpunkt im mega69-Bericht).
-      if (filePath.includes("/assets/")) {
-        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-      } else {
-        res.setHeader("Cache-Control", "no-cache");
-      }
-    },
+    // Preserve the deployed cache contract for ordinary assets; Office revalidates in onSend.
+    maxAge: 0,
   });
 
   // aufnahme:20260922:excel-erster-weg (KO-04-01): die Seite des Excel-/PowerPoint-Fensters,

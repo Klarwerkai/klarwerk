@@ -12,7 +12,8 @@
 // KEIN NETZ IN DIESEM TEST. Die Auditberichte unten sind SYNTHETISCH — gebaut in der Form, die
 // `npm audit --json` liefert (`auditReportVersion: 2`), mit den fünf Advisories, die nach JOB 4272
 // und der Fastify-Hebung (17.09./06.10.2026) noch gemeldet waren. Sie sind keine neue Messung.
-// Register und Lockdateien sind die ECHTEN des Repositorys.
+// Die Registerprüfung liest die aktuellen Dateien. Die fünf historischen Kalibrierfälle verwenden
+// ihre datierten Bewertungen und Paketversionen. Der Starter prüft das aktuelle Register.
 //
 // WAS DAMIT BELEGT IST: dass die Prüfung unbewertete, veraltete und nicht geprüfte Fälle sperrt,
 // bewertete durchlässt und exponierte laut nennt. WAS NICHT: was die Registry heute meldet — das
@@ -51,6 +52,21 @@ const locks = (): { wurzel: Lockdatei; web: Lockdatei } => ({
   wurzel: liesJson<Lockdatei>("package-lock.json"),
   web: liesJson<Lockdatei>("apps/web/package-lock.json"),
 });
+
+// Gemessen im September. Ein heutiger Lock darf diese einst berechtigten
+// Meldungen nicht versehentlich als aktuell bewertet behandeln.
+const damaligeBewertungen = liesJson<Bewertung[]>(
+  "tests/abhaengigkeiten-vor-auslieferung/auditfall-20260917.json",
+);
+
+function damaligerWurzelLock(): Lockdatei {
+  return {
+    packages: {
+      ...locks().wurzel.packages,
+      ...Object.fromEntries(damaligeBewertungen.map((b) => [b.ort, { version: b.version }])),
+    },
+  };
+}
 
 interface Advisory {
   readonly ghsa: string;
@@ -114,7 +130,7 @@ function bericht(vulnerabilities: Record<string, unknown>): string {
 
 const LEER = bericht({});
 
-/** Eine Prüfung mit echtem Register und echten Lockdateien, sofern nichts anderes übergeben ist. */
+/** Synthetische Messung mit den zugehörigen historischen Bindungen. */
 function pruefeStand(
   wurzel: string,
   web = LEER,
@@ -123,8 +139,8 @@ function pruefeStand(
   const l = locks();
   const e = pruefe(
     { wurzel: liesAuditBericht(wurzel), web: liesAuditBericht(web) },
-    anders.register ?? register(),
-    { wurzel: anders.wurzelLock ?? l.wurzel, web: l.web },
+    [...(anders.register ?? register()), ...damaligeBewertungen],
+    { wurzel: anders.wurzelLock ?? damaligerWurzelLock(), web: l.web },
   );
   return { code: e.code, text: e.zeilen.join("\n") };
 }
@@ -149,17 +165,21 @@ describe("R-1398 · das Register der bewerteten Meldungen", () => {
     expect(abweichend).toEqual([]);
   });
 
-  it("R3 · die Bewertungen vom 17.09. stimmen mit dem Expositionsbericht (README) überein", () => {
-    // Die Tabelle in README.md Abschnitt 1 urteilt JE PAKET über die Meldungen vom 17.09.2026.
-    // Die Messung vom 08.10.2026 ist je ADVISORY bewertet (README Abschnitt 6) und hat für
-    // dieselben Pakete weitere Meldungen gebracht — sie gehört deshalb nicht in diesen Abgleich.
-    const tabelle = berichtstabelle(readFileSync(EXPOSITIONSBERICHT, "utf8"));
-    const alt = register().filter((e) => e.bestand === "wurzel" && e.bewertet_am === "2026-09-17");
-    expect(alt).toHaveLength(5);
-    for (const b of alt) {
-      const zeile = tabelle.find((z) => z.ort === b.ort);
-      expect(zeile, `${b.ort} fehlt in der Expositionstabelle`).toBeDefined();
-      expect(zeile?.urteil, `${b.kennung} ${b.ort}`).toBe(b.urteil);
+  it("R3 · die fünf historischen Bewertungen sind datiert und an ihre damaligen Fassungen gebunden", () => {
+    const heute = locks().wurzel.packages;
+    expect(damaligeBewertungen.map((b) => [b.kennung, b.version, b.urteil])).toEqual([
+      ["GHSA-83w8-p2f5-377r", "9.1.3", "nicht exponiert"],
+      ["GHSA-8pvw-jcv7-9cmj", "9.1.3", "nicht exponiert"],
+      ["GHSA-c96f-x56v-gq3h", "9.6.0", "nicht exponiert"],
+      ["GHSA-2x7j-588g-ccc2", "6.10.1", "exponiert"],
+      ["GHSA-cc9r-2j5m-2m83", "6.10.1", "exponiert"],
+    ]);
+    for (const b of damaligeBewertungen) {
+      expect(b.bewertet_am).toBe("2026-09-17");
+      expect(heute?.[b.ort]?.version).not.toBe(b.version);
+      expect(
+        register().some((live) => live.kennung === b.kennung && live.version === b.version),
+      ).toBe(false);
     }
   });
 
@@ -224,7 +244,7 @@ describe("R-1398 · die Prüfung vor der Auslieferung", () => {
   it("P5 · eine geänderte gebundene Version macht die Bewertung veraltet → Sperre", () => {
     const wurzelLock: Lockdatei = {
       packages: {
-        ...locks().wurzel.packages,
+        ...damaligerWurzelLock().packages,
         "node_modules/nodemailer": { version: "6.10.2" },
       },
     };
@@ -356,8 +376,14 @@ describe("R-1398 · der Starter, wie der Ship-Weg ihn ruft", () => {
     return { code: r.status, aus: `${r.stdout}${r.stderr}` };
   }
 
+  const heuteBewerteterTestfall = {
+    sharp: eintrag("sharp", "node_modules/sharp", [
+      { ghsa: "GHSA-wq5f-xc86-pv6w", schwere: "high", bereich: "<0.35.5" },
+    ]),
+  };
+
   it("S1 · bewerteter Stand → Exit 0, die Quelle steht in der Ausgabe", () => {
-    const r = starter(bericht(verbleibenderStand()));
+    const r = starter(bericht(heuteBewerteterTestfall));
     expect(r.aus).toContain("Quelle wurzel: gespeicherter Bericht");
     expect(r.aus).toContain("✓ Abhängigkeitsprüfung");
     expect(r.code, r.aus).toBe(0);
@@ -365,7 +391,7 @@ describe("R-1398 · der Starter, wie der Ship-Weg ihn ruft", () => {
 
   it("S2 · unbewertete Meldung → Exit 1", () => {
     const stand = {
-      ...verbleibenderStand(),
+      ...heuteBewerteterTestfall,
       pg: eintrag("pg", "node_modules/pg", [
         { ghsa: "GHSA-kkkk-mmmm-nnnn", schwere: "high", bereich: "*" },
       ]),

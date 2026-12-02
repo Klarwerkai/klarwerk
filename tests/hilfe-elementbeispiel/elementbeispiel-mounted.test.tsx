@@ -91,7 +91,6 @@ async function klaraMounten(sprache: string): Promise<HTMLDivElement> {
           MemoryRouter,
           {
             initialEntries: ["/validierung"],
-            future: { v7_startTransition: true, v7_relativeSplatPath: true },
           },
           createElement(KlaraAssistant),
         ),
@@ -281,7 +280,7 @@ describe("R-0941 · das konkrete Beispiel in Klaras Elementerklärung", () => {
     vi.stubGlobal("speechSynthesis", {
       speak: (u: { text: string }) => gesprochen.push(u.text),
       cancel: () => {},
-      getVoices: () => [],
+      getVoices: () => [{ lang: "de-DE", name: "Lokale Teststimme", localService: true }],
       addEventListener: () => {},
       removeEventListener: () => {},
     });

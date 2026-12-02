@@ -21,7 +21,7 @@ it("liefert nach ready neue Assets dynamisch; der echte wildcard=false-Kontrollz
     globRequire.resolve("minimatch/package.json"),
   ];
   const versions = manifests.map((p) => JSON.parse(readFileSync(p, "utf8")).version);
-  expect(versions).toEqual(["9.1.3", "13.0.6", "10.2.5"]);
+  expect(versions).toEqual(["10.1.9", "14.0.7", "11.0.10"]);
   const lock = JSON.parse(
     readFileSync(join(import.meta.dirname, "../../package-lock.json"), "utf8"),
   );
@@ -33,7 +33,7 @@ it("liefert nach ready neue Assets dynamisch; der echte wildcard=false-Kontrollz
   // Öffentliche, gelesene Pluginquelle: glob nur im anderen wildcard=false-Zweig.
   // Bei Versions- oder Quelldrift muss die Bewertung neu erfolgen.
   expect(createHash("sha256").update(readFileSync(staticMain)).digest("hex")).toBe(
-    "9f1d1ea778d8eb7aff1ff2e509fc261f7244364bceddd26d061fd47fc9264101",
+    "167bacea912e4a1e9162bc4ceb95cdcf1bfa037305947e7a8f3686165870f308",
   );
 
   const basis = await mkdtemp(join(tmpdir(), "klarwerk-static-glob-20261031-"));
