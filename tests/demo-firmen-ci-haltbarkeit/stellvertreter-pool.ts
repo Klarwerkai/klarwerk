@@ -251,6 +251,8 @@ interface Spalte {
   name: string;
   typ: Spaltentyp;
   nichtNull: boolean;
+  vorgabe?: string;
+  erlaubt?: string[];
 }
 
 interface Tabelle {
@@ -295,6 +297,31 @@ function leseTabelle(ddl: string): Tabelle {
     spalten.push({ name: spaltenName, typ: typwort, nichtNull });
   } while (leser.nimmZeichenWennDa(","));
   leser.erwarteZeichen(")");
+  leser.nimmZeichenWennDa(";");
+  if (leser.nimmWortWennDa("ALTER")) {
+    for (const wort of ["TABLE", name, "ADD", "COLUMN", "IF", "NOT", "EXISTS"])
+      leser.erwarteWort(wort);
+    const spaltenName = leser.name();
+    for (const wort of ["text", "NOT", "NULL", "DEFAULT"]) leser.erwarteWort(wort);
+    const textLiteral = () => {
+      const marke = leser.nimm();
+      if (marke.art !== "text") throw leser.fehler("Textliteral erwartet");
+      return marke.wert;
+    };
+    const vorgabe = textLiteral();
+    leser.erwarteWort("CHECK");
+    leser.erwarteZeichen("(");
+    leser.erwarteWort(spaltenName);
+    leser.erwarteWort("IN");
+    leser.erwarteZeichen("(");
+    const erlaubt = [textLiteral()];
+    while (leser.nimmZeichenWennDa(",")) erlaubt.push(textLiteral());
+    leser.erwarteZeichen(")");
+    leser.erwarteZeichen(")");
+    leser.erwarteZeichen(";");
+    spalten.push({ name: spaltenName, typ: "text", nichtNull: true, vorgabe, erlaubt });
+  }
+  if (!leser.fertig) throw leser.fehler("unbekannte Migration");
   if (!schluessel) {
     throw new Error("Stellvertreter: die DDL hat keinen PRIMARY KEY — ohne ihn gibt es kein Ziel");
   }
@@ -470,7 +497,7 @@ class Lauf {
     // Die vorgeschlagene Zeile — das, was in einem `DO UPDATE SET` unter `EXCLUDED` steht.
     const vorschlag: Tabellenzeile = {};
     for (const spalte of this.tabelle.spalten) {
-      vorschlag[spalte.name] = null;
+      vorschlag[spalte.name] = spalte.vorgabe ?? null;
     }
     spalten.forEach((spalte, i) => {
       vorschlag[spalte] = werte[i] ?? null;
@@ -696,6 +723,9 @@ class Lauf {
           throw new Error(`Stellvertreter: Spalte „${spalte.name}" ist NOT NULL, bekam aber NULL`);
         }
         continue;
+      }
+      if (spalte.erlaubt && !spalte.erlaubt.includes(String(wert))) {
+        throw new Error(`Stellvertreter: CHECK für „${spalte.name}“ verletzt`);
       }
       const passt =
         spalte.typ === "text"

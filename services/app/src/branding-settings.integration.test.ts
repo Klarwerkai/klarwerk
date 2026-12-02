@@ -3,7 +3,9 @@ import type { Pool, PoolClient } from "pg";
 import { GenericContainer, type StartedTestContainer, Wait } from "testcontainers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  BRANDING_SETTINGS_SCHEMA,
   BRANDING_VORGABE,
+  type BrandingAenderung,
   type BrandingStand,
   type BrandingWahl,
   PgBrandingSettingsRepo,
@@ -66,7 +68,7 @@ describe("JOB 3595 · Markenwahl unter echten Postgres-Zeilensperren", () => {
 
   async function gespeicherterStand(p: Pool): Promise<BrandingStand> {
     const res = await p.query<BrandingStand & { key: string }>(
-      "SELECT key, profil, aktiv, version FROM branding_settings",
+      "SELECT key, profil, aktiv, version, farbwelt FROM branding_settings",
     );
     expect(res.rows).toHaveLength(1);
     expect(res.rows[0]?.key).toBe(BRANDING_SCHLUESSEL);
@@ -106,7 +108,7 @@ describe("JOB 3595 · Markenwahl unter echten Postgres-Zeilensperren", () => {
 
   async function gleichzeitig(
     p: Pool,
-    wahlen: readonly BrandingWahl[],
+    wahlen: readonly BrandingAenderung[],
     leer = false,
   ): Promise<Wechsel[]> {
     expect(p.options.max).toBeGreaterThanOrEqual(wahlen.length + 2);
@@ -172,7 +174,11 @@ describe("JOB 3595 · Markenwahl unter echten Postgres-Zeilensperren", () => {
     ]);
     expect(new Set(wechsel.map((w) => w.nachher.version)).size).toBe(3);
     for (const [index, w] of wechsel.entries()) {
-      expect(w.nachher).toEqual({ ...wahlen[index], version: w.nachher.version });
+      expect(w.nachher).toEqual({
+        ...wahlen[index],
+        farbwelt: "fjord",
+        version: w.nachher.version,
+      });
     }
     const letzter = wechsel.find((w) => w.nachher.version === k + 3);
     expect(letzter).toBeDefined();
@@ -191,13 +197,16 @@ describe("JOB 3595 · Markenwahl unter echten Postgres-Zeilensperren", () => {
   it("G2 · bestehende Zeile: drei gleichzeitige Schreiber liefern exakt k+1, k+2, k+3", async () => {
     await reset(pool);
     const k = 17;
-    await pool.query("INSERT INTO branding_settings VALUES ($1, $2, $3, $4)", [
-      BRANDING_SCHLUESSEL,
-      null,
-      true,
-      k,
-    ]);
-    expect(await gespeicherterStand(pool)).toEqual({ profil: null, aktiv: true, version: k });
+    await pool.query(
+      "INSERT INTO branding_settings(key, profil, aktiv, version) VALUES ($1, $2, $3, $4)",
+      [BRANDING_SCHLUESSEL, null, true, k],
+    );
+    expect(await gespeicherterStand(pool)).toEqual({
+      profil: null,
+      aktiv: true,
+      farbwelt: "fjord",
+      version: k,
+    });
     await pruefeVersionen(k, await gleichzeitig(pool, wahlen));
   });
 
@@ -219,8 +228,8 @@ describe("JOB 3595 · Markenwahl unter echten Postgres-Zeilensperren", () => {
     expect(a.vorher).toEqual(ursprung);
     expect(b.vorher).toEqual(ursprung);
     expect(zweiter.vorher.version).toBeLessThan(zweiter.nachher.version - 1);
-    expect(a.nachher).toEqual({ ...WAHL_A, version: a === erster ? 2 : 3 });
-    expect(b.nachher).toEqual({ ...WAHL_B, version: b === erster ? 2 : 3 });
+    expect(a.nachher).toEqual({ ...WAHL_A, farbwelt: "fjord", version: a === erster ? 2 : 3 });
+    expect(b.nachher).toEqual({ ...WAHL_B, farbwelt: "fjord", version: b === erster ? 2 : 3 });
     expect(await gespeicherterStand(p)).toEqual(zweiter.nachher);
     expect(await new PgBrandingSettingsRepo(p).lies()).toEqual(zweiter.nachher);
   });
@@ -261,7 +270,11 @@ describe("JOB 3595 · Markenwahl unter echten Postgres-Zeilensperren", () => {
       await halter.query("COMMIT");
       const ergebnis = await wechsel;
       expect(beendet).toBe(true);
-      expect(ergebnis.nachher).toEqual({ ...WAHL_B, version: freigegebeneVersion + 1 });
+      expect(ergebnis.nachher).toEqual({
+        ...WAHL_B,
+        farbwelt: "fjord",
+        version: freigegebeneVersion + 1,
+      });
       expect(ergebnis.vorher).toEqual(vorher);
       expect(await gespeicherterStand(p)).toEqual(ergebnis.nachher);
       expect(await repo.lies()).toEqual(ergebnis.nachher);
@@ -273,5 +286,55 @@ describe("JOB 3595 · Markenwahl unter echten Postgres-Zeilensperren", () => {
         await wechsel?.catch(() => undefined);
       }
     }
+  });
+  it("F1 · vorhandene Markenwahl behält ihren Stand bei der Farbwelt-Migration", async () => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      // Eine leere Installation und Bestandsinstallationen führen genau dieselbe Migration aus.
+      // TEMP hält den alten Tabellenstand in dieser Verbindung vom Testbestand getrennt.
+      await client.query(
+        "CREATE TEMP TABLE branding_settings (key text PRIMARY KEY, profil text, aktiv boolean NOT NULL, version integer NOT NULL) ON COMMIT DROP",
+      );
+      await client.query("INSERT INTO branding_settings VALUES ($1,'advisor',true,8)", [
+        BRANDING_SCHLUESSEL,
+      ]);
+      await client.query(BRANDING_SETTINGS_SCHEMA);
+      await client.query(BRANDING_SETTINGS_SCHEMA);
+      const repo = new PgBrandingSettingsRepo(client);
+      expect(await repo.lies()).toEqual({
+        profil: "advisor",
+        aktiv: true,
+        farbwelt: "fjord",
+        version: 8,
+      });
+      await repo.setze({ farbwelt: "kobalt" });
+      expect(await new PgBrandingSettingsRepo(client).lies()).toEqual({
+        profil: "advisor",
+        aktiv: true,
+        farbwelt: "kobalt",
+        version: 9,
+      });
+      await expect(
+        client.query("UPDATE branding_settings SET farbwelt='nicht-vorgesehen'"),
+      ).rejects.toMatchObject({ code: "23514" });
+    } finally {
+      try {
+        await client.query("ROLLBACK");
+      } finally {
+        client.release();
+      }
+    }
+  });
+
+  it("F2 · konkurrierende Farbwelt- und Firmenprofil-Wahlen teilen die Version und erhalten beide Werte", async () => {
+    await reset(pool);
+    await gleichzeitig(pool, [{ farbwelt: "iris" }, WAHL_A], true);
+    expect(await new PgBrandingSettingsRepo(pool).lies()).toEqual({
+      profil: "advisor",
+      aktiv: true,
+      farbwelt: "iris",
+      version: 2,
+    });
   });
 });

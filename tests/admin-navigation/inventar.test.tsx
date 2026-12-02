@@ -103,7 +103,7 @@ function alleZiele(): ReturnType<typeof direktzugangZiele> {
 }
 
 describe("JOB 3337 · A · der Bestand ist vollständig und adressierbar", () => {
-  it("A0 · KALIBRIERUNG: der Griff in den Quelltext greift die 26 Kennungen der Vorlage", () => {
+  it("A0 · KALIBRIERUNG: der Griff in den Quelltext greift die 27 Verwaltungskennungen", () => {
     const kennungen = kennungenAusQuelltext();
     // Die Vorlage nannte 17. Weniger hieße: der Griff hat den Switch verfehlt (und alles Folgende
     // wäre über einer zu kleinen Menge trivial grün).
@@ -127,8 +127,10 @@ describe("JOB 3337 · A · der Bestand ist vollständig und adressierbar", () =>
     //
     // produkt:20261013:produktbudget-anwender-admin: 24 → 25. Die neue Kennung ist `produktbudget`
     // — Verwaltung → KI → Produktbudgets (`pages/AdminProduktbudget.tsx`).
-    expect(kennungen, `gefunden: ${kennungen.join(" · ")}`).toHaveLength(26);
+    // Die mandantenweite Farbwelt ist unter Einstellungen → Erscheinungsbild erreichbar.
+    expect(kennungen, `gefunden: ${kennungen.join(" · ")}`).toHaveLength(27);
     for (const pflicht of [
+      "farbwelt",
       "nutzer:",
       "rolle:",
       "team:",
@@ -184,7 +186,7 @@ describe("JOB 3337 · A · der Bestand ist vollständig und adressierbar", () =>
     // ADMIN-06: 18 → 19 (`teams`). R-1034: 19 → 20 (die neue Kennung `uebersetzungen`, siehe A0).
     // REF-03: 20 → 21 (`kiReferenz`, siehe A0). produktbudget-anwender-admin: 21 → 22
     // (`produktbudget`, siehe A0).
-    expect(statisch, "der Griff fand keine statische Kennung").toHaveLength(23);
+    expect(statisch, "der Griff fand keine statische Kennung").toHaveLength(24);
     expect(fehlend, `kein direktes Ziel: ${fehlend.join(" · ")}`).toEqual([]);
   });
 

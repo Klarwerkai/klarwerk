@@ -23,7 +23,6 @@
 // Fragen zur Markierung und das Einfügen laufen über dieses Word-Fenster zurück. Das Gespräch hier
 // übergibt Dokumentfragen an Word. Ohne Verbindung lässt sich die Anleitung im Fragefeld öffnen.
 import {
-  type CSSProperties,
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
@@ -43,8 +42,6 @@ import { SprachSchalter } from "../components/SprachSchalter";
 import { MeineFunktionen } from "../components/funktionen/MeineFunktionen";
 import { BegleiterSuche } from "../components/klara-begleitung/BegleiterSuche";
 import {
-  DUNKEL_ABFRAGE,
-  DUNKLE_TOKEN,
   DatenFreigaben,
   EinklappenSymbol,
   MenueListe,
@@ -119,6 +116,7 @@ import {
   zielGewechselt,
 } from "../lib/begleiterEntwurf";
 import { toReasonerLocale } from "../lib/reasonerLocale";
+import { useFarbwelt } from "../lib/useFarbwelt";
 import { APP_VERSION } from "../version";
 import { EigenerKalender } from "./EigenerKalender";
 
@@ -187,31 +185,12 @@ function ablehnungBelegt(fehler: unknown): boolean {
   return fehler.status >= 400 && fehler.status < 500 && fehler.status !== 408;
 }
 
-/** UI-MIN-16: die Systemdarstellung, live (Wechsel während die App läuft). */
-function useDunkel(): boolean {
-  const lies = (): boolean =>
-    typeof window.matchMedia === "function" && window.matchMedia(DUNKEL_ABFRAGE).matches;
-  const [dunkel, setDunkel] = useState(lies);
-  useEffect(() => {
-    if (typeof window.matchMedia !== "function") {
-      return;
-    }
-    const mq = window.matchMedia(DUNKEL_ABFRAGE);
-    const neu = (): void => setDunkel(mq.matches);
-    neu();
-    mq.addEventListener?.("change", neu);
-    return () => mq.removeEventListener?.("change", neu);
-  }, []);
-  return dunkel;
-}
-
 type Ausstehend = "frage";
 
 export function Begleiter(): JSX.Element {
   const hostRef = useRef<HTMLDivElement>(null);
-  const dunkel = useDunkel();
   return (
-    <div ref={hostRef} style={dunkel ? DUNKLE_TOKEN : {}}>
+    <div ref={hostRef}>
       <ModalBoundaryProvider hostRef={hostRef}>
         <BegleiterSuche />
         <ModalRegion>
@@ -253,8 +232,7 @@ function BegleiterInhalt(): JSX.Element {
   const appStand = appFassung();
   const eingabeId = useId();
   const menueId = useId();
-  const dunkel = useDunkel();
-  const farbStil: CSSProperties = dunkel ? DUNKLE_TOKEN : {};
+  const dunkel = useFarbwelt() === "kobalt";
 
   const [offen, setOffen] = useState(false);
   const [reduziert, setReduziert] = useState(leseReduziert);
@@ -1449,7 +1427,6 @@ function BegleiterInhalt(): JSX.Element {
         className={`flex h-screen w-screen flex-col items-center gap-2 overflow-y-auto ${
           eingeklapptMitVorgaengen ? "justify-start pt-2" : "justify-center"
         }`}
-        style={farbStil}
       >
         {figur}
         <span className="sr-only" aria-live="polite">
@@ -1632,7 +1609,6 @@ function BegleiterInhalt(): JSX.Element {
       data-vorfuehrung={vorfuehrung ? "an" : "aus"}
       data-einwilligung={echt.gespraech?.einwilligungAm ? "ja" : "nein"}
       className="flex h-screen w-screen flex-col overflow-hidden rounded-card border border-hairline bg-page text-text shadow-lg"
-      style={farbStil}
       onKeyDown={(e) => {
         if (e.key !== "Escape") {
           return;

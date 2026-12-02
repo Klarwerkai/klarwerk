@@ -15,6 +15,9 @@ export default {
   praefix: "betriebdemo.",
   legacySchluessel: [],
   de: {
+    "betriebdemo.lesen.uebersicht": "Handbuchübersicht",
+    "betriebdemo.lesen.inhalt": "In diesem Artikel",
+    "betriebdemo.lesen.abbildung": "Abb. {{nr}}.",
     "betriebdemo.frage.titel": "Handbuch fragen",
     "betriebdemo.frage.eingabe": "Frage an das Produkthandbuch",
     "betriebdemo.frage.suchen": "Suchen",
@@ -63,6 +66,9 @@ export default {
       "Zum Ausprobieren gibt es das Beispielpaket „Widersprüchliche Aussagen“ in den Einstellungen unter Vorführdaten.",
   },
   en: {
+    "betriebdemo.lesen.uebersicht": "Handbook contents",
+    "betriebdemo.lesen.inhalt": "On this page",
+    "betriebdemo.lesen.abbildung": "Fig. {{nr}}.",
     "betriebdemo.frage.titel": "Ask the handbook",
     "betriebdemo.frage.eingabe": "Question about the product handbook",
     "betriebdemo.frage.suchen": "Search",
@@ -111,6 +117,9 @@ export default {
       "To try it out, the sample package “Contradicting statements” is available in Settings under Demo and sample data.",
   },
   nl: {
+    "betriebdemo.lesen.uebersicht": "Inhoud van het handboek",
+    "betriebdemo.lesen.inhalt": "In dit artikel",
+    "betriebdemo.lesen.abbildung": "Afb. {{nr}}.",
     "betriebdemo.frage.titel": "Vraag het handboek",
     "betriebdemo.frage.eingabe": "Vraag over het producthandboek",
     "betriebdemo.frage.suchen": "Zoeken",

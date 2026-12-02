@@ -75,6 +75,14 @@ export const BRANDING_PROFILE = {
 
 export type BrandingProfil = keyof typeof BRANDING_PROFILE;
 
+export const FARBWELTEN = ["fjord", "kupfer", "iris", "bluetenpapier", "kobalt"] as const;
+export type Farbwelt = (typeof FARBWELTEN)[number];
+export type BrandingAenderung = BrandingWahl | { farbwelt: Farbwelt };
+
+function istFarbwelt(wert: unknown): wert is Farbwelt {
+  return FARBWELTEN.some((id) => id === wert);
+}
+
 /** Ist das ein Profilname, den diese Instanz wirklich kennt? Nur dann darf er gespeichert werden. */
 export function istBekanntesProfil(wert: unknown): wert is BrandingProfil {
   return typeof wert === "string" && Object.hasOwn(BRANDING_PROFILE, wert);
@@ -92,6 +100,7 @@ export interface BrandingWahl {
 
 /** Die Wahl mit ihrer Änderungszahl — das, was Verbraucher lesen. */
 export interface BrandingStand extends BrandingWahl {
+  farbwelt: Farbwelt;
   version: number;
 }
 
@@ -105,6 +114,7 @@ export interface BrandingStand extends BrandingWahl {
 export const BRANDING_VORGABE: BrandingStand = Object.freeze({
   profil: null,
   aktiv: false,
+  farbwelt: "fjord",
   version: 0,
 });
 
@@ -120,9 +130,7 @@ export interface BrandingAntwort extends BrandingStand {
  */
 export function brandingAntwort(stand: BrandingStand): BrandingAntwort {
   return {
-    profil: stand.profil,
-    aktiv: stand.aktiv,
-    version: stand.version,
+    ...stand,
     marke: stand.aktiv && stand.profil ? BRANDING_PROFILE[stand.profil] : null,
   };
 }
@@ -135,11 +143,16 @@ export function brandingAntwort(stand: BrandingStand): BrandingAntwort {
  * Profilname wird abgewiesen und nicht gespeichert: Ein Profil, das die Instanz nicht kennt,
  * ergäbe später eine Wahl ohne Marke, die von „aus" ununterscheidbar wäre.
  */
-export function normalisiereBrandingWahl(eingabe: unknown): BrandingWahl | undefined {
+export function normalisiereBrandingWahl(eingabe: unknown): BrandingAenderung | undefined {
   if (typeof eingabe !== "object" || eingabe === null) {
     return undefined;
   }
   const roh = eingabe as Record<string, unknown>;
+  if (Object.hasOwn(roh, "farbwelt")) {
+    return Object.keys(roh).length === 1 && istFarbwelt(roh.farbwelt)
+      ? { farbwelt: roh.farbwelt }
+      : undefined;
+  }
   if (typeof roh.aktiv !== "boolean" || !("profil" in roh)) {
     return undefined;
   }
@@ -161,7 +174,7 @@ export interface BrandingSettingsRepo {
    * Audit-Eintrag beide braucht („alt → neu") und ein getrenntes Vorher-Lesen in der Route ein
    * zweites Zeitfenster wäre, in dem sich der Stand ändern kann.
    */
-  setze(wahl: BrandingWahl): Promise<{ vorher: BrandingStand; nachher: BrandingStand }>;
+  setze(wahl: BrandingAenderung): Promise<{ vorher: BrandingStand; nachher: BrandingStand }>;
 }
 
 export class InMemoryBrandingSettingsRepo implements BrandingSettingsRepo {
@@ -171,11 +184,11 @@ export class InMemoryBrandingSettingsRepo implements BrandingSettingsRepo {
     return Promise.resolve({ ...this.stand });
   }
 
-  setze(wahl: BrandingWahl): Promise<{ vorher: BrandingStand; nachher: BrandingStand }> {
+  setze(wahl: BrandingAenderung): Promise<{ vorher: BrandingStand; nachher: BrandingStand }> {
     const vorher = this.stand;
     const nachher: BrandingStand = {
-      profil: wahl.profil,
-      aktiv: wahl.aktiv,
+      ...vorher,
+      ...wahl,
       version: vorher.version + 1,
     };
     this.stand = nachher;
@@ -211,6 +224,8 @@ CREATE TABLE IF NOT EXISTS branding_settings (
   aktiv boolean NOT NULL,
   version integer NOT NULL
 );
+ALTER TABLE branding_settings ADD COLUMN IF NOT EXISTS farbwelt text NOT NULL DEFAULT 'fjord'
+  CHECK (farbwelt IN ('fjord', 'kupfer', 'iris', 'bluetenpapier', 'kobalt'));
 `;
 
 /** Die eine Zeile. Wie bei den Überschneidungs-Einstellungen ein fester Schlüssel, kein Zähler. */
@@ -220,9 +235,11 @@ interface BrandingZeile {
   vorher_profil: string | null;
   vorher_aktiv: boolean | null;
   vorher_version: number | null;
+  vorher_farbwelt: Farbwelt | null;
   nachher_profil: string | null;
   nachher_aktiv: boolean;
   nachher_version: number;
+  nachher_farbwelt: Farbwelt;
 }
 
 /**
@@ -287,11 +304,11 @@ function profilAusAblage(wert: string | null): BrandingProfil | null {
  *   Prozesse/Server und Replikation. Die vorhandenen Testfälle allein belegen die Zusage nicht.
  */
 export class PgBrandingSettingsRepo implements BrandingSettingsRepo {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly pool: Pick<Pool, "query">) {}
 
   async lies(): Promise<BrandingStand> {
-    const res = await this.pool.query<{ profil: string | null; aktiv: boolean; version: number }>(
-      "SELECT profil, aktiv, version FROM branding_settings WHERE key=$1",
+    const res = await this.pool.query<BrandingStand>(
+      "SELECT profil, aktiv, version, farbwelt FROM branding_settings WHERE key=$1",
       [BRANDING_SCHLUESSEL],
     );
     const zeile = res.rows[0];
@@ -301,35 +318,44 @@ export class PgBrandingSettingsRepo implements BrandingSettingsRepo {
     return {
       profil: profilAusAblage(zeile.profil),
       aktiv: zeile.aktiv,
+      farbwelt: zeile.farbwelt,
       version: zeile.version,
     };
   }
 
-  async setze(wahl: BrandingWahl): Promise<{ vorher: BrandingStand; nachher: BrandingStand }> {
+  async setze(wahl: BrandingAenderung): Promise<{ vorher: BrandingStand; nachher: BrandingStand }> {
     // EINE Anweisung, zwei Stände: Der benannte Ausdruck `vorher` liest die Zeile im Schnappschuss
     // dieser Anweisung, also VOR dem Schreiben darunter; `nachher` ist die geschriebene Zeile
     // selbst. Ein zweites `SELECT` davor gäbe es nicht umsonst — es wäre ein zweites Zeitfenster.
+    // Nur die angefragten Spalten ändern. Zwei gleichzeitig geöffnete Adminfenster dürfen
+    // sich Farbwelt und Firmenprofil nicht gegenseitig mit einem veralteten Stand überschreiben.
+    const palettenwahl = "farbwelt" in wahl;
+    const zuweisungen = palettenwahl
+      ? "farbwelt = EXCLUDED.farbwelt"
+      : "profil = EXCLUDED.profil, aktiv = EXCLUDED.aktiv";
+    const neu = { ...BRANDING_VORGABE, ...wahl };
     const res = await this.pool.query<BrandingZeile>(
       `WITH vorher AS (
-         SELECT profil, aktiv, version FROM branding_settings WHERE key=$1
+         SELECT profil, aktiv, version, farbwelt FROM branding_settings WHERE key=$1
        ), nachher AS (
-         INSERT INTO branding_settings(key, profil, aktiv, version)
-         VALUES($1,$2,$3,1)
+         INSERT INTO branding_settings(key, profil, aktiv, version, farbwelt)
+         VALUES($1,$2,$3,1,$4)
          ON CONFLICT (key) DO UPDATE SET
-           profil = EXCLUDED.profil,
-           aktiv = EXCLUDED.aktiv,
+           ${zuweisungen},
            version = branding_settings.version + 1
-         RETURNING profil, aktiv, version
+         RETURNING profil, aktiv, version, farbwelt
        )
        SELECT
          (SELECT profil FROM vorher) AS vorher_profil,
          (SELECT aktiv FROM vorher) AS vorher_aktiv,
          (SELECT version FROM vorher) AS vorher_version,
+         (SELECT farbwelt FROM vorher) AS vorher_farbwelt,
          nachher.profil AS nachher_profil,
          nachher.aktiv AS nachher_aktiv,
+         nachher.farbwelt AS nachher_farbwelt,
          nachher.version AS nachher_version
        FROM nachher`,
-      [BRANDING_SCHLUESSEL, wahl.profil, wahl.aktiv],
+      [BRANDING_SCHLUESSEL, neu.profil, neu.aktiv, neu.farbwelt],
     );
     const zeile = res.rows[0];
     if (!zeile) {
@@ -347,6 +373,7 @@ export class PgBrandingSettingsRepo implements BrandingSettingsRepo {
             profil: profilAusAblage(zeile.vorher_profil),
             aktiv: zeile.vorher_aktiv === true,
             version: zeile.vorher_version,
+            farbwelt: zeile.vorher_farbwelt ?? BRANDING_VORGABE.farbwelt,
           };
     return {
       vorher,
@@ -354,6 +381,7 @@ export class PgBrandingSettingsRepo implements BrandingSettingsRepo {
         profil: profilAusAblage(zeile.nachher_profil),
         aktiv: zeile.nachher_aktiv,
         version: zeile.nachher_version,
+        farbwelt: zeile.nachher_farbwelt,
       },
     };
   }

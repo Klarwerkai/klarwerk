@@ -9,7 +9,7 @@
 //
 // WARUM DIE VORGABE EIN EIGENER FALL IST: Eine frisch aufgesetzte Instanz muss normal aussehen.
 // Ein vorbelegtes Advisor-Profil wäre der Fehler, den niemand meldet, weil er wie eine Funktion
-// aussieht — deshalb steht `profil: null, aktiv: false, version: 0, marke: null` als erster Fall.
+// aussieht — deshalb steht `profil: null, aktiv: false, farbwelt: "fjord", version: 0, marke: null` als erster Fall.
 import { describe, expect, it } from "vitest";
 import { buildApp, buildServices } from "../../services/app/src/build-app";
 import { demoKennwort } from "../support/demoZugang";
@@ -50,7 +50,13 @@ describe("JOB 3510: die zentrale Markenwahl", () => {
     const { app } = await aufbau();
     const res = await app.inject({ method: "GET", url: "/api/branding" });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ profil: null, aktiv: false, version: 0, marke: null });
+    expect(res.json()).toEqual({
+      profil: null,
+      aktiv: false,
+      farbwelt: "fjord",
+      version: 0,
+      marke: null,
+    });
   });
 
   it("Lieferung 3 — der Adminweg setzt, der Leseweg liefert dieselbe Gestalt mit der Marke", async () => {
@@ -65,6 +71,7 @@ describe("JOB 3510: die zentrale Markenwahl", () => {
     expect(put.json()).toEqual({
       profil: "advisor",
       aktiv: true,
+      farbwelt: "fjord",
       version: 1,
       marke: {
         name: "Advisor",
@@ -152,6 +159,7 @@ describe("JOB 3510: die zentrale Markenwahl", () => {
     expect((await app.inject({ method: "GET", url: "/api/branding" })).json()).toEqual({
       profil: null,
       aktiv: false,
+      farbwelt: "fjord",
       version: 0,
       marke: null,
     });
@@ -179,6 +187,7 @@ describe("JOB 3510: die zentrale Markenwahl", () => {
     expect((await app.inject({ method: "GET", url: "/api/branding" })).json()).toEqual({
       profil: null,
       aktiv: false,
+      farbwelt: "fjord",
       version: 0,
       marke: null,
     });
@@ -212,6 +221,7 @@ describe("JOB 3510: die zentrale Markenwahl", () => {
       vorherAktiv: false,
       profil: "advisor",
       aktiv: true,
+      farbwelt: "fjord",
       version: 1,
     });
     expect(zweiter?.payload).toMatchObject({
@@ -219,6 +229,7 @@ describe("JOB 3510: die zentrale Markenwahl", () => {
       vorherAktiv: true,
       profil: null,
       aktiv: false,
+      farbwelt: "fjord",
       version: 2,
     });
 
@@ -286,5 +297,73 @@ describe("JOB 3510: die zentrale Markenwahl", () => {
     expect(alsAdmin.json()).toEqual(alsErik.json());
     expect(alsErik.json()).toEqual(ohneAnmeldung.json());
     expect(ohneAnmeldung.json().marke.farben.primaer).toBe("#0578b7");
+  });
+});
+
+describe("Mandantenweite Farbwelt", () => {
+  it("jede zulässige Palette ist ohne Anmeldung lesbar; beide Admin-Wahlen erhalten einander", async () => {
+    const { app, admin, services } = await aufbau();
+    const setze = (payload: object) =>
+      app.inject({ method: "PUT", url: "/api/admin/branding", headers: admin.headers, payload });
+    for (const [index, farbwelt] of [
+      "fjord",
+      "kupfer",
+      "iris",
+      "bluetenpapier",
+      "kobalt",
+    ].entries()) {
+      const put = await setze({ farbwelt });
+      expect(put.statusCode).toBe(200);
+      expect(put.json()).toMatchObject({ farbwelt, version: index + 1 });
+      expect((await app.inject({ method: "GET", url: "/api/branding" })).json()).toEqual(
+        put.json(),
+      );
+    }
+    expect((await setze({ profil: "advisor", aktiv: true })).json()).toMatchObject({
+      farbwelt: "kobalt",
+      version: 6,
+    });
+    expect((await setze({ farbwelt: "iris" })).json()).toMatchObject({
+      profil: "advisor",
+      aktiv: true,
+      farbwelt: "iris",
+      version: 7,
+    });
+    expect(
+      (await services.audit.list({ action: "branding.set" })).map((entry) => entry.payload),
+    ).toContainEqual(
+      expect.objectContaining({ vorherFarbwelt: "kobalt", farbwelt: "iris", version: 7 }),
+    );
+  });
+  it("weist anonyme, unberechtigte und ungültige Änderungen ohne Schreibwirkung ab", async () => {
+    const { app, admin, erik } = await aufbau();
+    const url = "/api/admin/branding";
+    expect(
+      (await app.inject({ method: "PUT", url, payload: { farbwelt: "iris" } })).statusCode,
+    ).toBe(401);
+    expect(
+      (
+        await app.inject({
+          method: "PUT",
+          url,
+          headers: erik.headers,
+          payload: { farbwelt: "iris" },
+        })
+      ).statusCode,
+    ).toBe(403);
+    for (const payload of [
+      { farbwelt: "orange" },
+      { farbwelt: null },
+      { farbwelt: "iris", profil: "advisor", aktiv: true },
+      { farbwelt: "fjord", version: 88 },
+    ]) {
+      expect(
+        (await app.inject({ method: "PUT", url, headers: admin.headers, payload })).statusCode,
+      ).toBe(400);
+    }
+    expect((await app.inject({ method: "GET", url: "/api/branding" })).json()).toMatchObject({
+      farbwelt: "fjord",
+      version: 0,
+    });
   });
 });

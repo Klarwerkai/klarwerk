@@ -50,7 +50,7 @@ export function brandingRoutes(dienste: BrandingRouteDienste, guards: Guards): F
       reply.code(200).send(brandingAntwort(await dienste.branding.lies()));
     });
 
-    app.put<{ Body: { profil?: unknown; aktiv?: unknown } }>(
+    app.put<{ Body: { profil?: unknown; aktiv?: unknown; farbwelt?: unknown } }>(
       "/api/admin/branding",
       async (request, reply) => {
         const user = await guards.requirePermission("users.manage", request, reply);
@@ -62,7 +62,7 @@ export function brandingRoutes(dienste: BrandingRouteDienste, guards: Guards): F
           reply.code(400).send({
             error: "UNKNOWN_PROFILE",
             message:
-              'Erwartet wird { profil: "advisor" | null, aktiv: true | false }. Ein unbekanntes Profil wird nicht gespeichert.',
+              'Erwartet wird { profil: "advisor" | null, aktiv: true | false }. Alternativ kann eine Farbwelt mit { farbwelt } gewählt werden.',
           });
           return;
         }
@@ -80,8 +80,10 @@ export function brandingRoutes(dienste: BrandingRouteDienste, guards: Guards): F
           payload: {
             vorherProfil: vorher.profil,
             vorherAktiv: vorher.aktiv,
+            vorherFarbwelt: vorher.farbwelt,
             profil: nachher.profil,
             aktiv: nachher.aktiv,
+            farbwelt: nachher.farbwelt,
             version: nachher.version,
           },
         });

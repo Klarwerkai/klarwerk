@@ -136,6 +136,7 @@ import {
   WerkseinstellungenDetail,
 } from "./AdminDatenDetails";
 import { DemopaketeDetail, TestimporteDetail } from "./AdminDemoDetails";
+import { AdminErscheinungsbild } from "./AdminErscheinungsbild";
 import { AdminFunktionskatalog } from "./AdminFunktionskatalog";
 import {
   KiDetail,
@@ -699,6 +700,8 @@ export function Admin(): JSX.Element {
       case "sicherung":
         return <SicherungDetail onZurueck={zurueck} />;
       // R-1034 / FR-I18N-02: Oberflächentexte pflegen und weitere Sprachen vorbereiten.
+      case "farbwelt":
+        return <AdminErscheinungsbild onZurueck={zurueck} />;
       case "uebersetzungen":
         return <UebersetzungenDetail onZurueck={zurueck} />;
       case "bereitschaft":
@@ -1246,6 +1249,11 @@ export function Admin(): JSX.Element {
           {section === "system" ? (
             <>
               <Zeilenkarte>
+                <Zeile
+                  label={t("farbwelt.titel")}
+                  onOeffnen={() => geheZu("system", "farbwelt")}
+                  testId="zeile-farbwelt"
+                />
                 <Zeile
                   label={t("adm.ready.title")}
                   wert={bereitschaftWert}

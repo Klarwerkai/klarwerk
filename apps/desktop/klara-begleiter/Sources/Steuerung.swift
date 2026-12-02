@@ -142,6 +142,7 @@ final class Begleitsteuerung: NSObject, NSApplicationDelegate, NSMenuDelegate, W
     private var webFassung: String?
     private var letzteWarBegleiter = false
     private var urlBeobachtung: NSKeyValueObservation?
+    private var farbBeobachtung: NSKeyValueObservation?
     private var wiederholung: Timer?
     // BPA-01: Kartenverbraucher, Anmeldefolge und BPA-04-Fenster.
     private let kartenQuelle = BrowserKartenQuelle()
@@ -305,6 +306,9 @@ final class Begleitsteuerung: NSObject, NSApplicationDelegate, NSMenuDelegate, W
         panel.beiSchliessen = { [weak self] in self?.schliessen() }
         panel.beiEinstellungen = { [weak self] in self?.einstellungenOeffnen() }
         panel.alsGespraech(modus == "gespraech")
+        farbBeobachtung = webView.observe(\.themeColor, options: [.initial, .new]) { [weak self] wv, _ in
+            Task { @MainActor in self?.panel.uebernimmSeitenfarbe(wv.themeColor) }
+        }
         urlBeobachtung = webView.observe(\.url, options: [.new]) { [weak self] wv, _ in
             let url = wv.url
             Task { @MainActor in self?.urlGeaendert(url) }

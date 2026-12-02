@@ -369,7 +369,7 @@ export function PrivacyContent(): JSX.Element {
 export function LegalScreen({ page }: { page: LegalPage }): JSX.Element {
   const { t } = useTranslation();
   return (
-    <div className="h-full overflow-y-auto bg-white">
+    <div className="h-full overflow-y-auto bg-surface">
       <div className="mx-auto w-full max-w-[760px] px-5 py-8 sm:px-8 sm:py-12">
         <a
           href="/"

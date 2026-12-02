@@ -134,6 +134,7 @@ export const VERWALTUNG_GRUPPEN: readonly UebersichtGruppe[] = [
     zweckKey: "verwaltung.zweck.betrieb",
     ziele: [
       { art: "verwaltung", section: "system" },
+      { art: "verwaltung", section: "system", detail: "farbwelt" },
       { art: "verwaltung", section: "system", detail: "bereitschaft" },
       { art: "verwaltung", section: "system", detail: "sicherung" },
       { art: "verwaltung", section: "vorfuehrdaten" },

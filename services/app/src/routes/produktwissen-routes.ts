@@ -91,6 +91,9 @@ export function produktwissenRoutes(
           key,
           id: artikelId(key),
           featureIds,
+          ...(paket.readingEdition?.articles[key]?.figures?.length
+            ? { lesebilder: true as const }
+            : {}),
         }));
         const done = await s.produktwissen.speichere(user.id, raw, digest, index);
         if (!done) return konflikt(reply);
@@ -198,24 +201,85 @@ export function produktwissenRoutes(
         });
       },
     );
-    app.get("/api/produktwissen/artikel", async (req, reply) => {
-      const user = await guards.requirePermission("ko.read", req, reply);
-      if (!user) return;
-      reply.header("Cache-Control", "private, no-store");
-      if (!user.spaceLesbar?.has(PRODUKTWISSEN_SPACE)) return reply.send({ articles: [] });
-      const stand = await s.produktwissen.stand();
-      if (!stand || (user.id !== stand.owner && !stand.leser.includes(user.id)))
-        return reply.send({ articles: [] });
-      const [index, lesbar] = await Promise.all([
-        s.produktwissen.index(stand.sha),
-        s.ko.listForSearch({ status: "validiert", tag: TAG }, sqlSichtbarkeitFuer(user)),
-      ]);
-      const ids = new Set(
-        lesbar
-          .filter((ko) => ko.spaceId === PRODUKTWISSEN_SPACE && darfSehen(user, ko))
-          .map((ko) => ko.id),
-      );
-      return reply.send({ articles: index.filter((a) => ids.has(a.id)) });
-    });
+    app.get<{ Querystring: { lesebilder?: string; fassung?: string; uebersicht?: string } }>(
+      "/api/produktwissen/artikel",
+      async (req, reply) => {
+        const user = await guards.requirePermission("ko.read", req, reply);
+        if (!user) return;
+        reply.header("Cache-Control", "private, no-store");
+        const { lesebilder, fassung, uebersicht } = req.query;
+        const keinZugriff = () =>
+          lesebilder !== undefined || uebersicht !== undefined
+            ? fehlt(reply)
+            : reply.send({ articles: [] });
+        if (!user.spaceLesbar?.has(PRODUKTWISSEN_SPACE)) return keinZugriff();
+        const stand = await s.produktwissen.stand();
+        if (!stand || (user.id !== stand.owner && !stand.leser.includes(user.id)))
+          return keinZugriff();
+        if (uebersicht === "1") {
+          for (const key of ["feature.v20", "guide.start"]) {
+            const ziel = await s.ko.get(artikelId(key));
+            if (
+              ziel &&
+              !ziel.deletedAt &&
+              !ziel.mergedInto &&
+              ziel.status === "validiert" &&
+              ziel.spaceId === PRODUKTWISSEN_SPACE &&
+              ziel.produktwissenHerkunft?.schluessel === key &&
+              darfSehen(user, ziel)
+            )
+              return reply.send({ id: ziel.id });
+          }
+          return reply.send({ id: null });
+        }
+        if (lesebilder !== undefined) {
+          if (typeof lesebilder !== "string") return fehlt(reply);
+          const ko = await s.ko.get(lesebilder);
+          if (
+            !ko ||
+            ko.deletedAt ||
+            ko.mergedInto ||
+            ko.spaceId !== PRODUKTWISSEN_SPACE ||
+            !darfSehen(user, ko)
+          )
+            return fehlt(reply);
+          if (
+            fassung !== "1" ||
+            ko.version !== 1 ||
+            ko.status !== "validiert" ||
+            stand.sha !== digest
+          )
+            return reply.send({ figures: [] });
+          const herkunft = ko.produktwissenHerkunft;
+          const eintrag = (await s.produktwissen.index(stand.sha)).find((a) => a.id === ko.id);
+          if (!eintrag?.lesebilder || !herkunft || herkunft.schluessel !== eintrag.key)
+            return reply.send({ figures: [] });
+          const paket = leseFreigegebenesPaket(await s.produktwissen.paket(stand.sha), digest);
+          const ausgabe = paket?.readingEdition;
+          const quelle = paket?.articles.find((a) => a.key === eintrag.key);
+          if (
+            !ausgabe ||
+            !quelle ||
+            createHash("sha256").update(JSON.stringify(quelle)).digest("hex") !==
+              herkunft.artikelSha256
+          )
+            return reply.send({ figures: [] });
+          const bilder = ausgabe.articles[eintrag.key]?.figures ?? [];
+          return reply.send({
+            figures: bilder.map((bild) => ({ ...bild, data: ausgabe.figures[bild.id]?.data })),
+          });
+        }
+        const [index, lesbar] = await Promise.all([
+          s.produktwissen.index(stand.sha),
+          s.ko.listForSearch({ status: "validiert", tag: TAG }, sqlSichtbarkeitFuer(user)),
+        ]);
+        const ids = new Set(
+          lesbar
+            .filter((ko) => ko.spaceId === PRODUKTWISSEN_SPACE && darfSehen(user, ko))
+            .map((ko) => ko.id),
+        );
+        return reply.send({ articles: index.filter((a) => ids.has(a.id)) });
+      },
+    );
   };
 }

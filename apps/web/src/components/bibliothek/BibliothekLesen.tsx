@@ -146,6 +146,7 @@ import { VerstaendnisfragenBereich } from "../verstaendnisfragen/Verstaendnisfra
 import { AuffrischungHinweis } from "./AuffrischungHinweis";
 import { Bearbeitungshinweis, useEigeneBearbeitung } from "./Bearbeitungshinweis";
 import { FassungsvergleichImEditor } from "./Fassungsvergleich";
+import { HandbuchLesetext, HandbuchUebersicht } from "./HandbuchLesetext";
 import { MehrAbschnitte, type Sprungziel } from "./MehrAbschnitte";
 import { Menue, MenuePunkt, MenueTrenner } from "./Menue";
 import {
@@ -902,6 +903,7 @@ function markenGleich(a: readonly Sprungmarke[], b: readonly Sprungmarke[]): boo
 function Lesegliederung({
   flaeche,
   beschriftung,
+  handbuch = false,
   onSprung,
 }: {
   /**
@@ -912,6 +914,7 @@ function Lesegliederung({
    */
   readonly flaeche: HTMLDivElement | null;
   readonly beschriftung: string;
+  readonly handbuch?: boolean;
   readonly onSprung: (marke: Sprungmarke) => void;
 }): JSX.Element | null {
   const [marken, setMarken] = useState<Sprungmarke[]>([]);
@@ -961,11 +964,15 @@ function Lesegliederung({
   // `mega47-modale-flaechen-sammler` zählt jede unauflösbare Klassenbindung und pinnt ihre Zahl;
   // die Einrückung der Unterpunkte trägt deshalb ein Abstandhalter im Kindbereich, kein Ausdruck
   // in der Klasse (Bauform aus `D44Gliederung.tsx:98-108`).
-  return (
+  const navigation = (
     <nav
       aria-label={beschriftung}
       data-testid="bib-gliederung"
-      className="max-h-40 overflow-y-auto rounded-card border border-hairline bg-page px-2.5 py-2"
+      className={
+        handbuch
+          ? "handbuch-abschnitte"
+          : "max-h-40 overflow-y-auto rounded-card border border-hairline bg-page px-2.5 py-2"
+      }
     >
       <ul className="space-y-0.5 text-[12.5px]">
         {marken
@@ -985,6 +992,14 @@ function Lesegliederung({
           ))}
       </ul>
     </nav>
+  );
+  return handbuch ? (
+    <details className="handbuch-inhalt">
+      <summary>{beschriftung}</summary>
+      {navigation}
+    </details>
+  ) : (
+    navigation
   );
 }
 
@@ -3960,7 +3975,12 @@ export function BibliothekLesen({
             {/* JOB 3362: die Kennzeichnung steht ÜBER dem Titel, den sie betrifft — mit dem
                 Umschalter zurück zum Original. Derselbe Baustein wie auf `/wissen/:id` und in
                 keiner zweiten Fassung. Ohne Variante steht hier nichts. */}
-            {ko.spaceId === PRODUKTWISSEN_SPACE && <HandbuchFrage key={`handbuchfrage:${ko.id}`} />}
+            {ko.spaceId === PRODUKTWISSEN_SPACE && (
+              <>
+                <HandbuchUebersicht koId={ko.id} />
+                <HandbuchFrage key={`handbuchfrage:${ko.id}`} />
+              </>
+            )}
             <ArtikelLesesprache key={`${ko.id}:${ko.version}`} koId={ko.id} fassung={ko.version} />
             {lesevariante ? (
               <LesevarianteHinweis
@@ -4361,7 +4381,12 @@ export function BibliothekLesen({
                 Knoten und am Renderzyklus — der Grund steht im Kopf von `Lesegliederung`. */}
             <Lesegliederung
               flaeche={textKnoten}
-              beschriftung={t("lib.lesen.gliederung.titel")}
+              beschriftung={
+                ko.spaceId === PRODUKTWISSEN_SPACE
+                  ? t("betriebdemo.lesen.inhalt")
+                  : t("lib.lesen.gliederung.titel")
+              }
+              handbuch={ko.spaceId === PRODUKTWISSEN_SPACE}
               onSprung={springeZurUeberschrift}
             />
             <div
@@ -4385,14 +4410,28 @@ export function BibliothekLesen({
                   dieselbe Reihenfolge wie beim Original. */}
               {gelesen ? (
                 gelesen.bodyHtml ? (
-                  <SanitizedHtml html={gelesen.bodyHtml} className="prose-kw" lesehuellen />
+                  <SanitizedHtml
+                    key="leseuebersetzung"
+                    html={gelesen.bodyHtml}
+                    className="prose-kw"
+                    lesehuellen
+                  />
                 ) : (
                   <p>{gelesen.statement}</p>
                 )
               ) : ko.bodyHtml ? (
                 <>
                   {/* R-1160 / D-037: Scroll-Hülle breiter Tabellen als Element (SanitizedHtml). */}
-                  <SanitizedHtml html={ko.bodyHtml} className="prose-kw" lesehuellen />
+                  {ko.spaceId === PRODUKTWISSEN_SPACE ? (
+                    <HandbuchLesetext
+                      key={`${ko.id}:${ko.version}`}
+                      html={ko.bodyHtml}
+                      koId={ko.id}
+                      fassung={ko.version}
+                    />
+                  ) : (
+                    <SanitizedHtml html={ko.bodyHtml} className="prose-kw" lesehuellen />
+                  )}
                   <BodyImageGallery
                     bodyHtml={ko.bodyHtml}
                     onEditCaption={

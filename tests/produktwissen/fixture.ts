@@ -1,21 +1,32 @@
 import { createHash } from "node:crypto";
+// A synthetic 1 × 1 PNG; the private handbook never enters the public checkout.
+export const png =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+xAyAAAAAASUVORK5CYII=";
+export const abbildung = {
+  id: "calibration",
+  afterHeading: "Calibration",
+  alt: "Test meter.",
+  caption: "The reading is stable.",
+};
 export const fixture = (() => {
   const a = {
     key: "fixture.pump",
     title: "Orchid fixture",
     statement: "Orbit calibration is purple.",
-    bodyHtml: "<p>Specification for the orbit fixture.</p>",
+    bodyHtml: "<h2>Calibration</h2><p>Specification for the orbit fixture.</p>",
     status: "planned",
     featureIds: ["demo-function"],
-    related: ["fixture.review"],
+    related: ["guide.start"],
     sourceRefs: ["fixture reference"],
   };
   return `${JSON.stringify({
     schema: 1,
-    articles: [
-      a,
-      { ...a, key: "fixture.review", title: "Peer fixture", featureIds: [], related: [] },
-    ],
+    readingEdition: {
+      figures: { calibration: { mime: "image/png", data: png } },
+      articles: { "fixture.pump": { figures: [abbildung] } },
+    },
+
+    articles: [a, { ...a, key: "guide.start", title: "Peer fixture", featureIds: [], related: [] }],
   })}\n`;
 })();
 export const sha = createHash("sha256").update(fixture).digest("hex");

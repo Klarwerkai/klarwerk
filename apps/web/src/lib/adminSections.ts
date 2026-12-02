@@ -134,6 +134,12 @@ export const ADMIN_DETAILS: readonly AdminDetailZiel[] = [
   { id: "protokoll", section: "sicherheit", labelKey: "adm.ziel.protokoll" },
   { id: "datenschutz", section: "sicherheit", labelKey: "adm.sich.dataTitle" },
   { id: "audit", section: "sicherheit", labelKey: "adm.auditTitle" },
+  {
+    id: "farbwelt",
+    section: "system",
+    labelKey: "farbwelt.titel",
+    synonymKeys: ["farbwelt.auswahl"],
+  },
   { id: "werk", section: "system", labelKey: "adm.factory.title" },
   { id: "bereitschaft", section: "system", labelKey: "adm.ready.title" },
   // JOB 4025 (KUNDENBETRIEB-BACKUP): die Sicherungsauskunft. Sie wohnt unter „System", neben der

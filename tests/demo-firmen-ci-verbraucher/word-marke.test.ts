@@ -115,7 +115,7 @@ interface Ziel {
 }
 interface Dok extends Ziel {
   getElementById(id: string): El | null;
-  documentElement: { style: Stil };
+  documentElement: { style: Stil; getAttribute(name: string): string | null };
   body: { innerHTML: string };
   dispatchEvent(ereignis: unknown): boolean;
 }
@@ -131,6 +131,7 @@ const umgebung = globalThis as unknown as { document: Dok; window: Fenster };
 // Der Drahtvertrag aus JOB 3510 (`services/app/src/branding-settings.ts`) — jedes Feld ein echtes.
 // ------------------------------------------------------------------------------------------------
 interface Stand {
+  farbwelt?: string;
   profil: "advisor" | null;
   aktiv: boolean;
   version: number;
@@ -468,6 +469,31 @@ afterEach(() => {
 });
 
 describe("JOB 3512 W · Klara im Word übernimmt die Firmen-CI", () => {
+  it("nimmt Farbweltwechsel bei gleicher Version und ausgeschalteter CI an", async () => {
+    await ladeFenster([{ ...AUS(2), farbwelt: "kobalt" }, { ...AUS(2), farbwelt: "iris" }, AUS(2)]);
+    const farbwelt = () => umgebung.document.documentElement.getAttribute("data-farbwelt");
+    expect(farbwelt()).toBe("kobalt");
+    umgebung.window.dispatchEvent(new umgebung.window.Event("blur"));
+    umgebung.window.dispatchEvent(new umgebung.window.Event("focus"));
+    await leerlauf();
+    expect(farbwelt()).toBe("iris");
+    await sichtbarWerden();
+    expect(farbwelt()).toBe("fjord");
+  });
+
+  it("behält die letzte Farbwelt bei einem Abruffehler und behandelt unbekannte Werte als Fjord", async () => {
+    await ladeFenster([
+      { ...AN(7), farbwelt: "kupfer" },
+      null,
+      { ...AN(7), farbwelt: "unbekannt" },
+    ]);
+    await sichtbarWerden();
+    expect(umgebung.document.documentElement.getAttribute("data-farbwelt")).toBe("kupfer");
+    await sichtbarWerden();
+    expect(umgebung.document.documentElement.getAttribute("data-farbwelt")).toBe("fjord");
+    expect(logoSichtbar()).toBe(true);
+  });
+
   it("W1 · aus: keine einzige Markenvariable ist überschrieben, kein Logo", async () => {
     await ladeFenster([AUS(3)]);
     expect(brandingAbrufe, "das Fenster hat gar nicht nachgesehen").toHaveLength(1);

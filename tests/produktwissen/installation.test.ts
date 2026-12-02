@@ -6,10 +6,16 @@ import { verifizierungFuer } from "../../services/app/src/verifizierungsmarke";
 import { BESTANDSRESET_LOESCHGRAPH } from "../../services/db-tx/src/bestandsreset";
 import { PRODUKTWISSEN_SPACE } from "../../services/knowledge-object/src/produktwissen-space";
 
-import { fixture, sha } from "./fixture";
-vi.mock("../../services/app/src/produktwissen-freigabe", async () => ({
-  ATLAS_PAKET_SHA256: (await import("./fixture")).sha,
-}));
+import { abbildung, fixture, png, sha } from "./fixture";
+const testRelease = vi.hoisted(() => ({ sha: "" }));
+vi.mock("../../services/app/src/produktwissen-freigabe", async () => {
+  const { sha } = await import("./fixture");
+  return {
+    get ATLAS_PAKET_SHA256() {
+      return testRelease.sha || sha;
+    },
+  };
+});
 
 it("pins the approval to the exact file and rejects ambiguous or broken references", () => {
   expect(leseFreigegebenesPaket(fixture, sha)?.articles).toHaveLength(2);
@@ -19,7 +25,7 @@ it("pins the approval to the exact file and rejects ambiguous or broken referenc
       a.related = ["missing"];
     },
     (a: Record<string, unknown>) => {
-      a.key = "fixture.review";
+      a.key = "guide.start";
     },
   ]) {
     const copy = JSON.parse(fixture);
@@ -68,6 +74,8 @@ it("loads signed articles once, proves Peter/Atlas, follows related links and re
         payload: { sha, offset: 0 },
       });
     const id = artikelId("fixture.pump");
+    const bilder = (version: number, koId = id) =>
+      `/api/produktwissen/artikel?lesebilder=${koId}&fassung=${version}`;
     vi.stubEnv("KLARWERK_PRODUKTWISSEN_OWNER_ID", undefined);
     vi.stubEnv("KLARWERK_PRODUKTWISSEN_OWNER_EMAIL", undefined);
     expect((await put(`${root}/paket`, { datei: fixture })).statusCode).toBe(404);
@@ -90,15 +98,27 @@ it("loads signed articles once, proves Peter/Atlas, follows related links and re
       confidentiality: "vertraulich",
       stufeNurAnheben: true,
     });
-    expect(obj?.bodyHtml).toContain(`href="/wissen/${artikelId("fixture.review")}"`);
+    expect(obj?.bodyHtml).toContain(`href="/wissen/${artikelId("guide.start")}"`);
     if (!obj) throw new Error("Missing product article");
     expect(await verifizierungFuer(obj, services.audit)).toMatchObject({
       mensch: { pruefer: "Atlas", fassung: 1, aktuell: true },
     });
     expect((await load()).json()).toMatchObject({ added: 0, retained: 2, done: true });
+    const uebersicht = "/api/produktwissen/artikel?uebersicht=1";
+    expect((await get(uebersicht)).json()).toEqual({ id: artikelId("guide.start") });
+    const bild = await get(bilder(1));
+    expect(bild.statusCode).toBe(200);
+    expect(bild.headers["cache-control"]).toContain("no-store");
+    expect(bild.json()).toEqual({ figures: [{ ...abbildung, data: png }] });
+    expect((await get(bilder(2))).json()).toEqual({ figures: [] });
+    expect((await get(bilder(1, artikelId("guide.start")))).json()).toEqual({ figures: [] });
     expect((await get("/api/produktwissen/artikel")).json().articles).toHaveLength(2);
     expect((await get(`/api/kos/${id}`)).statusCode).toBe(200);
     const denied = async (k: typeof reader) => {
+      expect((await get(uebersicht, k)).statusCode).toBe(404);
+      const verborgeneBilder = await get(bilder(1), k);
+      expect(verborgeneBilder.statusCode).toBe(404);
+      expect(verborgeneBilder.body).not.toContain(png);
       expect((await get(`/api/kos/${id}`, k)).statusCode).toBe(404);
       expect((await get(`/api/kos/${id}/versions`, k)).statusCode).toBe(404);
       expect((await get("/api/produktwissen/artikel", k)).json()).toEqual({ articles: [] });
@@ -156,6 +176,7 @@ it("loads signed articles once, proves Peter/Atlas, follows related links and re
       (await put(`${root}/leser`, { revision: stand.revision, konten: [reader.id] })).statusCode,
     ).toBe(200);
     expect((await get(`/api/kos/${id}`, reader)).statusCode).toBe(200);
+    expect((await get(bilder(1), reader)).json().figures[0].data).toBe(png);
     const revision = {
       action: "revise-release",
       expectedVersion: 1,
@@ -165,6 +186,8 @@ it("loads signed articles once, proves Peter/Atlas, follows related links and re
     const approved = await put(`/api/kos/${id}`, revision);
     expect(approved.statusCode, approved.body).toBe(200);
     expect(approved.json()).toMatchObject({ version: 2, status: "validiert" });
+    expect((await get(bilder(1), reader)).json()).toEqual({ figures: [] });
+    expect((await get(bilder(2), reader)).json()).toEqual({ figures: [] });
     const versions = (await get(`/api/kos/${id}/versions`)).json() as {
       version: number;
       snapshot: { statement: string };
@@ -194,6 +217,120 @@ it("loads signed articles once, proves Peter/Atlas, follows related links and re
     if (alteKettenkonten === undefined) delete process.env.KLARWERK_AUDIT_KETTENEINSICHT;
     else process.env.KLARWERK_AUDIT_KETTENEINSICHT = alteKettenkonten;
     await app.close();
+    vi.unstubAllEnvs();
+  }
+}, 30000);
+
+it("adds private illustrations to an existing installation, preserving original approval, edits and reader grants", async () => {
+  const { readingEdition: _, ...alteAusgabe } = JSON.parse(fixture);
+  const alt = JSON.stringify(alteAusgabe);
+  const altSha = createHash("sha256").update(alt).digest("hex");
+  testRelease.sha = altSha;
+  const repos = inMemoryRepos();
+  const dienste = assembleServices(repos);
+  const altApp = buildApp(dienste);
+  let neuApp: ReturnType<typeof buildApp> | undefined;
+  vi.stubEnv("KLARWERK_PRODUKTWISSEN_OWNER_ID", undefined);
+  vi.stubEnv("KLARWERK_PRODUKTWISSEN_OWNER_EMAIL", "one@atlas-fixture.example");
+  try {
+    const password = "Synthetic-reader-upgrade-42";
+    const besitzer = await dienste.auth.register({
+      email: "one@atlas-fixture.example",
+      name: "Owner",
+      password,
+    });
+    const leser = await dienste.auth.register({
+      email: "two@atlas-fixture.example",
+      name: "Reader",
+      password,
+    });
+    if (!leser.approved) await dienste.auth.approveUser(leser.id, besitzer.id);
+    const login = async (email: string) => {
+      const session = await altApp.inject({
+        method: "POST",
+        url: "/api/auth/login",
+        payload: { email, password },
+      });
+      expect(session.statusCode).toBe(200);
+      return { authorization: `Bearer ${session.json().token}` };
+    };
+    const headers = await login("one@atlas-fixture.example");
+    const leserechte = await login("two@atlas-fixture.example");
+    const laden = (app: typeof altApp, hash: string) =>
+      app.inject({
+        method: "POST",
+        url: "/api/admin/produktwissen/laden",
+        headers,
+        payload: { sha: hash, offset: 0 },
+      });
+    const speichern = (app: typeof altApp, datei: string) =>
+      app.inject({
+        method: "PUT",
+        url: "/api/admin/produktwissen/paket",
+        headers,
+        payload: { datei },
+      });
+    expect((await speichern(altApp, alt)).statusCode).toBe(200);
+    expect((await laden(altApp, altSha)).json().added).toBe(2);
+    expect(
+      (
+        await altApp.inject({
+          method: "PUT",
+          url: "/api/admin/produktwissen/leser",
+          headers,
+          payload: { revision: 1, konten: [leser.id] },
+        })
+      ).statusCode,
+    ).toBe(200);
+    const id = artikelId("fixture.pump");
+    const vor = await repos.koRepo.findById(id);
+    const geaendert = artikelId("guide.start");
+    expect(
+      (
+        await altApp.inject({
+          method: "PUT",
+          url: `/api/kos/${geaendert}`,
+          headers,
+          payload: {
+            action: "revise-release",
+            expectedVersion: 1,
+            changes: { statement: "Reviewed by the owner." },
+          },
+        })
+      ).statusCode,
+    ).toBe(200);
+    testRelease.sha = sha;
+    neuApp = buildApp(dienste);
+    expect((await speichern(neuApp, fixture)).statusCode).toBe(200);
+    for (let i = 0; i < 2; i++) {
+      expect((await laden(neuApp, sha)).json()).toMatchObject({
+        added: 0,
+        retained: 1,
+        changed: 1,
+        done: true,
+      });
+    }
+    expect(await repos.koRepo.findById(id)).toEqual(vor);
+    expect(vor?.produktwissenHerkunft?.paketSha256).toBe(altSha);
+    expect(await repos.koRepo.findById(geaendert)).toMatchObject({
+      version: 2,
+      statement: "Reviewed by the owner.",
+    });
+    expect(await dienste.produktwissen.stand()).toMatchObject({
+      sha,
+      leser: [leser.id],
+      owner: besitzer.id,
+    });
+    const antwort = await neuApp.inject({
+      method: "GET",
+      url: `/api/produktwissen/artikel?lesebilder=${id}&fassung=1`,
+      headers: leserechte,
+    });
+    expect(antwort.json()).toEqual({ figures: [{ ...abbildung, data: png }] });
+  } finally {
+    await altApp.close();
+    if (neuApp) await neuApp.close();
+    testRelease.sha = "";
     vi.unstubAllEnvs();
   }
 }, 30000);

@@ -19,6 +19,7 @@
    Markenebene nur, weil sie zuletzt geladen wird. Ohne das Attribut ändert sich kein einziger
    berechneter Wert (Sammler: tests/demo-firmen-ci-web/marke-bindung.test.ts). */
 @import "./styles/marke.css";
+@import "./styles/farbwelten.css";
 
 @tailwind base;
 @tailwind components;

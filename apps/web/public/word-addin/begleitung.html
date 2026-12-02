@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" data-farbwelt="fjord">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -9,11 +9,13 @@
          Office-Kontext im Word-Adapter office-host-word.js. -->
     <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
     <meta name="kw-loaded-version" content="__KW_FASSUNG__" />
-    <link rel="stylesheet" href="taskpane.css?v=__KW_FASSUNG__" />
+    <link rel="stylesheet" href="/farbwelten.css?v=__KW_FASSUNG__" />
+  <link rel="stylesheet" href="taskpane.css?v=__KW_FASSUNG__" />
     <link rel="stylesheet" href="minimal.css?v=__KW_FASSUNG__" />
   </head>
   <body>
     <header id="kw-begleitung-kopf">
+      <img id="kw-marke-logo" class="hidden" alt="" />
       <img src="/klara/klara-avatar-v1.png" alt="" />
       <div>
         <strong>Deine Assistenz</strong>
@@ -78,6 +80,7 @@
     </section>
 
     <!-- Ohne Cachekennung: /word-addin/* wird ohnehin mit no-cache ausgeliefert (web-static.ts). -->
+    <script src="marke.js?v=__KW_FASSUNG__"></script>
     <script src="minimal-funktionen.js?v=__KW_FASSUNG__"></script>
     <script src="minimal.js?v=__KW_FASSUNG__"></script>
     <script src="dokumentvergleich.js?v=__KW_FASSUNG__"></script>

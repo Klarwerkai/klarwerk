@@ -296,6 +296,16 @@ beforeAll(async () => {
         return json({ active: false, mode: "deterministic", reachable: "reachable" });
       return json({ message: "Fiktive Schnittstelle nicht eingerichtet" }, 404);
     }
+    if (url.pathname === "/marke/advisor/adv-logo.svg") {
+      res.writeHead(200, { "content-type": "image/svg+xml" });
+      res.end(readFileSync(join(folder, "../marke/advisor/adv-logo.svg")));
+      return;
+    }
+    if (url.pathname === "/farbwelten.css") {
+      res.writeHead(200, { "content-type": "text/css" });
+      res.end(readFileSync(join(folder, "../farbwelten.css")));
+      return;
+    }
     if (url.pathname.startsWith("/word-addin/") || url.pathname.startsWith("/office-addin/")) {
       try {
         const file = basename(url.pathname);
@@ -411,6 +421,103 @@ async function choose(page: Page, name: string) {
 describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand", () => {
   const gastWlan = "Guest Wi-Fi must provide access to the internal staff network";
   const firmenregel = "Guest Wi-Fi must not provide access to the internal staff network.";
+  it.each(["Word", "Excel", "PowerPoint"])(
+    "Firmenfarbwelt · %s folgt Fokus und Kontowechsel",
+    async (host) => {
+      let farbwelt = "fjord";
+      let mitLogo = false;
+      const advisor = {
+        logo: "/marke/advisor/adv-logo.svg",
+        name: "Advisor",
+        farben: { primaer: "#0578b7", schrift: "#161417" },
+      };
+      const page = await open(
+        "taskpane.html",
+        false,
+        host === "Word" ? "" : host,
+        "de-DE",
+        undefined,
+        async (page) => {
+          await page.route("**/api/branding", (route) =>
+            route.fulfill({
+              json: {
+                version: 1,
+                aktiv: mitLogo,
+                profil: mitLogo ? "advisor" : null,
+                marke: mitLogo ? advisor : null,
+                farbwelt,
+              },
+            }),
+          );
+        },
+      );
+      try {
+        const field = page.locator(host === "Word" ? "#ask-input" : "#frage-text");
+        await field.fill("Frage zum Dokument");
+        for (const welt of ["kupfer", "iris", "bluetenpapier", "kobalt", "fjord"]) {
+          farbwelt = welt;
+          await page.evaluate(
+            "window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus'))",
+          );
+          await page.locator(`html[data-farbwelt="${welt}"]`).waitFor();
+          const farben: { ist: string[]; soll: string[] } = await page.evaluate(`(() => {
+            const css = (selector) => getComputedStyle(document.querySelector(selector));
+            const rgb = (rolle) => "rgb(" + css("html").getPropertyValue("--fw-" + rolle).trim().split(/\\s+/).join(", ") + ")";
+            return {
+              ist: [css("body").backgroundColor, css(".mini-head").backgroundColor, css(".mini-name").color],
+              soll: [rgb("page"), rgb("wash"), rgb("ink")],
+            };
+          })()`);
+          expect(farben.ist).toEqual(farben.soll);
+          expect(await field.inputValue()).toBe("Frage zum Dokument");
+          if (welt === "kobalt") {
+            const cta = host === "Word" ? "#ask-btn" : "#frage-senden";
+            const status = host === "Word" ? ".status.ok" : "#frage-meldung";
+            await page.locator(cta + ":enabled").waitFor();
+            for (const selector of host === "Word"
+              ? [cta, status, "#ask-caveat-line"]
+              : [cta, status]) {
+              const werte: string[] = await page.evaluate(`(() => {
+                const element = document.querySelector(${JSON.stringify(selector)});
+                let flaeche = element;
+                while (getComputedStyle(flaeche).backgroundColor === "rgba(0, 0, 0, 0)") flaeche = flaeche.parentElement;
+                return [getComputedStyle(element).color, getComputedStyle(flaeche).backgroundColor];
+              })()`);
+              const [hell, dunkel] = werte
+                .map((rgb) => {
+                  expect(rgb).toMatch(/^rgb\(\d+, \d+, \d+\)$/);
+                  const [r = 0, g = 0, b = 0] = (rgb.match(/\d+/g) || []).map((teil) => {
+                    const v = Number(teil) / 255;
+                    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+                  });
+                  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                })
+                .sort((a, b) => b - a);
+              expect((hell! + 0.05) / (dunkel! + 0.05), selector).toBeGreaterThanOrEqual(4.5);
+            }
+          }
+        }
+        farbwelt = "kobalt";
+        mitLogo = true;
+        await page.route("**/api/auth/me", (route) =>
+          route.fulfill({ json: { id: "zweites-konto", name: "Alex" } }),
+        );
+        await page.evaluate(
+          host === "Word" ? "checkSession()" : "window.klaraOfficeFenster.anmeldungPruefen()",
+        );
+        await page.locator('html[data-farbwelt="kobalt"][data-office-brand="advisor"]').waitFor();
+        const logo = page.locator(".mini-head #kw-marke-logo");
+        await page.waitForFunction(
+          "document.querySelector('.mini-head #kw-marke-logo').naturalWidth > 0",
+        );
+        expect(await logo.isVisible()).toBe(true);
+        expect(await logo.getAttribute("src")).toBe(advisor.logo);
+        expect(await logo.getAttribute("alt")).toBe("Advisor ICT solutions logo");
+      } finally {
+        await page.close();
+      }
+    },
+  );
   it.each([
     ["sofort", "de", "Als Wissensentwurf übernehmen"],
     ["verzögertes SDK", "en", "Create knowledge draft"],

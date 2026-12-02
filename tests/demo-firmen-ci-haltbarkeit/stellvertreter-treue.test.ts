@@ -131,6 +131,7 @@ describe("JOB 3578 · S3: der Zeilenschlüssel zählt", () => {
     });
     expect(speicher.zeilen[1]).toEqual({
       key: SCHLUESSEL,
+      farbwelt: "fjord",
       profil: "advisor",
       aktiv: true,
       version: 1,

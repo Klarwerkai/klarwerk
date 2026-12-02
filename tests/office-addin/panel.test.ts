@@ -45,9 +45,15 @@ describe("F1 · die einzige fremde Quelle ist office.js", () => {
       "hostkern.js?v=__KW_FASSUNG__",
       "taskpane.js?v=__KW_FASSUNG__",
       "folien-herkunft.js?v=__KW_FASSUNG__",
+      "../word-addin/marke.js?v=__KW_FASSUNG__",
+      "../word-addin/minimal-funktionen.js?v=__KW_FASSUNG__",
+      "../word-addin/minimal.js?v=__KW_FASSUNG__",
+      "minimal-office.js?v=__KW_FASSUNG__",
     ]);
     expect(alle(SEITE, /<link\s+rel="stylesheet"\s+href="([^"]+)"/g)).toEqual([
+      "/farbwelten.css?v=__KW_FASSUNG__",
       "taskpane.css?v=__KW_FASSUNG__",
+      "../word-addin/minimal.css?v=__KW_FASSUNG__",
     ]);
     expect(SEITE).not.toContain("<script>");
     expect(SEITE).toContain('<meta name="kw-office-fassung" content="__KW_FASSUNG__" />');

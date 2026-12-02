@@ -48,7 +48,12 @@ describe("JOB 3578 · H1: die Markenwahl überlebt den Neustart", () => {
 
     // Der Neustart: neuer Pool, neue Ablage, neues Objekt — dieselbe Platte.
     const nachNeustart = new PgBrandingSettingsRepo(new StellvertreterPool(speicher).alsPool());
-    expect(await nachNeustart.lies()).toEqual({ profil: "advisor", aktiv: true, version: 1 });
+    expect(await nachNeustart.lies()).toEqual({
+      profil: "advisor",
+      aktiv: true,
+      farbwelt: "fjord",
+      version: 1,
+    });
   });
 
   it("Gegenprobe: über einem LEEREN Speicher steht die Vorgabe da, nicht die fremde Wahl", async () => {
@@ -65,7 +70,7 @@ describe("JOB 3578 · H1: die Markenwahl überlebt den Neustart", () => {
 describe("JOB 3578 · H2: leere Tabelle heißt Vorgabe — nicht `null`, nicht Fehler", () => {
   it("`lies()` auf der leeren Tabelle liefert genau BRANDING_VORGABE", async () => {
     const stand = await new PgBrandingSettingsRepo(new StellvertreterPool().alsPool()).lies();
-    expect(stand).toEqual({ profil: null, aktiv: false, version: 0 });
+    expect(stand).toEqual({ profil: null, aktiv: false, farbwelt: "fjord", version: 0 });
     expect(stand).not.toBeNull();
   });
 
@@ -89,7 +94,7 @@ describe("JOB 3578 · H2: leere Tabelle heißt Vorgabe — nicht `null`, nicht F
     const zeile = dieEineZeile(pool);
     zeile.profil = "acme";
     zeile.version = 4;
-    expect(await repo.lies()).toEqual({ profil: null, aktiv: true, version: 4 });
+    expect(await repo.lies()).toEqual({ profil: null, aktiv: true, farbwelt: "fjord", version: 4 });
   });
 
   it("eine Zeile unter einem FREMDEN Schlüssel beantwortet `lies()` nicht und wird nicht überschrieben", async () => {
@@ -101,6 +106,7 @@ describe("JOB 3578 · H2: leere Tabelle heißt Vorgabe — nicht `null`, nicht F
       key: "eine-andere-einstellung",
       profil: "advisor",
       aktiv: true,
+      farbwelt: "fjord",
       version: 9,
     };
     speicher.zeilen.push(fremd);
@@ -109,7 +115,7 @@ describe("JOB 3578 · H2: leere Tabelle heißt Vorgabe — nicht `null`, nicht F
 
     const { vorher, nachher } = await repo.setze({ profil: "advisor", aktiv: true });
     expect(vorher).toEqual(BRANDING_VORGABE);
-    expect(nachher).toEqual({ profil: "advisor", aktiv: true, version: 1 });
+    expect(nachher).toEqual({ profil: "advisor", aktiv: true, farbwelt: "fjord", version: 1 });
     expect(speicher.zeilen).toHaveLength(2);
     expect(speicher.zeilen[0]).toEqual(fremd);
   });
@@ -121,13 +127,23 @@ describe("JOB 3578 · H3: eine Anweisung, nicht zwei", () => {
     const repo = new PgBrandingSettingsRepo(pool.alsPool());
     const erste = await repo.setze({ profil: "advisor", aktiv: true });
     expect(pool.markenAnweisungen).toHaveLength(1);
-    expect(erste.vorher).toEqual({ profil: null, aktiv: false, version: 0 });
-    expect(erste.nachher).toEqual({ profil: "advisor", aktiv: true, version: 1 });
+    expect(erste.vorher).toEqual({ profil: null, aktiv: false, farbwelt: "fjord", version: 0 });
+    expect(erste.nachher).toEqual({
+      profil: "advisor",
+      aktiv: true,
+      farbwelt: "fjord",
+      version: 1,
+    });
 
     const zweite = await repo.setze({ profil: "advisor", aktiv: false });
     expect(pool.markenAnweisungen).toHaveLength(2);
     expect(zweite.vorher).toEqual(erste.nachher);
-    expect(zweite.nachher).toEqual({ profil: "advisor", aktiv: false, version: 2 });
+    expect(zweite.nachher).toEqual({
+      profil: "advisor",
+      aktiv: false,
+      farbwelt: "fjord",
+      version: 2,
+    });
   });
 
   it("auch `lies` kommt mit einer Anweisung aus — kein zweites Zeitfenster", async () => {
@@ -143,16 +159,19 @@ describe("JOB 3578 · H4: die Version zählt in SQL hoch, nicht in JavaScript", 
     expect((await repo.setze({ profil: "advisor", aktiv: true })).nachher).toEqual({
       profil: "advisor",
       aktiv: true,
+      farbwelt: "fjord",
       version: 1,
     });
     expect((await repo.setze({ profil: "advisor", aktiv: true })).nachher).toEqual({
       profil: "advisor",
       aktiv: true,
+      farbwelt: "fjord",
       version: 2,
     });
     expect((await repo.setze({ profil: "advisor", aktiv: false })).nachher).toEqual({
       profil: "advisor",
       aktiv: false,
+      farbwelt: "fjord",
       version: 3,
     });
   });
@@ -177,7 +196,7 @@ describe("JOB 3578 · H4: die Version zählt in SQL hoch, nicht in JavaScript", 
     zeile.aktiv = false;
     zeile.version = 7;
     const { vorher } = await repo.setze({ profil: "advisor", aktiv: true });
-    expect(vorher).toEqual({ profil: null, aktiv: false, version: 7 });
+    expect(vorher).toEqual({ profil: null, aktiv: false, farbwelt: "fjord", version: 7 });
   });
 });
 
@@ -227,9 +246,14 @@ describe("JOB 3578 · H7: der Postgres-Betrieb verdrahtet die haltbare Ablage", 
     const pool = new StellvertreterPool();
     const dienste = buildPgServices(pool.alsPool());
     const { nachher } = await dienste.brandingSettings.setze({ profil: "advisor", aktiv: true });
-    expect(nachher).toEqual({ profil: "advisor", aktiv: true, version: 1 });
+    expect(nachher).toEqual({ profil: "advisor", aktiv: true, farbwelt: "fjord", version: 1 });
     expect(pool.markenAnweisungen).toHaveLength(1);
-    expect(dieEineZeile(pool)).toMatchObject({ profil: "advisor", aktiv: true, version: 1 });
+    expect(dieEineZeile(pool)).toMatchObject({
+      profil: "advisor",
+      aktiv: true,
+      farbwelt: "fjord",
+      version: 1,
+    });
   });
 
   it("und der Neustart wirkt auch über die Komposition: die zweite gebaute App sieht die Wahl", async () => {
@@ -242,6 +266,7 @@ describe("JOB 3578 · H7: der Postgres-Betrieb verdrahtet die haltbare Ablage", 
     expect(await zweiteApp.brandingSettings.lies()).toEqual({
       profil: "advisor",
       aktiv: true,
+      farbwelt: "fjord",
       version: 1,
     });
   });
@@ -256,10 +281,20 @@ describe("JOB 3578 · H8: die Schreibanweisung weist wirklich jede Spalte zu", (
     const repo = new PgBrandingSettingsRepo(pool.alsPool());
     await repo.setze({ profil: "advisor", aktiv: true });
     const { vorher, nachher } = await repo.setze({ profil: null, aktiv: false });
-    expect(vorher).toEqual({ profil: "advisor", aktiv: true, version: 1 });
-    expect(nachher).toEqual({ profil: null, aktiv: false, version: 2 });
-    expect(dieEineZeile(pool)).toMatchObject({ profil: null, aktiv: false, version: 2 });
-    expect(await repo.lies()).toEqual({ profil: null, aktiv: false, version: 2 });
+    expect(vorher).toEqual({ profil: "advisor", aktiv: true, farbwelt: "fjord", version: 1 });
+    expect(nachher).toEqual({ profil: null, aktiv: false, farbwelt: "fjord", version: 2 });
+    expect(dieEineZeile(pool)).toMatchObject({
+      profil: null,
+      aktiv: false,
+      farbwelt: "fjord",
+      version: 2,
+    });
+    expect(await repo.lies()).toEqual({
+      profil: null,
+      aktiv: false,
+      farbwelt: "fjord",
+      version: 2,
+    });
   });
 
   it("und die Wahl kommt auch wieder AN — der Schalter kippt in beide Richtungen", async () => {
@@ -267,7 +302,30 @@ describe("JOB 3578 · H8: die Schreibanweisung weist wirklich jede Spalte zu", (
     const repo = new PgBrandingSettingsRepo(pool.alsPool());
     await repo.setze({ profil: null, aktiv: false });
     const { nachher } = await repo.setze({ profil: "advisor", aktiv: true });
-    expect(nachher).toEqual({ profil: "advisor", aktiv: true, version: 2 });
-    expect(dieEineZeile(pool)).toMatchObject({ profil: "advisor", aktiv: true, version: 2 });
+    expect(nachher).toEqual({ profil: "advisor", aktiv: true, farbwelt: "fjord", version: 2 });
+    expect(dieEineZeile(pool)).toMatchObject({
+      profil: "advisor",
+      aktiv: true,
+      farbwelt: "fjord",
+      version: 2,
+    });
   });
+});
+
+it("Ein anderer Prozess übernimmt die Farbwelt, und unabhängige CI-Wahlen bleiben erhalten", async () => {
+  const speicher = leererSpeicher();
+  const a = new PgBrandingSettingsRepo(new StellvertreterPool(speicher).alsPool());
+  await a.setze({ farbwelt: "bluetenpapier" });
+  const b = new PgBrandingSettingsRepo(new StellvertreterPool(speicher).alsPool());
+  expect(await b.lies()).toEqual({
+    profil: null,
+    aktiv: false,
+    farbwelt: "bluetenpapier",
+    version: 1,
+  });
+  await b.setze({ profil: "advisor", aktiv: true });
+  const { vorher, nachher } = await a.setze({ farbwelt: "kupfer" });
+  expect(vorher).toEqual({ profil: "advisor", aktiv: true, farbwelt: "bluetenpapier", version: 2 });
+  expect(nachher).toEqual({ profil: "advisor", aktiv: true, farbwelt: "kupfer", version: 3 });
+  expect(await b.lies()).toEqual(nachher);
 });

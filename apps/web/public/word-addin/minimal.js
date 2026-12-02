@@ -51,6 +51,7 @@
       account: "Konto",
       language: "Sprache",
       display: "Darstellung",
+      palette: "Firmenfarbwelt",
       system: "System",
       light: "Hell",
       dark: "Dunkel",
@@ -155,6 +156,7 @@
       account: "Account",
       language: "Language",
       display: "Appearance",
+      palette: "Company palette",
       system: "System",
       light: "Light",
       dark: "Dark",
@@ -259,6 +261,7 @@
       account: "Account",
       language: "Taal",
       display: "Weergave",
+      palette: "Bedrijfskleuren",
       system: "Systeem",
       light: "Licht",
       dark: "Donker",
@@ -406,6 +409,8 @@
     menuButton.setAttribute("aria-controls", "mini-menu");
     const head = node("header", "mini-head");
     head.append(back, avatar, title);
+    const logo = byId("kw-marke-logo");
+    if (logo) head.append(logo);
     const clearButton = config.clear
       ? button("clear", () => {
           closeMenu();
@@ -820,14 +825,15 @@
       data.append(languages);
       const theme = node("select");
       theme.setAttribute("aria-label", t("display"));
-      for (const value of ["system", "light", "dark"]) {
+      for (const value of ["palette", "system", "light", "dark"]) {
         const option = node("option", "", t(value));
         option.value = value;
         theme.append(option);
       }
-      theme.value = doc.documentElement.dataset.wordTheme || "system";
+      theme.value = doc.documentElement.dataset.wordTheme || "palette";
       theme.addEventListener("change", () => {
         doc.documentElement.dataset.wordTheme = theme.value;
+        root.dispatchEvent(new root.Event("kw-office-darstellung"));
       });
       data.append(theme);
     }
@@ -901,6 +907,7 @@
       if (account !== null) config.onAccountChange?.();
       generation++;
       account = id;
+      root.dispatchEvent(new root.Event("kw-office-kontowechsel"));
       conversation = null;
       profile = null;
       beforeTurn = Number.POSITIVE_INFINITY;

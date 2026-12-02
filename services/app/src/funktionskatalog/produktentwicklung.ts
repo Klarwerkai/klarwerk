@@ -253,4 +253,48 @@ export const produktentwicklung = [
       "Lezers kunnen de AI-vertaling met het origineel vergelijken. Goedkeuring en bronvermelding horen bij de oorspronkelijke versie.",
     ),
   ),
+  eintrag(
+    "V19",
+    "konten-und-verwaltung",
+    alle,
+    "available",
+    ".1172",
+    text(
+      "Farbwelt für den Arbeitsplatz wählen",
+      "Choose a shared colour palette",
+      "Een kleurenpalet voor de werkomgeving kiezen",
+    ),
+    text(
+      "Unter Einstellungen das Erscheinungsbild öffnen und eine der fünf Farbwelten auswählen.",
+      "Open Appearance in Settings and choose one of five palettes.",
+      "Open Weergave in Instellingen en kies een van de vijf kleurenpaletten.",
+    ),
+    text(
+      "Die Auswahl gilt für Klarwerk, Klara 365, die Klara-App und das vertrauliche Handbuch. Fjord ist der Standard.",
+      "The selection applies to Klarwerk, Klara 365, the Klara app and the confidential handbook. Fjord is the default.",
+      "De keuze geldt voor Klarwerk, Klara 365, de Klara-app en het vertrouwelijke handboek. Fjord is de standaard.",
+    ),
+  ),
+  eintrag(
+    "V20",
+    "bedienung-und-zugang",
+    ["klarwerk"],
+    "available",
+    ".1172",
+    text(
+      "Das illustrierte Produkthandbuch lesen",
+      "Read the illustrated product handbook",
+      "Het geïllustreerde producthandboek lezen",
+    ),
+    text(
+      "Einen Handbuchartikel öffnen und den passenden Abschnitt wählen.",
+      "Open a handbook article and select a section.",
+      "Open een handboekartikel en kies een onderdeel.",
+    ),
+    text(
+      "Überschriften, Tabellen und geschützte Bildschirmaufnahmen erläutern die Arbeitsschritte. Die Bilder zeigen die Anwendung in Fjord.",
+      "Section headings, tables and access-controlled screenshots explain the workflow. The screenshots show the application in Fjord.",
+      "Koppen, tabellen en afgeschermde schermafbeeldingen leggen de stappen uit. De afbeeldingen tonen de toepassing in Fjord.",
+    ),
+  ),
 ];

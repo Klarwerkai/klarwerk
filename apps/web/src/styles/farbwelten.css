@@ -1,0 +1,67 @@
+/* Die RGB-Werte sind für Web, Office und die Admin-Vorschau gemeinsam in /farbwelten.css
+   definiert. Layoutwahl und Firmenzeichen behalten ihre eigenen Attribute. */
+:root[data-farbwelt] {
+  --kw-page: var(--fw-page);
+  --kw-surface: var(--fw-surface);
+  --kw-ink: var(--fw-ink);
+  --kw-text: var(--fw-ink);
+  --kw-text-soft: var(--fw-ink);
+  --kw-muted: var(--fw-muted);
+  --kw-muted-2: var(--fw-muted);
+  --kw-ink-3: var(--fw-muted);
+  --kw-hairline: var(--fw-rule);
+  --kw-hairline-soft: var(--fw-wash);
+  --kw-brand: var(--fw-accent);
+  --kw-brand-300: var(--fw-accent);
+  --kw-brand-text: var(--fw-accent);
+  --kw-funke-deep: var(--fw-accent);
+  --kw-funke-soft: var(--fw-wash);
+}
+
+:root[data-farbwelt] .bg-brand.text-ink,
+:root[data-farbwelt] .bg-brand.text-white,
+:root[data-farbwelt] .bg-brand.text-white *,
+:root[data-farbwelt] .kw-cta-primary {
+  color: rgb(var(--fw-on-accent));
+}
+
+:root[data-farbwelt] .bg-brand.text-white .bg-white\/20.text-white {
+  color: rgb(var(--fw-accent));
+  background-color: rgb(var(--fw-surface));
+}
+
+/* Helle Funktionstexte und zugehörige dunkle Statusflächen sind ein Paar. */
+:root[data-farbwelt="kobalt"] {
+  --kw-trust-pos-text: 151 228 184;
+  --kw-trust-pos-fill: 151 228 184;
+  --kw-trust-pos-bg: 25 57 42;
+  --kw-trust-warn-text: 255 216 135;
+  --kw-trust-warn-fill: 255 216 135;
+  --kw-trust-warn-bg: 59 47 23;
+  --kw-trust-crit-text: 255 178 172;
+  --kw-trust-crit-fill: 255 178 172;
+  --kw-trust-crit-bg: 69 37 40;
+  --kw-trust-info-text: 159 213 233;
+  --kw-trust-info-bg: 30 55 69;
+  --kw-ai: 205 194 255;
+  --kw-ai-light: 194 180 250;
+  --kw-ai-surface-1: 51 45 76;
+  --kw-ai-surface-2: 42 39 61;
+  --kw-ai-dashed: 159 144 202;
+}
+
+:root[data-farbwelt="kobalt"]:not([data-theme="modern"]) .kw-kopfband,
+:root[data-farbwelt="kobalt"] .bg-ink.text-white:not(.kw-kopfband) {
+  color: rgb(var(--fw-ink));
+  background-color: rgb(var(--fw-wash));
+}
+
+:root[data-farbwelt="kobalt"] :is(button, a, span).bg-ink.text-white {
+  color: rgb(var(--fw-on-accent));
+  background-color: rgb(var(--fw-accent));
+}
+
+:root[data-farbwelt="kobalt"]
+  :is(.bg-ai, .bg-trust-pos-fill, .bg-trust-crit-fill, .bg-trust-warn-fill).text-white {
+  color: rgb(var(--fw-on-accent));
+}

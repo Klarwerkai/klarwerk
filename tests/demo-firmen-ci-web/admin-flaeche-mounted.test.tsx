@@ -157,6 +157,7 @@ async function frischesFenster() {
   const i18nModul = await import("../../apps/web/src/i18n");
   const brand = await import("../../apps/web/src/lib/brandTheme");
   const seite = await import("../../apps/web/src/pages/AdminDatenDetails");
+  const { AdminErscheinungsbild } = await import("../../apps/web/src/pages/AdminErscheinungsbild");
 
   await i18nModul.default.changeLanguage("de");
   const container = document.createElement("div");
@@ -173,6 +174,7 @@ async function frischesFenster() {
     Anbieter: reactQuery.QueryClientProvider,
     Meldungen: toast.ToastProvider,
     Karte: seite.DemodatenDetail,
+    Erscheinungsbild: AdminErscheinungsbild,
   };
 }
 
@@ -184,17 +186,13 @@ const flush = async (): Promise<void> => {
   }
 };
 
-async function stelleAuf(): Promise<void> {
+async function stelleAuf(Karte = f.Karte): Promise<void> {
   await f.act(async () => {
     f.root.render(
       f.createElement(
         f.Anbieter,
         { client: f.qc },
-        f.createElement(
-          f.Meldungen,
-          null,
-          f.createElement(f.Karte, { onZurueck: () => undefined }),
-        ),
+        f.createElement(f.Meldungen, null, f.createElement(Karte, { onZurueck: () => undefined })),
       ),
     );
   });
@@ -639,5 +637,69 @@ describe("JOB 3511 A · die Bedienfläche des Demo-Erscheinungsbilds", () => {
     expect(text).toContain("Company profile");
     // Kein Schlüssel-Durchschlag: i18next gibt bei fehlender Übersetzung den Schlüssel aus.
     expect(text).not.toContain("einst.marke.");
+  });
+});
+
+describe("Einstellungen → Erscheinungsbild", () => {
+  function finde<T extends HTMLElement>(selektor: string): T {
+    const element = f.container.querySelector<T>(selektor);
+    if (!element) throw new Error(`Kein Element für ${selektor}`);
+    return element;
+  }
+
+  it.each([
+    ["de", "Erscheinungsbild", "Blütenpapier", "Für alle übernehmen"],
+    ["en", "Appearance", "Blossom paper", "Apply for everyone"],
+    ["nl", "Vormgeving", "Bloesempapier", "Voor iedereen toepassen"],
+  ])(
+    "%s · alle fünf Paletten sind beschriftet und erst Übernehmen speichert",
+    async (sprache, titel, name, aktion) => {
+      await f.i18n.changeLanguage(sprache);
+      await stelleAuf(f.Erscheinungsbild);
+      expect(f.container.querySelector("[data-einst=detailtitel]")?.textContent).toBe(titel);
+      expect(f.container.querySelectorAll('input[type="radio"]')).toHaveLength(5);
+      expect(finde<HTMLInputElement>('[value="fjord"]').checked).toBe(true);
+      const radio = finde<HTMLInputElement>('[value="bluetenpapier"]');
+      expect(radio.closest("label")?.textContent).toContain(name);
+      const button = finde<HTMLButtonElement>('[type="submit"]');
+      expect(button.textContent).toBe(aktion);
+      expect(button.disabled).toBe(true);
+      await f.act(async () => radio.click());
+      expect(d.put).not.toHaveBeenCalled();
+      d.put.mockResolvedValue(stand({ farbwelt: "bluetenpapier", version: 2 }));
+      await f.act(async () => {
+        button.click();
+        await flush();
+      });
+      expect(d.put).toHaveBeenCalledWith("/admin/branding", { farbwelt: "bluetenpapier" });
+      expect(d.put).toHaveBeenCalledTimes(1);
+      expect(f.brand.aktuellesBranding()?.farbwelt).toBe("bluetenpapier");
+      expect(document.documentElement.dataset.farbwelt).toBe("bluetenpapier");
+      expect(radio.checked).toBe(true);
+      expect(button.disabled).toBe(true);
+    },
+  );
+
+  it("Behält die Auswahl bei verweigertem Speichern bei und erlaubt Wiederholen", async () => {
+    d.get.mockResolvedValue(stand({ farbwelt: "iris" }));
+    d.put
+      .mockRejectedValueOnce(new Error("403"))
+      .mockResolvedValueOnce(stand({ farbwelt: "kobalt", version: 2 }));
+    await stelleAuf(f.Erscheinungsbild);
+    await f.act(async () => finde<HTMLInputElement>('[value="kobalt"]').click());
+    const button = finde<HTMLButtonElement>('[type="submit"]');
+    await f.act(async () => {
+      button.click();
+      await flush();
+    });
+    expect(finde("[role=alert]").textContent).toContain("nicht gespeichert");
+    expect(f.brand.aktuellesBranding()?.farbwelt).toBe("iris");
+    expect(button.disabled).toBe(false);
+    await f.act(async () => {
+      button.click();
+      await flush();
+    });
+    expect(f.container.querySelector("[role=alert]")).toBeNull();
+    expect(f.brand.aktuellesBranding()?.farbwelt).toBe("kobalt");
   });
 });

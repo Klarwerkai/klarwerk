@@ -1,0 +1,101 @@
+.handbuch-lesetext {
+  min-width: 0;
+  color: rgb(var(--kw-text));
+  font-size: 1rem;
+  line-height: 1.65;
+}
+.handbuch-lesetext .prose-kw :is(p, ul, ol, blockquote) {
+  max-width: 72ch;
+  margin-block: 0.6em;
+}
+.handbuch-lesetext .prose-kw :is(h2, h3) {
+  max-width: 50ch;
+  scroll-margin-block: 5rem;
+  line-height: 1.27;
+  color: rgb(var(--kw-text));
+  text-wrap: balance;
+}
+.handbuch-lesetext .prose-kw h2 {
+  margin: 2rem 0 0.7rem;
+  font-size: clamp(1.22rem, 1.12rem + 0.45vw, 1.5rem);
+  font-weight: 650;
+}
+.handbuch-lesetext .prose-kw h3 {
+  margin: 1.45rem 0 0.5rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.handbuch-lesetext .prose-kw li + li {
+  margin-block-start: 0.25em;
+}
+.handbuch-lesetext .prose-kw table {
+  margin-block: 0.85rem;
+  text-align: start;
+  line-height: 1.45;
+  font-size: 0.92rem;
+}
+.handbuch-lesetext .prose-kw :is(td, th) {
+  border-inline: 0;
+  padding: 0.65em 0.8em;
+  min-width: 6rem;
+  border-color: rgb(var(--kw-hairline));
+}
+.handbuch-lesetext .prose-kw th {
+  color: rgb(var(--kw-text));
+  background-color: rgb(var(--kw-hairline-soft));
+}
+.handbuch-lesetext .prose-kw pre {
+  padding: 1rem;
+  font-size: 0.86rem;
+  line-height: 1.6;
+  tab-size: 2;
+  border-inline-start: 2px solid rgb(var(--kw-hairline));
+}
+.handbuch-abbildung {
+  margin: 1.25rem 0 1.75rem;
+}
+.handbuch-abbildung img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid rgb(var(--kw-hairline));
+  border-radius: 0.6rem;
+}
+.handbuch-abbildung figcaption {
+  max-width: 80ch;
+  margin-block-start: 0.6rem;
+  font-size: 0.87rem;
+  line-height: 1.5;
+  color: rgb(var(--kw-muted));
+}
+.handbuch-abbildung figcaption strong {
+  color: rgb(var(--kw-text));
+}
+.handbuch-inhalt {
+  padding-block: 0.5rem;
+  border-block: 1px solid rgb(var(--kw-hairline));
+}
+.handbuch-inhalt summary {
+  display: list-item;
+  width: fit-content;
+  cursor: pointer;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+.handbuch-inhalt summary::marker {
+  color: rgb(var(--kw-muted));
+}
+.handbuch-abschnitte ul {
+  margin-block: 0.5rem;
+}
+.handbuch-abschnitte button {
+  white-space: normal;
+  padding: 0.25rem 0.6rem;
+  line-height: 1.4;
+  font-size: 0.9rem;
+  border-radius: 0.3rem;
+}
+.handbuch-abschnitte button:hover {
+  background: rgb(var(--kw-hairline-soft));
+}

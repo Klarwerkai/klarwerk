@@ -10,7 +10,7 @@
 //     Freigaben) und Hilfe — mit denselben Diensten wie bisher (`echt.ts`, `vorlesen.ts`);
 //   · die Vorgangsleiste: jeder tatsächlich laufende Vorgang einzeln, mit seinem eigenen Stopp.
 // Nichts hier simuliert einen Zustand; jede Zeile liest den echten Dienst.
-import { type CSSProperties, type ReactNode, type RefObject, useState } from "react";
+import { type ReactNode, type RefObject, useState } from "react";
 import { Link } from "react-router-dom";
 import type { KlaraObjektbezug } from "../../api/klaraGespraech";
 import { HOME_ROUTE } from "../../app/navigation";
@@ -26,42 +26,6 @@ const KNOPF =
 const KNOPF_KI =
   "inline-flex h-8 items-center rounded-btn border border-ai bg-ai-surface-2 px-2.5 text-[12px] font-semibold text-ai hover:bg-ai-surface-1 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 const ABSCHNITT = "text-[12.5px] font-semibold text-ink";
-
-/** UI-MIN-16: die Systemabfrage für die dunkle Darstellung (Web-Assistenz und Mac-Begleiter). */
-export const DUNKEL_ABFRAGE = "(prefers-color-scheme: dark)";
-
-/**
- * produkt:20261011:assistenz-minimalistische-oberflaeche (UI-MIN-16): die Assistenz folgt der
- * Hell-/Dunkeleinstellung des Systems — im Web wie im Fenster des Mac-Begleiters. Nur die Farb-Token
- * aus `styles/themes.css` werden für die Fläche überschrieben (RGB-Kanäle, keine neuen Farbnamen);
- * der Rest der App bleibt, wie er ist. Text-Paarungen ≥ 4,5:1 auf Fläche (#1B2028) und Seite
- * (#12161C).
- */
-export const DUNKLE_TOKEN = {
-  "--kw-page": "18 22 28",
-  "--kw-surface": "27 32 40",
-  "--kw-ink": "236 239 243",
-  "--kw-text": "226 230 235",
-  "--kw-text-soft": "214 219 225",
-  "--kw-muted": "170 178 189",
-  "--kw-muted-2": "170 178 189",
-  "--kw-hairline": "58 66 78",
-  "--kw-hairline-soft": "40 46 56",
-  "--kw-brand-text": "245 160 74",
-  "--kw-trust-warn-text": "240 196 110",
-  "--kw-trust-warn-bg": "58 46 20",
-  "--kw-trust-crit-text": "245 165 158",
-  "--kw-trust-crit-bg": "68 30 28",
-  "--kw-trust-pos-text": "140 214 170",
-  "--kw-trust-pos-bg": "24 52 38",
-  "--kw-trust-info-text": "140 200 220",
-  "--kw-trust-info-bg": "22 44 52",
-  "--kw-ai": "184 176 255",
-  "--kw-ai-surface-1": "48 44 92",
-  "--kw-ai-surface-2": "36 34 66",
-  "--kw-ai-dashed": "96 90 160",
-  colorScheme: "dark",
-} as CSSProperties;
 
 export type MenueSeite = "neu" | "verlauf" | "funktionen" | "einstellungen" | "hilfe";
 

@@ -73,6 +73,7 @@ import { leseobjektJetzt, useLeseobjekt } from "../../lib/leseobjekt";
 import { leserHref } from "../../lib/objektbezug";
 import { toReasonerLocale } from "../../lib/reasonerLocale";
 import { anfrageEpoche, aufRechtekontextwechsel } from "../../lib/rechtekontext";
+import { useFarbwelt } from "../../lib/useFarbwelt";
 import { meldeVormachen } from "../../lib/vormachenAnzeige";
 import { useTutorialFuerKlara } from "../../tutorial/TutorialRahmen";
 import type { TutorialFernLage } from "../../tutorial/fernsteuerung";
@@ -99,8 +100,6 @@ import { useKlaraAktion } from "../klara-setup/KlaraKuerzelAusfuehrung";
 import { VormachenFlaeche } from "../vormachen/VormachenFlaeche";
 // produkt:20261011:assistenz-minimalistische-oberflaeche: Menü, Unterseiten, Vorgangsleiste.
 import {
-  DUNKEL_ABFRAGE,
-  DUNKLE_TOKEN,
   EinklappenSymbol,
   EinstellungenSeite,
   FunktionenSeite,
@@ -434,8 +433,7 @@ export function KlaraVorschau({
   const tutorial = useTutorialFuerKlara();
   const schmal = useMedien(SCHMAL);
   // UI-MIN-16: im Produktbetrieb folgt die Assistenz der Systemdarstellung (Vorschau unverändert).
-  const dunkel = useMedien(DUNKEL_ABFRAGE) && minimal;
-  const farbStil: CSSProperties = dunkel ? DUNKLE_TOKEN : {};
+  const dunkel = useFarbwelt() === "kobalt";
   // Reduzierte Bewegung: Systemeinstellung ODER die eigene Wahl unter „Meine Assistenz".
   const reduziert = useMedien(REDUZIERT) || assistenz.bewegungReduziert;
   const fenster = useFenster();
@@ -2450,7 +2448,7 @@ export function KlaraVorschau({
         data-zurueckgetreten={hilfeOffen ? "true" : "false"}
         className={`kw-assistenz-figur fixed z-[60] flex-col items-center ${hilfeOffen ? "hidden" : "flex"}`}
         data-darstellung={dunkel ? "dunkel" : "hell"}
-        style={{ ...farbStil, left: position.x, top: position.y, width: FIGUR_GROESSE }}
+        style={{ left: position.x, top: position.y, width: FIGUR_GROESSE }}
       >
         <button
           ref={figurRef}
@@ -2672,7 +2670,7 @@ export function KlaraVorschau({
           }}
           data-darstellung={dunkel ? "dunkel" : "hell"}
           className={`fixed z-[59] flex flex-col overflow-hidden border border-hairline bg-surface text-text shadow-popover ${panelForm}`}
-          style={{ ...panelStil, ...farbStil }}
+          style={panelStil}
         >
           {/* 1 · Kopf: Avatar, persönlicher Name, Menü, Einklappen. */}
           <div className="flex items-center gap-2 border-b border-hairline px-3 py-2">

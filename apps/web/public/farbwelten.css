@@ -1,0 +1,67 @@
+/* Gemeinsame Farbwerte für Klarwerk, Klara und die Office-Add-ins.
+   RGB-Kanäle lassen sich auch mit den bestehenden Transparenzen verwenden. */
+
+:root[data-farbwelt="fjord"],
+.farbwelt-muster[data-farbwelt="fjord"] {
+  --fw-page: 244 248 248;
+  --fw-surface: 255 255 255;
+  --fw-wash: 229 239 240;
+  --fw-ink: 25 53 66;
+  --fw-muted: 70 94 100;
+  --fw-accent: 0 105 112;
+  --fw-rule: 201 216 218;
+  --fw-on-accent: 255 255 255;
+  color-scheme: light;
+}
+
+:root[data-farbwelt="kupfer"],
+.farbwelt-muster[data-farbwelt="kupfer"] {
+  --fw-page: 250 246 240;
+  --fw-surface: 255 252 248;
+  --fw-wash: 247 236 219;
+  --fw-ink: 57 44 38;
+  --fw-muted: 104 88 77;
+  --fw-accent: 140 73 44;
+  --fw-rule: 225 212 199;
+  --fw-on-accent: 255 255 255;
+  color-scheme: light;
+}
+
+:root[data-farbwelt="iris"],
+.farbwelt-muster[data-farbwelt="iris"] {
+  --fw-page: 247 245 250;
+  --fw-surface: 254 252 255;
+  --fw-wash: 238 233 246;
+  --fw-ink: 48 37 66;
+  --fw-muted: 96 85 108;
+  --fw-accent: 105 71 152;
+  --fw-rule: 217 210 227;
+  --fw-on-accent: 255 255 255;
+  color-scheme: light;
+}
+
+:root[data-farbwelt="bluetenpapier"],
+.farbwelt-muster[data-farbwelt="bluetenpapier"] {
+  --fw-page: 252 248 245;
+  --fw-surface: 255 253 252;
+  --fw-wash: 246 229 234;
+  --fw-ink: 59 39 51;
+  --fw-muted: 107 80 92;
+  --fw-accent: 145 52 84;
+  --fw-rule: 228 207 213;
+  --fw-on-accent: 255 255 255;
+  color-scheme: light;
+}
+
+:root[data-farbwelt="kobalt"],
+.farbwelt-muster[data-farbwelt="kobalt"] {
+  --fw-page: 32 39 51;
+  --fw-surface: 23 29 38;
+  --fw-wash: 41 56 80;
+  --fw-ink: 241 244 249;
+  --fw-muted: 184 198 217;
+  --fw-accent: 166 196 255;
+  --fw-rule: 70 85 107;
+  --fw-on-accent: 19 33 59;
+  color-scheme: dark;
+}

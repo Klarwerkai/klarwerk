@@ -29,25 +29,40 @@ import { buildPgServices } from "../../services/app/src/build-app";
 describe("JOB 3510 · Lieferung 1/2: der Speicher", () => {
   it("die Vorgabe eines nie gesetzten Speichers ist AUS", async () => {
     const repo = new InMemoryBrandingSettingsRepo();
-    expect(await repo.lies()).toEqual({ profil: null, aktiv: false, version: 0 });
-    expect(BRANDING_VORGABE).toEqual({ profil: null, aktiv: false, version: 0 });
+    expect(await repo.lies()).toEqual({
+      profil: null,
+      aktiv: false,
+      farbwelt: "fjord",
+      version: 0,
+    });
+    expect(BRANDING_VORGABE).toEqual({ profil: null, aktiv: false, farbwelt: "fjord", version: 0 });
   });
 
   it("`setze` gibt den ALTEN und den NEUEN Stand zurück — das Audit braucht beide", async () => {
     const repo = new InMemoryBrandingSettingsRepo();
     const erste = await repo.setze({ profil: "advisor", aktiv: true });
-    expect(erste.vorher).toEqual({ profil: null, aktiv: false, version: 0 });
-    expect(erste.nachher).toEqual({ profil: "advisor", aktiv: true, version: 1 });
+    expect(erste.vorher).toEqual({ profil: null, aktiv: false, farbwelt: "fjord", version: 0 });
+    expect(erste.nachher).toEqual({
+      profil: "advisor",
+      aktiv: true,
+      farbwelt: "fjord",
+      version: 1,
+    });
 
     const zweite = await repo.setze({ profil: "advisor", aktiv: false });
     expect(zweite.vorher).toEqual(erste.nachher);
-    expect(zweite.nachher).toEqual({ profil: "advisor", aktiv: false, version: 2 });
+    expect(zweite.nachher).toEqual({
+      profil: "advisor",
+      aktiv: false,
+      farbwelt: "fjord",
+      version: 2,
+    });
   });
 
   it("die Vorgabe-Konstante wird nicht mitverändert (kein geteiltes Objekt)", async () => {
     const repo = new InMemoryBrandingSettingsRepo();
     await repo.setze({ profil: "advisor", aktiv: true });
-    expect(BRANDING_VORGABE).toEqual({ profil: null, aktiv: false, version: 0 });
+    expect(BRANDING_VORGABE).toEqual({ profil: null, aktiv: false, farbwelt: "fjord", version: 0 });
     expect(await new InMemoryBrandingSettingsRepo().lies()).toEqual(BRANDING_VORGABE);
   });
 
@@ -57,7 +72,12 @@ describe("JOB 3510 · Lieferung 1/2: der Speicher", () => {
     // Dieser Fall behauptet es nicht — er führt es vor.
     const vorNeustart = new InMemoryBrandingSettingsRepo();
     await vorNeustart.setze({ profil: "advisor", aktiv: true });
-    expect(await vorNeustart.lies()).toEqual({ profil: "advisor", aktiv: true, version: 1 });
+    expect(await vorNeustart.lies()).toEqual({
+      profil: "advisor",
+      aktiv: true,
+      farbwelt: "fjord",
+      version: 1,
+    });
 
     const nachNeustart = new InMemoryBrandingSettingsRepo();
     expect(await nachNeustart.lies()).toEqual(BRANDING_VORGABE);
@@ -144,14 +164,19 @@ describe("JOB 3510 · Lieferung 7: genau ein Profil, genau die belegten Werte", 
   });
 
   it("die Marke hängt an BEIDEN Voraussetzungen — Profil UND Schalter", () => {
-    expect(brandingAntwort({ profil: "advisor", aktiv: true, version: 1 }).marke).toEqual(
-      BRANDING_PROFILE.advisor,
-    );
-    expect(brandingAntwort({ profil: "advisor", aktiv: false, version: 2 }).marke).toBeNull();
-    expect(brandingAntwort({ profil: null, aktiv: true, version: 3 }).marke).toBeNull();
-    expect(brandingAntwort({ profil: null, aktiv: false, version: 0 })).toEqual({
+    expect(
+      brandingAntwort({ profil: "advisor", aktiv: true, farbwelt: "fjord", version: 1 }).marke,
+    ).toEqual(BRANDING_PROFILE.advisor);
+    expect(
+      brandingAntwort({ profil: "advisor", aktiv: false, farbwelt: "fjord", version: 2 }).marke,
+    ).toBeNull();
+    expect(
+      brandingAntwort({ profil: null, aktiv: true, farbwelt: "fjord", version: 3 }).marke,
+    ).toBeNull();
+    expect(brandingAntwort({ profil: null, aktiv: false, farbwelt: "fjord", version: 0 })).toEqual({
       profil: null,
       aktiv: false,
+      farbwelt: "fjord",
       version: 0,
       marke: null,
     });

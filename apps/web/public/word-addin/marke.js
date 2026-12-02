@@ -1,83 +1,9 @@
-// ================================================================================================
-// KLARA · FIRMEN-CI (JOB 3512) — DER BLOCK KW-MARKE, ALS EIGENE DATEI.
-// ================================================================================================
-//
-// WARUM DIESE DATEI EXISTIERT: das Fensterskript ist in seiner Groesse bewacht
-// (`tests/klara-zerlegung/schnittflaechen.test.ts` B3, Schranke 12500 Zeilen — bis R-1611 am
-// Inline-Skript von `taskpane.html`, seither an `taskpane.js`), und seit JOB 3667 gilt dort
-// „schneiden statt anheben". Der Bestandsblick-Kandidat (aufnahme:20260922:gesamt-bestandsblick)
-// hat die Schranke mit 12551 Zeilen gerissen; die Schranke bleibt, wo sie ist. Geschnitten wird
-// nach dem Vorbild `rueckweg.js`: ein geschlossener Abschnitt wandert heraus.
-//
-// WARUM GERADE DIESER BLOCK: er ist der letzte im Fensterskript und haengt an nichts aus dem
-// Fenster — nur an `document`, `window`, `fetch`, `setTimeout` und dem Logo-Element
-// `#kw-marke-logo` im Rumpf. Keine Zeile ausserhalb des Blocks ruft eine seiner Funktionen.
-//
-// ZEILE FUER ZEILE VERSCHOBEN, NICHTS UMGESCHRIEBEN. Unterhalb dieses Kopfes steht der Abschnitt
-// unveraendert, samt Einrueckung und seinem Markenpaar (Start und Ende), und davor die eine
-// Leerzeile, die ihn im Skript vom Block davor trennte. Dieselbe Sprache wie das Fenster (ES5,
-// `var`, kein Modul, kein Build) — deshalb steht die Datei wie `rueckweg.js` auf der Ignorierliste
-// von Biome.
-//
-// LADEREIHENFOLGE, und sie ist Absicht: `taskpane.html` laedt diese Datei als klassisches Skript
-// UNMITTELBAR NACH `taskpane.js`. Klassische Skripte laufen in Dokumentreihenfolge; der Block laeuft
-// damit genau dort, wo er bisher stand: am Ende des Fensterskripts. Der erste Abruf von
-// `/api/branding` geht weiter durch den `fetch`-Umschlag des Fensters, und die Zuhoerer fuer
-// `visibilitychange`/`focus` haengen sich wie bisher hinter die des Fensters.
-//
-// KEINE VERHALTENSAENDERUNG: `"use strict"` steht hier wie im Fensterskript. Die Pruefstaende lesen
-// das Fenster ueber `tests/support/panelquelle.ts`; das setzt diesen Block beim Zusammenfuegen
-// wieder an das Ende des Skripts — dasselbe Dokument wie vor dem Schnitt.
-// ================================================================================================
+// Gemeinsame Firmen-CI und Farbwelt der Office-Aufgabenfenster und ihrer Dialoge.
 "use strict";
 
     // ============================================================================================
     // KW-MARKE-START — DIE FIRMEN-CI DER VORFUEHRUNG (JOB 3512).
     // ============================================================================================
-    //
-    // WOZU: Schaltet der Administrator in KLARWERK das Demo-Erscheinungsbild ein, traegt Klara im
-    // Word dasselbe Logo und dieselben Hausfarben — ohne zweiten Schalter, ohne Neustart des
-    // Add-ins. Pedis Vorgabe fuer Freitag (gespraech/ci-advisor/AUFTRAGSGRUNDLAGE.md): Logo und
-    // Markenfarben, KEIN Layout- oder Funktionsumbau, Produktidentitaet erkennbar halten.
-    //
-    // DIE EINE QUELLE IST DER SERVER. `GET /api/branding` (JOB 3510) beantwortet genau eine Frage:
-    // „In welchem Erscheinungsbild laeuft diese Instanz?" Der Weg ist bewusst ohne Anmeldung
-    // erreichbar — dieses Fenster faerbt sich, bevor irgendjemand angemeldet ist. Es gibt hier
-    // KEINE gespeicherte Wahl, KEINEN eigenen Schalter und KEINEN zweiten Farbsatz: die beiden
-    // Werte kommen im Vertrag (`marke.farben`), alles Weitere ist daraus GERECHNET.
-    //
-    // WARUM DIE WURZELVARIABLEN UND NICHT NEUE REGELN: Der Stilblock oben ist die Kopie der
-    // Werkbank-Palette; jede Regel darunter greift ueber `var(--…)`, und mega43 haelt genau das
-    // fest. Wird eine Variable an der Wurzel ueberschrieben, wirkt die Marke ueberall dort, wo
-    // heute der Funke wirkt — und wird sie WEGGENOMMEN, steht wieder exakt der Wert aus `:root`.
-    // Das ist der ganze Beweis fuer „Ausschalten stellt den vorherigen Look wieder her": es bleibt
-    // keine Markenregel stehen, die noch matchen koennte. Ein zweiter Farbsatz im Stilblock waere
-    // dagegen genau die zweite Wahrheit, gegen die mega43 steht.
-    //
-    // DIE ABLEITUNG IST DIE DES WEBS, ZIFFER FUER ZIFFER (apps/web/src/styles/marke.css):
-    //   · `--brand`      = die belegte Markenfarbe selbst (#0578b7).
-    //   · `--brand-text` und `--brand-deep` = 0,8 × jeder Kanal (#046092). Der Markenwert selbst
-    //     traegt als TEXT auf Papier nur 4,36:1 und fiele unter AA — dieselbe Falle wie mega62 D.
-    //   · `--ink`        = die zweite belegte Farbe, der dunkle Schriftzug (#161417). Sie traegt
-    //     die Ueberschriften; auf Papier misst sie 17,3:1, auf Karte 18,3:1.
-    //   · `--shadow-primary` = derselbe Knopfschein wie bisher, nur in der Markenfarbe.
-    // WAS AUSDRUECKLICH NICHT ANGEFASST WIRD: `--pos-*`, `--warn-*` und jede andere Signalfarbe.
-    // Eine Warnung bleibt gelb, ein Fehler rot — Bedeutung ist keine Marke.
-    //
-    // DER ABRUF: einmal beim Laden, danach beim Sichtbarwerden, beim Fokus und in einer stets neu
-    // gestellten Frist — alle drei durch DIESELBE Drosselung von einem Abruf je Minute. Die Frist
-    // ist die wichtigste der drei: ein Aufgabenfenster, das waehrend der Vorfuehrung offen daneben
-    // steht, erzeugt gar kein Ereignis (BENs Befund an JOB 3511, dort im Kopf von `brandTheme.ts`).
-    //
-    // UND SIE IST AUSDRUECKLICH KEIN `setInterval`. Dieses Fenster haelt FRISTEN, keinen Takt —
-    // eine Hauszusage, die an zwei Stellen gemessen wird: der Quelltext darf das Wort nicht
-    // enthalten (word-addin.test.ts, „Poll-Lifecycle: sequenziell (kein Interval)"), und ka3
-    // misst zur Laufzeit, dass es nie gerufen wird. Der Grund ist derselbe wie beim Anmeldepoll:
-    // ein Intervall feuert weiter, waehrend ein Abruf noch laeuft, und legt Aufrufe uebereinander.
-    // Die naechste Frist wird deshalb erst NACH dem jeweiligen Blick gestellt; es gibt immer genau
-    // eine offene, nie zwei.
-    // Faellt ein Abruf aus, passiert NICHTS: der zuletzt bekannte Stand bleibt sichtbar, es gibt
-    // keine Meldung, und das Fenster bleibt voll bedienbar (LEHREN §7).
     var KW_MARKE_PFAD = "/api/branding";
     var KW_MARKE_ABSTAND_MS = 60000;
     /** Der Abtoenungsfaktor der texttragenden Markentoene — 0.8, wie in `styles/marke.css`. */
@@ -96,6 +22,24 @@
     var kwMarkeAussehen = null;
     var kwMarkeLetzterAbruf = Number.NEGATIVE_INFINITY;
     var kwMarkeLaeuft = false;
+    var kwMarkeGeneration = 0;
+    var kwMarkeVerlassen = false;
+    var kwMarkeSystem = typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+    function kwMarkeFarbwelt(stand) {
+      var wahl = stand.farbwelt;
+      return ["fjord", "kupfer", "iris", "bluetenpapier", "kobalt"].indexOf(wahl) !== -1 ? wahl : "fjord";
+    }
+
+    function kwMarkeHelligkeit() {
+      var html = document.documentElement;
+      var wahl = html.getAttribute("data-word-theme");
+      var farbweltDunkel = html.getAttribute("data-farbwelt") === "kobalt";
+      var dunkel = wahl === "system" ? Boolean(kwMarkeSystem && kwMarkeSystem.matches)
+        : wahl === "dark" || (wahl !== "light" && farbweltDunkel);
+      html.setAttribute("data-word-scheme", dunkel ? "dark" : "light");
+    }
 
     /** Die drei Kanaele eines 6-stelligen Hexwerts — oder `null`, wenn es keiner ist. */
     function kwMarkeKanaele(hex) {
@@ -138,8 +82,11 @@
     /** Den Stand auf die Flaeche schreiben — oder sie vollstaendig zurueckgeben. */
     function kwMarkeAnwenden(stand) {
       var wurzel = document.documentElement.style;
+      document.documentElement.setAttribute("data-farbwelt", kwMarkeFarbwelt(stand));
+      kwMarkeHelligkeit();
       var bild = document.getElementById("kw-marke-logo");
       if (!kwMarkeGueltig(stand)) {
+        document.documentElement.removeAttribute("data-office-brand");
         for (var i = 0; i < KW_MARKE_TOKEN.length; i += 1) {
           wurzel.removeProperty(KW_MARKE_TOKEN[i]);
         }
@@ -151,6 +98,7 @@
         }
         return;
       }
+      document.documentElement.setAttribute("data-office-brand", stand.profil);
       var primaer = kwMarkeKanaele(stand.marke.farben.primaer);
       var schrift = kwMarkeKanaele(stand.marke.farben.schrift);
       var tief = kwMarkeAbgetoent(primaer, KW_MARKE_ABTOENUNG);
@@ -177,8 +125,9 @@
      * Auftrag waere dann Arbeit ohne Wirkung.
      */
     function kwMarkeKennung(stand) {
-      if (!kwMarkeGueltig(stand)) { return "aus"; }
+      if (!kwMarkeGueltig(stand)) { return kwMarkeFarbwelt(stand) + "|aus"; }
       return [
+        kwMarkeFarbwelt(stand),
         stand.profil,
         stand.marke.farben.primaer,
         stand.marke.farben.schrift,
@@ -226,10 +175,16 @@
       if (!erzwingen && jetzt - kwMarkeLetzterAbruf < KW_MARKE_ABSTAND_MS) { return; }
       kwMarkeLaeuft = true;
       kwMarkeLetzterAbruf = jetzt;
-      var fertig = function () { kwMarkeLaeuft = false; };
-      fetch(KW_MARKE_PFAD, { credentials: "include" })
+      var generation = kwMarkeGeneration;
+      var fertig = function () {
+        kwMarkeLaeuft = false;
+        if (generation !== kwMarkeGeneration) { kwMarkeHolen(true); }
+      };
+      fetch(KW_MARKE_PFAD, { credentials: "include", cache: "no-store" })
         .then(function (antwort) { return antwort && antwort.ok ? antwort.json() : null; })
-        .then(function (stand) { kwMarkeUebernehmen(stand); fertig(); }, fertig);
+        .then(function (stand) {
+          if (generation === kwMarkeGeneration) { kwMarkeUebernehmen(stand); }
+        }).then(fertig, fertig);
     }
 
     /** Die naechste Frist stellen — immer genau eine offene, gestellt NACH dem letzten Blick. */
@@ -240,14 +195,31 @@
       }, KW_MARKE_ABSTAND_MS);
     }
 
-    // Anschluss. Drei Anlaesse, eine Drosselung — und der erste Abruf blockiert nichts.
-    if (typeof document !== "undefined" && document.getElementById("kw-marke-logo")) {
+    function kwMarkeZurueck() {
+      var frisch = kwMarkeVerlassen;
+      kwMarkeVerlassen = false;
+      if (frisch) { kwMarkeGeneration += 1; }
+      kwMarkeHolen(frisch);
+    }
+
+    if (typeof document !== "undefined" &&
+        (document.getElementById("kw-marke-logo") || document.documentElement.hasAttribute("data-farbwelt"))) {
+      kwMarkeHelligkeit();
       document.addEventListener("visibilitychange", function () {
-        // Nur das SICHTBARWERDEN zaehlt; beim Wegschalten hat ein Abruf keinen Adressaten.
-        if (!document.hidden) { kwMarkeHolen(false); }
+        if (document.hidden) { kwMarkeVerlassen = true; }
+        else { kwMarkeZurueck(); }
       });
       if (typeof window !== "undefined" && window.addEventListener) {
-        window.addEventListener("focus", function () { kwMarkeHolen(false); });
+        window.addEventListener("blur", function () { kwMarkeVerlassen = true; });
+        window.addEventListener("focus", kwMarkeZurueck);
+        window.addEventListener("kw-office-kontowechsel", function () {
+          kwMarkeGeneration += 1;
+          kwMarkeHolen(true);
+        });
+        window.addEventListener("kw-office-darstellung", kwMarkeHelligkeit);
+        if (kwMarkeSystem && kwMarkeSystem.addEventListener) {
+          kwMarkeSystem.addEventListener("change", kwMarkeHelligkeit);
+        }
       }
       if (typeof setTimeout === "function") { kwMarkeFristStellen(); }
       kwMarkeHolen(true);

@@ -56,7 +56,13 @@ it.each([
       expect(result.headers["cache-control"]).toBe("no-cache");
       expect(result.body).toContain(`name="kw-loaded-version" content="${version}"`);
       expect(result.body).not.toContain("__KW_FASSUNG__");
-      for (const asset of ["minimal.js", "minimal-funktionen.js", "minimal.css"]) {
+      for (const asset of [
+        "minimal.js",
+        "minimal-funktionen.js",
+        "minimal.css",
+        "/farbwelten.css",
+        "marke.js",
+      ]) {
         expect(result.body).toContain(`${asset}?v=${version}`);
       }
       expect(result.headers.etag).toBe(
@@ -74,6 +80,28 @@ it.each([
     }
   },
 );
+
+it("beide Word-Dialoge laden den gemeinsamen Firmenstand mit der Word-Fassung", async () => {
+  const app = Fastify();
+  try {
+    await registerWebStatic(app, join(process.cwd(), "apps/web/public"));
+    for (const datei of ["anmeldung.html", "quellrueckkehr.html"]) {
+      const antwort = await app.inject({ method: "GET", url: `/word-addin/${datei}` });
+      expect(antwort.statusCode).toBe(200);
+      expect(antwort.body).toContain(`/farbwelten.css?v=${KLARA_TASKPANE_FASSUNG}`);
+      expect(antwort.body).toContain(`marke.js?v=${KLARA_TASKPANE_FASSUNG}`);
+      expect(antwort.body).not.toContain("__KW_FASSUNG__");
+    }
+    const stil = await app.inject({
+      method: "GET",
+      url: `/farbwelten.css?v=${KLARA_TASKPANE_FASSUNG}`,
+    });
+    expect(stil.statusCode).toBe(200);
+    expect(stil.headers["content-type"]).toContain("text/css");
+  } finally {
+    await app.close();
+  }
+});
 
 it("UI-MIN: eine fehlende Begleitung wird als 404 ausgeliefert", async () => {
   const dir = mkdtempSync(join(tmpdir(), "word-ui-min-missing-"));

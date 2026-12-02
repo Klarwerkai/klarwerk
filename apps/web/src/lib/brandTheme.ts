@@ -63,6 +63,17 @@ export const BRANDING_ADMIN_PFAD = "/admin/branding";
 export const BRANDING_MINDESTABSTAND_MS = 60_000;
 
 export type BrandProfil = "advisor" | null;
+export type Farbwelt = "fjord" | "kupfer" | "iris" | "bluetenpapier" | "kobalt";
+
+export function istFarbwelt(wert: unknown): wert is Farbwelt {
+  return (
+    wert === "fjord" ||
+    wert === "kupfer" ||
+    wert === "iris" ||
+    wert === "bluetenpapier" ||
+    wert === "kobalt"
+  );
+}
 
 export interface BrandFarben {
   readonly primaer: string;
@@ -77,6 +88,7 @@ export interface BrandMarke {
 
 /** Die Antwort von `GET /api/branding` und `PUT /api/admin/branding` — identisch geformt. */
 export interface BrandingStand {
+  readonly farbwelt?: Farbwelt;
   readonly profil: BrandProfil;
   readonly aktiv: boolean;
   readonly version: number;
@@ -96,11 +108,15 @@ type DocumentLike = {
     setAttribute(name: string, value: string): void;
     removeAttribute(name: string): void;
   };
+  querySelector?(selector: string): { setAttribute(name: string, value: string): void } | null;
   addEventListener(typ: string, hoerer: () => void): void;
 };
 
 type FensterLike = {
   document?: DocumentLike;
+  getComputedStyle?: (element: DocumentLike["documentElement"]) => {
+    getPropertyValue(name: string): string;
+  };
   addEventListener?: (typ: string, hoerer: () => void) => void;
   // Der Rückgabewert bleibt bewusst `unknown`: im Browser ist es eine Zahl, in node ein `Timeout`.
   // Diese Datei hält den Takt für die Lebensdauer der Anwendung und beendet ihn nie — sie braucht
@@ -150,6 +166,10 @@ export async function ladeBranding(): Promise<BrandingStand> {
     }
     throw fehler;
   }
+}
+
+export function setzeFarbwelt(farbwelt: Farbwelt): Promise<BrandingStand> {
+  return api.put<BrandingStand>(BRANDING_ADMIN_PFAD, { farbwelt });
 }
 
 export function setzeBranding(wunsch: BrandingWunsch): Promise<BrandingStand> {
@@ -210,9 +230,22 @@ export function uebernimmBranding(stand: BrandingStand): void {
   for (const melden of zuhoerer) {
     melden();
   }
-  const doc = fenster().document;
+  const g = fenster();
+  const doc = g.document;
   if (!doc) {
     return;
+  }
+  doc.documentElement.setAttribute(
+    "data-farbwelt",
+    istFarbwelt(stand.farbwelt) ? stand.farbwelt : "fjord",
+  );
+  // Browserrahmen und native WebKit-Titelleiste lesen dieselbe Seitenfarbe wie die Webfläche.
+  const meta = doc.querySelector?.('meta[name="theme-color"]');
+  if (meta && g.getComputedStyle) {
+    const kanaele = g.getComputedStyle(doc.documentElement).getPropertyValue("--fw-page").trim();
+    if (kanaele) {
+      meta.setAttribute("content", `rgb(${kanaele.split(/\s+/).join(", ")})`);
+    }
   }
   if (markeAktiv(stand) && stand.profil !== null) {
     doc.documentElement.setAttribute(BRAND_ATTRIBUT, stand.profil);

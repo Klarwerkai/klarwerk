@@ -27,6 +27,7 @@ import { useKoVersions, useQuellrevision } from "../api/hooks";
 import type { KoVersionSnapshot, QuellrevisionInhalt } from "../api/types";
 import { eindeutigeZitatstelle, markiereFundstelle } from "../lib/belegstelle";
 import { formatKoTimestamp } from "../lib/koDates";
+import { PRODUKTWISSEN_SPACE } from "../lib/produktwissen";
 import { quellabschnitteAus } from "../lib/quellabschnitt";
 import { useAuthorName } from "../lib/useAuthorName";
 import { workflowWissensquelle } from "../lib/workflowWissensquelle";
@@ -74,11 +75,13 @@ function satzumfeld(knoten: Text, versatz: number, davor: boolean, wurzel: HTMLE
 }
 
 function Fassungswortlaut({
+  handbuch,
   aussage,
   html,
   zitat,
   meldeTreffer,
 }: {
+  handbuch: boolean;
   aussage: string;
   html: string | null;
   zitat: string;
@@ -120,9 +123,13 @@ function Fassungswortlaut({
       >
         {aussage}
       </p>
-      <div ref={koerperRef}>
+      <div ref={koerperRef} className={handbuch ? "handbuch-lesetext" : undefined}>
         {html ? (
-          <SanitizedHtml html={html} className="prose-kw mt-2 text-[13px] text-muted" />
+          <SanitizedHtml
+            html={html}
+            className="prose-kw mt-2 text-[13px] text-muted"
+            lesehuellen={handbuch}
+          />
         ) : null}
       </div>
     </>
@@ -318,6 +325,7 @@ function Fassungskarte({
         {zitat && zeitzeile}
         <Fassungswortlaut
           key={`${satz.koId}:${satz.version}`}
+          handbuch={ko.spaceId === PRODUKTWISSEN_SPACE}
           aussage={ko.statement}
           html={ko.bodyHtml ?? null}
           zitat={zitat}

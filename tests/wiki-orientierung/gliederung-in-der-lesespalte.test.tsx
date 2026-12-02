@@ -371,8 +371,15 @@ async function mountAn(adresse: string): Promise<void> {
     root.render(baum(adresse));
     await flush();
   });
-  await act(flush);
-  await act(flush);
+  // BibliothekLesen wird beim ersten Öffnen dynamisch geladen. Auf das sichtbare
+  // Ergebnis warten, damit der Messpunkt unabhängig von der Übersetzungsdauer ist.
+  const ende = Date.now() + 4500;
+  while (!container.querySelector('[data-testid="bib-text"]') && Date.now() < ende) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+  }
+  expect(container.querySelector('[data-testid="bib-text"]')).toBeTruthy();
 }
 
 const mount = (): Promise<void> => mountAn("/wissen/ko-1");

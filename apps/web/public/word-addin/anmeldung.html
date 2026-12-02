@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" data-farbwelt="fjord">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -44,35 +44,38 @@
     behauptete eine Fassung, die niemand gesetzt hat. Gemessen: S4a in dialogseite.test.ts.
   -->
   <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <link rel="stylesheet" href="/farbwelten.css?v=__KW_FASSUNG__" />
   <style>
-    :root { color-scheme: light dark; }
+    :root { color-scheme: light; }
+    :root[data-farbwelt="kobalt"] { color-scheme: dark; }
     body {
       margin: 0; padding: 28px 22px; font-family: "Segoe UI", system-ui, sans-serif;
-      font-size: 14px; line-height: 1.5; color: #1f2430; background: #fff;
+      font-size: 14px; line-height: 1.5; color: rgb(var(--fw-ink)); background: rgb(var(--fw-page));
     }
     h1 { margin: 0 0 4px; font-size: 18px; }
     p { margin: 0 0 14px; }
-    .muted { color: #5a6270; font-size: 13px; }
+    .muted { color: rgb(var(--fw-muted)); font-size: 13px; }
     label { display: block; margin: 0 0 4px; font-weight: 600; font-size: 13px; }
     input {
       width: 100%; box-sizing: border-box; padding: 9px 10px; margin: 0 0 12px;
-      border: 1px solid #c3c9d4; border-radius: 8px; font-size: 14px; background: #fff;
-      color: #1f2430;
+      border: 1px solid rgb(var(--fw-rule)); border-radius: 8px; font-size: 14px; background: rgb(var(--fw-surface));
+      color: rgb(var(--fw-ink));
     }
     button {
       padding: 10px 18px; border: 0; border-radius: 10px; font-size: 13.5px; cursor: pointer;
-      background: #2f5bd7; color: #fff; font-weight: 600;
+      background: rgb(var(--fw-accent)); color: rgb(var(--fw-on-accent)); font-weight: 600;
     }
-    button.ghost { background: transparent; color: #2f5bd7; border: 1px solid #2f5bd7; }
+    button.ghost { background: transparent; color: rgb(var(--fw-accent)); border: 1px solid rgb(var(--fw-accent)); }
     button[disabled] { opacity: .55; cursor: default; }
     .status { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; font-size: 13px; }
-    .status.warn { background: #fdf3e3; color: #6b4a08; }
-    .status.err { background: #fdecec; color: #7a1f1f; }
-    .status.ok { background: #e9f6ec; color: #17512a; }
+    .status.warn { background: light-dark(#fdf3e3, #3a2e14); color: light-dark(#6b4a08, #f0c46e); }
+    .status.err { background: light-dark(#fdecec, #512c35); color: light-dark(#7a1f1f, #ffc0c9); }
+    .status.ok { background: light-dark(#e9f6ec, #224434); color: light-dark(#17512a, #a8e3be); }
     .hidden { display: none; }
     .sprachen { margin-top: 18px; }
-    .sprachen button { background: transparent; color: #5a6270; border: 0; padding: 4px 6px; font-weight: 400; }
+    .sprachen button { background: transparent; color: rgb(var(--fw-muted)); border: 0; padding: 4px 6px; font-weight: 400; }
   </style>
+  <script src="marke.js?v=__KW_FASSUNG__" defer></script>
 </head>
 <body>
   <h1 id="titel"></h1>

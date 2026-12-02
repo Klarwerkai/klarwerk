@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 import { PRODUKTWISSEN_SPACE } from "../../knowledge-object/public";
+import { type Leseausgabe, gueltigeLeseausgabe } from "./produktwissen-lesebilder";
 import type { SpaceFassung, SpacesRepo } from "./spaces";
 
 export const PAKET_BYTES = 60 * 1024 * 1024;
@@ -18,11 +19,13 @@ export interface Artikel {
 export interface Paket {
   schema: 1;
   articles: Artikel[];
+  readingEdition?: Leseausgabe;
 }
 export interface ArtikelIndex {
   key: string;
   id: string;
   featureIds: string[];
+  lesebilder?: true;
 }
 export function artikelId(key: string): string {
   const b = createHash("sha256")
@@ -80,6 +83,10 @@ export function leseFreigegebenesPaket(datei: unknown, digest: string): Paket | 
     keys.add(a.key);
   }
   if (p.articles.some((a) => a.related.some((key: string) => !keys.has(key)))) return;
+  if ("readingEdition" in p) {
+    if (!gueltigeLeseausgabe(p.readingEdition, keys)) return;
+    return { schema: 1, articles: p.articles, readingEdition: p.readingEdition };
+  }
   return { schema: 1, articles: p.articles };
 }
 

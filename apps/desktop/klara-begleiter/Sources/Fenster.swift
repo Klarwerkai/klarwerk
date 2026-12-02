@@ -230,6 +230,23 @@ final class FigurPanel: NSPanel {
         return name
     }
 
+    /// WebKit liefert die Farbe der geladenen Seite, auch nach einem Wechsel im Adminbereich.
+    /// Das eingeklappte Maskottchen braucht weiter einen transparenten Hintergrund.
+    private var gespraechsFarbe: NSColor?
+
+    func uebernimmSeitenfarbe(_ farbe: NSColor?) {
+        gespraechsFarbe = farbe
+        if let rgb = farbe?.usingColorSpace(.sRGB) {
+            let helligkeit = 0.2126 * rgb.redComponent + 0.7152 * rgb.greenComponent + 0.0722 * rgb.blueComponent
+            appearance = NSAppearance(named: helligkeit < 0.5 ? .darkAqua : .aqua)
+        } else {
+            appearance = nil
+        }
+        if styleMask.contains(.titled) {
+            backgroundColor = farbe ?? .windowBackgroundColor
+        }
+    }
+
     /// Schaltet zwischen Figur (randlos, durchsichtig) und Gespräch (Mac-Fenster) um.
     func alsGespraech(_ an: Bool) {
         if an {
@@ -241,7 +258,7 @@ final class FigurPanel: NSPanel {
             title = anzeigeName
             titleVisibility = .visible
             isOpaque = true
-            backgroundColor = .windowBackgroundColor
+            backgroundColor = gespraechsFarbe ?? .windowBackgroundColor
             isMovable = true
             minSize = Self.gespraechMindestgroesse
         } else {
