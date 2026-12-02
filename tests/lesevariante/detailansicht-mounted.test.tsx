@@ -13,6 +13,7 @@
 //   f   Sprachwechsel am GEMOUNTETEN Baum → die Anzeige wechselt ohne Neuladen, die Auswahl
 //                          (der Eintrag in der Adresse) bleibt
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { warteAufLesespalte } from "../support/lesespalte";
 
 const box = vi.hoisted(() => ({
   ko: {} as Record<string, unknown>,
@@ -198,10 +199,7 @@ async function mount(): Promise<void> {
     await flush();
   });
   await act(flush);
-  await vi.waitFor(async () => {
-    await act(flush);
-    expect(container.querySelector('[data-testid="bib-titel"]')).not.toBeNull();
-  });
+  await warteAufLesespalte(container);
 }
 
 /**

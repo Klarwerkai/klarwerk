@@ -26,6 +26,7 @@
 //   deshalb, was der Client daraus macht: die Reihung durch `searchLibrary`/`sortLibrary`. Genau die
 //   ist die Stelle, an der eine übersetzte Anzeige durchschlagen KÖNNTE.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { warteAufLesespalte } from "../support/lesespalte";
 
 import type { KnowledgeObject, Lesevariante, LesevarianteKurz } from "../../apps/web/src/api/types";
 
@@ -291,6 +292,11 @@ async function bibliothek(): Promise<void> {
   await mount(createElement(Library));
 }
 
+async function bibliothekMitLesespalte(): Promise<void> {
+  await bibliothek();
+  await warteAufLesespalte(container);
+}
+
 /** Dieselbe Fläche über die Detailroute `/wissen/:id` (dort steht die Karte aus JOB 3326 davor). */
 async function detail(id: string): Promise<void> {
   await mount(
@@ -301,6 +307,7 @@ async function detail(id: string): Promise<void> {
     ),
     `/wissen/${id}`,
   );
+  await warteAufLesespalte(container);
 }
 
 async function spracheAuf(lang: string): Promise<void> {
@@ -486,7 +493,7 @@ describe("L · Bibliotheksliste", () => {
 // ================================================================================================
 describe("R · Bibliotheks-Lesefläche", () => {
   it("R-a · mit Variante und Sprache DE stehen Titel, Fließtext und der Hinweis-Baustein da", async () => {
-    await bibliothek();
+    await bibliothekMitLesespalte();
     expect(leseTitel()).toBe("Zeta Druckgrenzen");
     expect(leseText()).toContain("Uebersetzter Fliesstext zum Druckartikel.");
     expect(leseText()).not.toContain("Original body of the pressure article.");
@@ -499,7 +506,7 @@ describe("R · Bibliotheks-Lesefläche", () => {
 
   it("R-b · in der Originalsprache (EN) steht das Original OHNE Hinweis", async () => {
     await spracheAuf("en");
-    await bibliothek();
+    await bibliothekMitLesespalte();
     expect(leseTitel()).toBe("Alpha pressure limits");
     expect(leseText()).toContain("Original body of the pressure article.");
     expect(hinweise()).toHaveLength(0);
@@ -512,7 +519,7 @@ describe("R · Bibliotheks-Lesefläche", () => {
   });
 
   it("R-c · ohne Variante steht das Original ohne Hinweis", async () => {
-    await bibliothek();
+    await bibliothekMitLesespalte();
     // Erst der Beleg, dass diese Fläche übersetzt (`ko-alpha` ist vorgewählt) …
     expect(leseTitel()).toBe("Zeta Druckgrenzen");
     // … dann der Eintrag ohne Lieferung: Original, kein Hinweis.
@@ -526,7 +533,7 @@ describe("R · Bibliotheks-Lesefläche", () => {
 
   it("R-d · der Sprachwechsel wirkt live: EN → DE tauscht Titel und Fließtext", async () => {
     await spracheAuf("en");
-    await bibliothek();
+    await bibliothekMitLesespalte();
     expect(leseTitel()).toBe("Alpha pressure limits");
     await spracheAuf("de");
     expect(leseTitel()).toBe("Zeta Druckgrenzen");
@@ -537,7 +544,7 @@ describe("R · Bibliotheks-Lesefläche", () => {
   });
 
   it("R-e · der Umschalter führt zurück zum Original und wieder zurück", async () => {
-    await bibliothek();
+    await bibliothekMitLesespalte();
     const umschalter = container.querySelector('[data-testid="lesevariante-umschalter"]');
     if (!(umschalter instanceof HTMLButtonElement)) {
       throw new Error("Umschalter fehlt");
@@ -559,7 +566,7 @@ describe("R · Bibliotheks-Lesefläche", () => {
   });
 
   it("R-f · das Original bleibt Wahrheit: Bereich und der Weg zur Fragen-Seite hängen am Original", async () => {
-    await bibliothek();
+    await bibliothekMitLesespalte();
     expect(leseTitel()).toBe("Zeta Druckgrenzen");
     // Die Meta-Zeile nennt den Bereich des Objekts — unübersetzt, wie jede andere Tatsache.
     expect(alles()).toContain("Anlage 1");
@@ -576,7 +583,7 @@ describe("R · Bibliotheks-Lesefläche", () => {
 
   it("R-g · scheitert der Abruf, steht das ORIGINAL da — und der Fehlzustand wird benannt", async () => {
     box.fehlerFuer = "ko-alpha";
-    await bibliothek();
+    await bibliothekMitLesespalte();
     expect(leseTitel()).toBe("Alpha pressure limits");
     expect(leseText()).toContain("Original body of the pressure article.");
     expect(hinweise()).toHaveLength(0);
