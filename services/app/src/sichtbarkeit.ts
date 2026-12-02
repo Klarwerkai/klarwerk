@@ -48,6 +48,7 @@
 // in docs/entscheidungen/gesamt-leserechte.md zur Bestätigung.
 import type { Confidentiality } from "../../knowledge-object";
 import { isConfidential, sqlDeletedAtLeer } from "../../knowledge-object/public";
+import { PRODUKTWISSEN_SPACE } from "../../knowledge-object/src/produktwissen-space";
 import { can } from "../../rbac";
 import type { SessionUser } from "./http";
 
@@ -164,6 +165,8 @@ export function darfSehen(user: SessionUser, ko: SichtbarkeitsFakten): boolean {
   if (Array.isArray(leser) && !(user.id.length > 0 && leser.includes(user.id))) {
     return false;
   }
+  if (ko.spaceId === PRODUKTWISSEN_SPACE && ko.confidentiality === "vertraulich" && user.id)
+    return true;
   if (schutzrang(ko.confidentiality) <= freigaberang(user)) {
     return true;
   }
@@ -394,7 +397,7 @@ export function sqlSichtbarkeitFuer(user: SessionUser): SqlSichtbarkeitstrim {
         ` ELSE true END) AND (${schutz} <= ${freigabe}::int` +
         // Zusammenführung (Nacharbeit 23): die Space-Bedingung (main) als UND hinter Quellleser-/
         // Stufenregel — Zeile für Zeile wie `darfSehen`.
-        ` OR ${istAutor})${spaceBedingung})`
+        ` OR (${autor}::text <> '' AND ${spaltenTraeger}.data->>'spaceId' = '${PRODUKTWISSEN_SPACE}' AND ${stufe} = 'vertraulich') OR ${istAutor})${spaceBedingung})`
       );
     },
     params: spaces ? [rang, betrachter, spaces] : [rang, betrachter],

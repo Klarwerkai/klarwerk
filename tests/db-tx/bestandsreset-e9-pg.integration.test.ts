@@ -152,6 +152,8 @@ describe("E9 · Bestandsreset gegen echtes Postgres: Wissen und Papierkorb weg, 
       "KI-Verhaltenskonfiguration und Leitplanken je Fassung mit Herkunftsnachweis; kein KO-Bestand",
     branding_settings: "Einstellung",
     confluence_import_schalter: "Einstellung",
+    produktwissen_installation:
+      "Privates attestiertes Installationspaket und dessen örtliche Leserkonten für eine erneute lokale Materialisierung",
     assist_presets: "Einstellung",
     // produkt:20261013:produktbudget-anwender-admin (PBE-06): bereits gebuchte Kosten bleiben.
     produktbudget: "Einstellung und Nachweis (Produktbudgets samt Buchungen)",

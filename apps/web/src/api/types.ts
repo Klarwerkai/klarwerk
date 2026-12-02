@@ -800,6 +800,7 @@ export interface KnowledgeObject {
   // Bedingung dann weg, statt eine Zahl zu raten.
   metadataRevision?: number;
   version: number;
+  quellautor?: string | null;
   originalAuthor: string;
   author: string;
   // R-0507 / JOB 557: wem das Objekt gehört, wer es geprüft und wer es freigegeben hat

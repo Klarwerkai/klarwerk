@@ -19,6 +19,7 @@
 //     über die Person.
 // Einen Ladezustand gibt es im Dokument nicht: es entsteht erst, wenn die Auflösung fertig ist.
 import type { AuthService } from "../../auth";
+import { importierterKlarname } from "../../knowledge-object/src/herkunft";
 
 /** Kennung → angezeigter Autorentext. Fehlt eine Kennung in der Antwort, gilt die Kennung selbst. */
 export type AutorenNamen = (ids: readonly string[]) => Promise<ReadonlyMap<string, string>>;
@@ -50,12 +51,12 @@ export function autorenNamenAus(
         } else if (geloescht.has(id)) {
           namen.set(id, `Gelöschtes Konto (${autorKurzRef(id)})`);
         } else {
-          namen.set(id, `Unbekannte Person (${autorKurzRef(id)})`);
+          namen.set(id, importierterKlarname(id) ?? `Unbekannte Person (${autorKurzRef(id)})`);
         }
       }
     } catch {
       for (const id of gesucht) {
-        namen.set(id, "Autorenname nicht abrufbar");
+        namen.set(id, importierterKlarname(id) ?? "Autorenname nicht abrufbar");
       }
     }
     return namen;

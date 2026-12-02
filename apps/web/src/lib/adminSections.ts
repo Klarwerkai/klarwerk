@@ -124,6 +124,7 @@ export const ADMIN_DETAILS: readonly AdminDetailZiel[] = [
     labelKey: "betriebdemo.ziel.pakete",
     synonymKeys: ["betriebdemo.ziel.pakete.syn"],
   },
+  { id: "produktwissen", section: "vorfuehrdaten", labelKey: "betriebdemo.produkt.titel" },
   {
     id: "testimporte",
     section: "vorfuehrdaten",

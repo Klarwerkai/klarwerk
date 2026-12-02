@@ -171,11 +171,13 @@ describe("R-0842 · angemeldete Sitzungen werden gebremst", () => {
       "POST /api/reasoner/enrich",
       "POST /api/check-text",
       "POST /api/kos/:id/ai-check",
+      "POST /api/kos/:id/leseuebersetzung",
       "POST /api/help/explain",
       "POST /api/media/analyze",
       "POST /api/media/transcribe",
       // produkt:20261009:referenzki-pruefdienst (REF-02): die erneute Referenzprüfung ruft ein Modell.
       "POST /api/ask/referenzpruefung/:pruefId/erneut",
+      "POST /api/reasoner/referenzpruefung/funktionscheck",
       // BPA-13: die Übergabe eines KI-Auftrags erreicht auf dem API-Weg den gebundenen Anbieter.
       "POST /api/me/klara/gespraeche/:id/ki-auftraege/:jobId/uebergabe",
     ]);

@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
 import type { Role } from "../../auth";
+import { PRODUKTWISSEN_SPACE } from "../../knowledge-object/src/produktwissen-space";
 import { can } from "../../rbac";
 import type { Bereichsmarken } from "./firmenbereich";
 
@@ -551,7 +552,7 @@ export function darfInSpaceSchreiben(
   space: SpaceEingabe & { archiviert?: boolean },
   nutzer: SpaceNutzer,
 ): boolean {
-  if (istArchiviert(space)) {
+  if (("id" in space && space.id === PRODUKTWISSEN_SPACE) || istArchiviert(space)) {
     return false;
   }
   if (space.verantwortlich === nutzer.id) {
@@ -605,11 +606,14 @@ export function zugangswege(
 
 /** Zweck, Mitglieder, Zugang und Ansichten ändern: die Zuständigen oder die Kontoverwaltung. */
 export function darfSpaceBearbeiten(space: SpaceEingabe, nutzer: SpaceNutzer): boolean {
+  if ("id" in space && space.id === PRODUKTWISSEN_SPACE) return false;
   return space.verantwortlich === nutzer.id || can(nutzer.role, "users.manage");
 }
 
 /** Den Space selbst (Name, Zweck, Zuständigkeit) sehen: wer seine Inhalte liest oder ihn verwaltet. */
 export function darfSpaceSehen(space: SpaceEingabe, nutzer: SpaceNutzer): boolean {
+  if ("id" in space && space.id === PRODUKTWISSEN_SPACE)
+    return darfSpaceInhalteLesen(space, nutzer.id);
   return darfSpaceInhalteLesen(space, nutzer.id) || can(nutzer.role, "users.manage");
 }
 

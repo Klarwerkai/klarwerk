@@ -1,8 +1,3 @@
-// Berater-Konzept 04.07. (Stufe 3): Verdrahtung der automatischen Konflikterkennung im App-Root.
-// Hier — und NUR hier — treffen sich knowledge-object (Kandidaten), reasoner („Konfliktprüfung")
-// und conflicts (Anlegen). So bleiben die Modulgrenzen sauber: conflicts kennt weder KO noch Reasoner,
-// es bekommt modul-reine Kerntext-Subjekte + einen judge-Callback. Best-effort: ein Fehler in der
-// Erkennung darf das Einreichen NIE kippen — das KO ist zu diesem Zeitpunkt bereits gespeichert.
 import {
   type ConflictService,
   type DetectSubject,
@@ -16,6 +11,12 @@ import {
   geltungsKollision,
   isConfidential,
 } from "../../knowledge-object";
+// Berater-Konzept 04.07. (Stufe 3): Verdrahtung der automatischen Konflikterkennung im App-Root.
+// Hier — und NUR hier — treffen sich knowledge-object (Kandidaten), reasoner („Konfliktprüfung")
+// und conflicts (Anlegen). So bleiben die Modulgrenzen sauber: conflicts kennt weder KO noch Reasoner,
+// es bekommt modul-reine Kerntext-Subjekte + einen judge-Callback. Best-effort: ein Fehler in der
+// Erkennung darf das Einreichen NIE kippen — das KO ist zu diesem Zeitpunkt bereits gespeichert.
+import { istProduktartikel } from "../../knowledge-object/src/produktwissen-space";
 import { pruefeModellAbbruch } from "../../reasoner";
 import type {
   ConflictJudgeOutcome,
@@ -133,7 +134,10 @@ export function verarbeitungsfreigabe(
         if (!heute || heute.deletedAt) {
           return "model-error";
         }
-        if (isConfidential(heute.confidentiality) && !isConfidential(gelesen.confidentiality)) {
+        if (
+          istProduktartikel(heute) ||
+          (isConfidential(heute.confidentiality) && !isConfidential(gelesen.confidentiality))
+        ) {
           return "confidential";
         }
       }
@@ -162,7 +166,7 @@ export async function unterFreigabe<T>(
 }
 
 export interface ConflictDetectionDeps {
-  ko: KoService;
+  ko: Pick<KoService, "get" | "list">;
   conflicts: ConflictService;
   reasoner: Reasoner;
 }
@@ -190,14 +194,16 @@ export async function detectConflictsForKo(
     const subject = await deps.ko.get(koId);
     // Demo-Beiträge bleiben außen vor (K0-3). Ein VERTRAULICHES Subjekt überspringt die Erkennung
     // NICHT mehr (bens V1): die deterministische Ebene läuft, die Cloud bleibt gate-geschützt draußen.
-    if (!subject || subject.demoSeed) {
+    if (!subject || subject.demoSeed || istProduktartikel(subject)) {
       return coverage; // gar kein Lauf — ehrlich „nichts stand zur Wahl", nicht „gedeckelt"
     }
     // D-AISTATE PAKET 1 (bens V1): vertrauliche Kandidaten bleiben im Pool (gemischte Paare werden
     // verglichen) — die Vertraulichkeits-MARKE (toDetectSubject) sorgt dafür, dass die Cloud sie nie
     // sieht. Konflikte haben keine deterministische Ebene: ein vertrauliches Paar ohne lokales Modell
     // liefert kein Urteil (ehrlicher Status "confidential", kein Konflikt erfunden).
-    const poolObjekte = (await deps.ko.list()).filter((k) => k.id !== koId && !k.demoSeed);
+    const poolObjekte = (await deps.ko.list()).filter(
+      (k) => k.id !== koId && !k.demoSeed && !istProduktartikel(k),
+    );
     const pool = poolObjekte.map(toDetectSubject);
     if (pool.length === 0) {
       return coverage;

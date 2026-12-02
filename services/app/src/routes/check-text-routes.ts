@@ -11,7 +11,13 @@ import type {
   KoService,
   KoStatus,
 } from "../../../knowledge-object";
-import { type JudgeFailure, type Reasoner, imBindungsrahmen } from "../../../reasoner";
+import { istProduktartikel } from "../../../knowledge-object/src/produktwissen-space";
+import {
+  type JudgeFailure,
+  type Reasoner,
+  imBindungsrahmen,
+  sperreAusleitung,
+} from "../../../reasoner";
 import { authorizesCheckText } from "../addon-principal";
 import { addonRateLimit } from "../addon-rate-limit";
 import {
@@ -486,6 +492,10 @@ async function resolveCheckedTextConfidential(
     body.koId.length > 0
   ) {
     const stored = await ko.get(body.koId);
+    if (!stored || istProduktartikel(stored)) {
+      if (!sperreAusleitung()) throw new Error("Missing provenance binding");
+      return true;
+    }
     backstop = { found: stored !== undefined, level: stored?.confidentiality ?? null };
   }
   return classifyProvenanceConfidential(body.source, body.confidentiality, backstop, {

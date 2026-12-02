@@ -102,9 +102,10 @@ import { OFFICE_ABLAGE_SCHEMA } from "./office-ablage";
 import { PRAESENTATION_DATEN_SCHEMA } from "./praesentation-daten-ablage";
 // produkt:20261013:produktbudget-anwender-admin: die Produktbudgets (eine Zeile je Mandant).
 import { PRODUKTBUDGET_SCHEMA } from "./produktbudget";
-import { IMPORT_RUN_SOURCE_SYNC_SCHEMA } from "./quellabgleich-ablage";
 // produkt:20261007:spaces: die Fassungen der Arbeitsräume. Im App-Wurzelverzeichnis wie das
 // Firmenwörterbuch: die Sichtbarkeitsregel (`sichtbarkeit.ts`) liest sie, kein Fachmodul besitzt sie.
+import { PRODUKTWISSEN_SCHEMA } from "./produktwissen";
+import { IMPORT_RUN_SOURCE_SYNC_SCHEMA } from "./quellabgleich-ablage";
 import { SPACES_SCHEMA } from "./spaces";
 import { TEAMASSISTENTEN_SCHEMA } from "./teamassistenten";
 import { TEAMS_SCHEMA } from "./teams";
@@ -346,6 +347,7 @@ export const schemas = [
   // produkt:20261007:spaces: die unveränderlichen Fassungen der Spaces. Additiv und wiederholbar
   // (CREATE TABLE IF NOT EXISTS), ohne Fremdschlüssel, ohne Extension, ohne Seed.
   SPACES_SCHEMA,
+  PRODUKTWISSEN_SCHEMA,
   // PMO-FEA-0003: die freiwilligen Fotos der Live-Wand. Additiv und wiederholbar (CREATE TABLE IF
   // NOT EXISTS), ohne Fremdschlüssel, ohne Extension, ohne Seed; am Ende, weil das die lesbare
   // Ordnung ist.

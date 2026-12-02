@@ -40,6 +40,8 @@
       cancel: "Abbrechen",
       you: "Du",
       sources: "Quellen",
+      sourceAuthor: "Autor",
+      sourceAuthorUnknown: "Autor nicht belegt",
       note: "Als Notiz sichern",
       stop: "Stopp",
       stopped: "Gestoppt. Bereits ausgeführte Schritte werden dadurch nicht zurückgenommen.",
@@ -142,6 +144,8 @@
       cancel: "Cancel",
       you: "You",
       sources: "Sources",
+      sourceAuthor: "Author",
+      sourceAuthorUnknown: "Author not recorded",
       note: "Save as note",
       stop: "Stop",
       working: "Processing question",
@@ -244,6 +248,8 @@
       cancel: "Annuleren",
       you: "Jij",
       sources: "Bronnen",
+      sourceAuthor: "Auteur",
+      sourceAuthorUnknown: "Auteur niet vastgelegd",
       note: "Als notitie opslaan",
       stop: "Stop",
       stopped: "Gestopt. Reeds uitgevoerde stappen worden hiermee niet teruggedraaid.",
@@ -665,16 +671,28 @@
         if (message.quellenAngaben?.length) {
           const details = node("details", "mini-sources");
           details.append(node("summary", "", t("sources")));
+          const autorenzeilen = [];
           for (const source of message.quellenAngaben) {
             const link = node("a", "", source.titel);
-            link.href = config.sourceHref(source.koId);
+            const url = new URL(config.sourceHref(source.koId), root.location.origin);
+            if (Number.isSafeInteger(source.fassung) && source.fassung > 0) {
+              url.searchParams.set("fassung", String(source.fassung));
+              url.searchParams.set("ansicht", "gespeichert");
+            }
+            link.href = url.href;
             link.target = "_blank";
             link.rel = "noopener";
             details.append(
               link,
               node("span", "", source.fassung === null ? "" : ` · v${source.fassung}`),
             );
+            const element = node("span", "mini-meta");
+            details.append(element);
+            autorenzeilen.push({ id: source.koId, fassung: source.fassung, element });
           }
+          details.addEventListener("toggle", () => {
+            if (details.open) root.wordZeigeQuellenautoren?.(autorenzeilen, t);
+          });
           article.append(details);
         }
         if (message.von === "klara") {

@@ -1,0 +1,104 @@
+import { expect, it, vi } from "vitest";
+import { assembleServices, buildApp, inMemoryRepos } from "../../services/app/src/build-app";
+import { artikelId } from "../../services/app/src/produktwissen";
+import { arbeitswegBeobachtung } from "../../services/app/src/vormachen-arbeitswege";
+import { fixture, sha } from "./fixture";
+
+vi.mock("../../services/app/src/produktwissen-freigabe", async () => ({
+  ATLAS_PAKET_SHA256: (await import("./fixture")).sha,
+}));
+
+it("answers a private reader with a versioned verbatim passage, without generating a model answer, recording a question or leaking after revocation", async () => {
+  vi.stubEnv("KLARWERK_PRODUKTWISSEN_OWNER_EMAIL", "owner@atlas-fixture.example");
+  vi.stubEnv("KLARWERK_PRODUKTWISSEN_OWNER_ID", undefined);
+  const services = assembleServices(inMemoryRepos());
+  const app = buildApp(services);
+  const personal = {
+    scope: "product-handbook",
+    mode: "retrieval-only",
+    locale: "en",
+    question: "What is the Orchid orbit calibration?",
+  };
+  const normal = vi.spyOn(services.ask, "ask");
+  const outbound = vi
+    .spyOn(globalThis, "fetch")
+    .mockRejectedValue(new Error("Unexpected network call"));
+  try {
+    async function account(email: string, name: string) {
+      const password = "Local-fixture-approval-2026";
+      const registration = await services.auth.register({ email, name, password });
+      if (!registration.approved) await services.auth.approveUser(registration.id, "test");
+      const login = await app.inject({
+        method: "POST",
+        url: "/api/auth/login",
+        payload: { email, password },
+      });
+      expect(login.statusCode).toBe(200);
+      return { id: registration.id, headers: { authorization: `Bearer ${login.json().token}` } };
+    }
+    const owner = await account("owner@atlas-fixture.example", "Fixture Author");
+    const reader = await account("reader@fixture.test", "Reader");
+    for (const [method, suffix, payload] of [
+      ["PUT", "/paket", { datei: fixture }],
+      ["POST", "/laden", { offset: 0, sha }],
+    ] as const) {
+      const res = await app.inject({
+        method,
+        url: `/api/admin/produktwissen${suffix}`,
+        headers: owner.headers,
+        payload,
+      });
+      expect(res.statusCode).toBe(200);
+    }
+    const ask = (headers: typeof owner.headers, payload: object = personal) =>
+      app.inject({ method: "POST", url: "/api/ask", headers, payload });
+    const access = (revision: number, konten: string[]) =>
+      app.inject({
+        method: "PUT",
+        url: "/api/admin/produktwissen/leser",
+        payload: { revision, konten },
+        headers: owner.headers,
+      });
+    expect((await ask(reader.headers)).json()).toEqual({ passage: null });
+    expect((await access(1, [reader.id])).statusCode).toBe(200);
+    const res = await ask(reader.headers);
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["cache-control"]).toContain("no-store");
+    expect(res.json().passage).toMatchObject({
+      id: artikelId("fixture.pump"),
+      titel: "Orchid fixture",
+      version: 1,
+      zitat: "Orbit calibration is purple.",
+      autor: "Fixture Author",
+    });
+    expect(
+      (
+        await ask(reader.headers, {
+          ...personal,
+          question: "Which Orchid telescope orbits Neptune?",
+        })
+      ).json(),
+    ).toEqual({ passage: null });
+    expect((await ask(reader.headers, { ...personal, mode: undefined })).statusCode).toBe(400);
+    expect((await ask(reader.headers, { ...personal, zweitmeinung: true })).statusCode).toBe(400);
+    expect(
+      arbeitswegBeobachtung({
+        methode: "POST",
+        route: "/api/ask",
+        kopf: { "x-klarwerk-host": "klarwerk_web" },
+        rumpf: personal,
+        parameter: {},
+        antwort: res.body,
+      }),
+    ).toBeNull();
+    expect((await access(2, [])).statusCode).toBe(200);
+    expect((await ask(reader.headers)).json()).toEqual({ passage: null });
+    expect(normal).not.toHaveBeenCalled();
+    expect(outbound).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+    normal.mockRestore();
+    outbound.mockRestore();
+    await app.close();
+  }
+}, 30000);

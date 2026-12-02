@@ -7,6 +7,8 @@ import {
   sendInternalError,
   sprache,
 } from "../../auth";
+import { bindeProduktwissenSicht } from "../../knowledge-object/src/produktwissen-anfrage";
+import { PRODUKTWISSEN_SPACE } from "../../knowledge-object/src/produktwissen-space";
 import { type Permission, can } from "../../rbac";
 import { sichereBetriebsantwort } from "./betriebsantworten";
 import { dienstSitzungsnutzer } from "./dienst-schluessel";
@@ -309,9 +311,67 @@ export function sendError(reply: FastifyReply, error: unknown): void {
   sendInternalError(reply);
 }
 
+// Grant the reserved space only on local library surfaces. Unlisted routes, including
+// newly installed integrations, cannot take an article into a model or connector.
+// Match Fastify's registered route rather than any client-supplied URL.
+const lokaleProduktwissenWege = new Set([
+  "GET /api/produktwissen/artikel",
+  "GET /api/kos",
+  "GET /api/kos/:id",
+  "GET /api/kos/:id/versions",
+  "GET /api/kos/:id/evidence",
+  "GET /api/kos/:id/provenance",
+  "GET /api/kos/:id/beziehungen",
+  "GET /api/kos/:id/neighbors",
+  "GET /api/library/search",
+  "GET /api/library/export",
+  "GET /api/library/images",
+  "GET /api/graph",
+  "GET /api/spaces",
+  "GET /api/spaces/:id",
+  "GET /api/spaces/:id/artikel",
+  "GET /api/spaces/kontext/artikel/:koId",
+  "GET /api/spaces/artikel",
+  "GET /api/audit",
+  "GET /api/audit/export",
+  "GET /api/audit/seite",
+  "GET /api/audit/verify",
+  "POST /api/kos/:id/leseuebersetzung",
+  "POST /api/admin/produktwissen/laden",
+]);
+async function produktwissenSpacesDerRoute(
+  request: FastifyRequest,
+  user: SessionUser,
+  istEigentuemer?: (id: string) => Promise<boolean>,
+): Promise<SessionUser> {
+  if (!user.spaceLesbar?.has(PRODUKTWISSEN_SPACE)) return user;
+  const weg = `${request.method} ${request.routeOptions?.url}`;
+  if (lokaleProduktwissenWege.has(weg)) return user;
+  const body = request.body as Record<string, unknown> | null;
+  if (
+    weg === "PUT /api/kos/:id" &&
+    (body?.action === "revise" || body?.action === "revise-release") &&
+    (await istEigentuemer?.(user.id))
+  )
+    return user;
+  if (
+    weg === "POST /api/ask" &&
+    body?.mode === "retrieval-only" &&
+    body.scope === "product-handbook"
+  )
+    return user;
+  return {
+    ...user,
+    spaceLesbar: new Set([...user.spaceLesbar].filter((s) => s !== PRODUKTWISSEN_SPACE)),
+  };
+}
+
 export function makeGuards(
   auth: AuthService,
-  opts: { spaceLesbar?: SpaceLesbarQuelle } = {},
+  opts: {
+    spaceLesbar?: SpaceLesbarQuelle;
+    istProduktwissenEigentuemer?: (id: string) => Promise<boolean>;
+  } = {},
 ): Guards {
   const requireUser = async (
     request: FastifyRequest,
@@ -348,7 +408,13 @@ export function makeGuards(
     // produkt:20261011:peter-p14 (K6/K7): der Rechtekontext DIESER Antwort — der Client verwirft
     // seine Inhaltsabfragen, sobald er sich ändert (Rolle, Mitgliedschaft, Freigabeniveau, Konto).
     reply.header(RECHTEKONTEXT_KOPF, rechtekontextStempel(sitzung));
-    return sitzung;
+    const lesesitzung = await produktwissenSpacesDerRoute(
+      request,
+      sitzung,
+      opts.istProduktwissenEigentuemer,
+    );
+    bindeProduktwissenSicht(request, lesesitzung.spaceLesbar);
+    return lesesitzung;
   };
 
   const requirePermission = async (

@@ -14,6 +14,7 @@ import { useAiAvailable } from "../../lib/useAiAvailable";
 import { AiGeneratedNotice } from "../AiGeneratedNotice";
 import { AiModelInfo } from "../AiModelInfo";
 import { AiUnavailableHint } from "../AiUnavailableHint";
+import { Quellenautor } from "../Quellenautor";
 import { AntwortText } from "../start/AntwortText";
 
 // ==================================================================================================
@@ -185,7 +186,8 @@ function AntwortLauf({
                   {t("lib.antwort.quellen")}
                 </span>
                 {result.sources.map((id, i) => {
-                  const titel = bestand.find((k) => k.id === id)?.title;
+                  const quelle = bestand.find((k) => k.id === id);
+                  const titel = quelle?.title;
                   return (
                     <button
                       key={id}
@@ -196,6 +198,7 @@ function AntwortLauf({
                       className="rounded-pill border border-hairline bg-surface px-2 py-0.5 text-[11px] font-semibold text-text hover:border-ink/30"
                     >
                       {`${i + 1} · ${titel ?? t("lib.antwort.quelleN", { n: i + 1 })}`}
+                      {quelle && <Quellenautor koId={id} fassung={quelle.version} />}
                     </button>
                   );
                 })}

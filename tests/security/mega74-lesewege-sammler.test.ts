@@ -1095,6 +1095,10 @@ const REGISTER: Record<string, Eintrag> = {
   // --- Der Hauptlesepfad (Block B) ---------------------------------------------------------
   "GET /api/kos": { urteil: "PRAEDIKAT", grund: "Block B — Liste gefiltert." },
   "GET /api/kos/:id": { urteil: "PRAEDIKAT", grund: "Block B — 404 statt Objekt." },
+  "POST /api/kos/:id/leseuebersetzung": {
+    urteil: "PRAEDIKAT",
+    grund: "Aktueller und zitierter Stand vor und nach der Übersetzung mit darfSehen gebunden.",
+  },
   "GET /api/kos/:id/versions": { urteil: "PRAEDIKAT", grund: "Block B — Voll-Snapshots." },
   "GET /api/kos/:id/evidence": { urteil: "PRAEDIKAT", grund: "Block B — Belegzitate." },
   "GET /api/evidence": { urteil: "PRAEDIKAT", grund: "Block B — Index je Trägerobjekt aufgelöst." },
@@ -2549,6 +2553,31 @@ const REGISTER: Record<string, Eintrag> = {
   "GET /api/branding": {
     urteil: "KEIN_KO_INHALT",
     grund: "JOB 3510 — Erscheinungsbild der Instanz (branding-routes.ts), kein Bestand.",
+  },
+  "GET /api/admin/produktwissen": {
+    urteil: "KEIN_KO_INHALT",
+    grund:
+      "produktwissen-routes: Nur der gebundene Eigentümer erhält Installationsmetadaten und die Kontenauswahl.",
+  },
+  "PUT /api/admin/produktwissen/paket": {
+    urteil: "KEIN_KO_INHALT",
+    grund:
+      "produktwissen-routes: Nur der Eigentümer hinterlegt die attestierte Datei. Die Antwort enthält ausschließlich SHA und Anzahl.",
+  },
+  "PUT /api/admin/produktwissen/leser": {
+    urteil: "KEIN_KO_INHALT",
+    grund:
+      "produktwissen-routes: Der an die Installation gebundene Eigentümer weist aktive lokale Konten zu; die Antwort bestätigt den Schreibvorgang.",
+  },
+  "POST /api/admin/produktwissen/laden": {
+    urteil: "KEIN_KO_INHALT",
+    grund:
+      "produktwissen-routes: Das geprüfte Paket wird als vertrauliche Artikel gebucht; nur Fortschritt und Zähler werden zurückgegeben.",
+  },
+  "GET /api/produktwissen/artikel": {
+    urteil: "PRAEDIKAT",
+    grund:
+      "produktwissen-routes: Nur aktuell freigegebene und für das Sitzungskonto lesbare Artikel des geschlossenen Produktspaces erscheinen im Linkindex.",
   },
   "PUT /api/admin/branding": {
     urteil: "KEIN_KO_INHALT",
@@ -4714,6 +4743,16 @@ const AUSGAENGE: Record<string, Ausgangseintrag> = {
     grund:
       "Geräte-Push: send akzeptiert nur ein PushAbo, prüft den Endpunkt und sendet POST mit body leer; VAPID-Ausweis, TTL und Urgency sind Transportdaten. Der angemeldete Client lädt die Inhalte selbst, kein Wissensobjektinhalt im Versand.",
   },
+  "services/app/src/artikeluebersetzung.ts::uebersetzeImLesedienst#1": {
+    urteil: "AUFTRAGSVERARBEITER",
+    grund:
+      "Ein authentifizierter POST übergibt einen berechtigten Klartextabschnitt an den privaten Übersetzungsdienst. Im Betrieb ist ausschließlich der feste Unix-Socket vorgesehen, auf dem Entwicklungsgerät steht Loopback für die Probe bereit. Weiterleitungen sind gesperrt. Vor der Antwort prüft die Route die Leserechte an der aktuellen und der angefragten Fassung erneut.",
+  },
+  "services/app/src/artikeluebersetzung.ts::leseSocketAntwort#1": {
+    urteil: "AUFTRAGSVERARBEITER",
+    grund:
+      "Der lokale Übersetzer erhält einen leseberechtigten Artikelabschnitt und die Zielsprache. Der Produktionsaufrufer verwendet den festgelegten Unix-Socket. Die HTTP-Anfrage sendet den Rumpf an /translate und akzeptiert ausschließlich Status 200.",
+  },
   "services/media/src/transcriber.ts::zeitAnfrage#1": {
     urteil: "AUFTRAGSVERARBEITER",
     grund:
@@ -6323,6 +6362,61 @@ describe("A5 G15 · Kalibrierung des echten Erklaerpfads", () => {
 });
 
 describe("A5 G15 · vorhandener gemeinsamer Pfadleser", () => {
+  it("bindet die Notizprüfung im Prüfzweig an das Erstellrecht, die angefragte Notiz und ihre Fassung", () => {
+    const datei = "services/app/src/routes/klara-wissen-routes.ts";
+    const original = LIES_AUS_DEM_BAUM(datei);
+    const schluessel = "POST /api/me/klara/notizen/:id/wissen/pruefen";
+    function vertrag(text: string) {
+      const funde = erhebeDatei(datei, text).funde.filter((f) => f.schluessel === schluessel);
+      if (funde.length !== 1) return null;
+      const aufrufe = funde[0]?.ausgefuehrteAufrufe ?? [];
+      const argumente = (name: string) =>
+        aufrufe
+          .filter((c) => c.expression.getText() === name)
+          .map((c) => c.arguments.map((a) => a.getText()));
+      const pruefungen = aufrufe.filter((c) => c.expression.getText() === "dienst.pruefe");
+      const pruefzweig = pruefungen.map((c) => {
+        for (let n: ts.Node | undefined = c; n?.parent; n = n.parent) {
+          if (ts.isIfStatement(n.parent) && n.parent.thenStatement === n)
+            return n.parent.expression.getText();
+        }
+        return null;
+      });
+      return {
+        rechte: argumente("guards.requirePermission"),
+        pruefung: argumente("dienst.pruefe"),
+        pruefzweig,
+      };
+    }
+    const signatur = {
+      rechte: [['"ko.create"', "req", "reply"]],
+      pruefung: [
+        [
+          "u",
+          "req.params.id",
+          'sprache === "en" || sprache === "nl" ? sprache : "de"',
+          "x.fassung",
+        ],
+      ],
+      pruefzweig: ['weg === "pruefen"'],
+    };
+    expect(vertrag(original)).toEqual(signatur);
+    const mutationen = [
+      ["              x.fassung,", ""],
+      ["              x.fassung,", "              x.ziel,"],
+      ['if (weg === "pruefen") {', 'if (weg === "vorschau") {'],
+      ['["vorschau", "pruefen", "uebernehmen"]', '["vorschau", "uebernehmen"]'],
+    ] as const;
+    for (const [von, nach] of mutationen) {
+      expect(original.split(von)).toHaveLength(2);
+      expect(vertrag(original.replace(von, nach)), von).not.toEqual(signatur);
+    }
+    const guard = 'guards.requirePermission("ko.create", req, reply)';
+    const leserecht = original.replaceAll(guard, 'guards.requirePermission("ko.read", req, reply)');
+    expect(vertrag(leserecht)?.rechte).toEqual([['"ko.read"', "req", "reply"]]);
+    expect(vertrag(leserecht)).not.toEqual(signatur);
+  });
+
   it("bindet fuenf echte Aufrufstellen an dreizehn ganze Funds und bewahrt Legacy sowie failclosed Grenzen", () => {
     const bild = (fund: Fund) => ({
       ...fund,
@@ -6428,7 +6522,7 @@ describe("A5 G15 · vorhandener gemeinsamer Pfadleser", () => {
         datei: "services/app/src/routes/klara-wissen-routes.ts",
         methode: "POST",
         aufruf:
-          'app.post<{\n        Params: { id: string };\n        Body: { fassung?: unknown; ziel?: unknown; modus?: unknown };\n      }>(`/api/me/klara/notizen/:id/wissen/${weg}`, async (req, reply) => {\n        const u = await guards.requirePermission("ko.create", req, reply);\n        if (!u) return;\n        try {\n          const x = req.body ?? {};\n          if (weg !== "pruefen" && x.modus === "regelvorschlag")\n            return await dienst.regelvorschlag(u, req.params.id, x, weg === "uebernehmen");\n          if (weg === "vorschau")\n            return await dienst.vorschau(u, req.params.id, x.fassung, wissensZiel(x.ziel));\n          if (weg === "pruefen") {\n            const sprache = req.headers["accept-language"]\n              ?.split(/[-,;]/, 1)[0]\n              ?.trim()\n              .toLowerCase();\n            return await dienst.pruefe(\n              u,\n              req.params.id,\n              sprache === "en" || sprache === "nl" ? sprache : "de",\n            );\n          }\n          return await dienst.uebernehmen(u, req.params.id, x);\n        } catch (e) {\n          fehler(reply, e);\n        }\n      })',
+          'app.post<{\n        Params: { id: string };\n        Body: { fassung?: unknown; ziel?: unknown; modus?: unknown };\n      }>(`/api/me/klara/notizen/:id/wissen/${weg}`, async (req, reply) => {\n        const u = await guards.requirePermission("ko.create", req, reply);\n        if (!u) return;\n        try {\n          const x = req.body ?? {};\n          if (weg !== "pruefen" && x.modus === "regelvorschlag")\n            return await dienst.regelvorschlag(u, req.params.id, x, weg === "uebernehmen");\n          if (weg === "vorschau")\n            return await dienst.vorschau(u, req.params.id, x.fassung, wissensZiel(x.ziel));\n          if (weg === "pruefen") {\n            const sprache = req.headers["accept-language"]\n              ?.split(/[-,;]/, 1)[0]\n              ?.trim()\n              .toLowerCase();\n            return await dienst.pruefe(\n              u,\n              req.params.id,\n              sprache === "en" || sprache === "nl" ? sprache : "de",\n              x.fassung,\n            );\n          }\n          return await dienst.uebernehmen(u, req.params.id, x);\n        } catch (e) {\n          fehler(reply, e);\n        }\n      })',
         pfade: [
           "/api/me/klara/notizen/:id/wissen/vorschau",
           "/api/me/klara/notizen/:id/wissen/pruefen",

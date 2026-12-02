@@ -45,7 +45,7 @@ export interface AuditLeseQuelle {
    * bestandsunabhängige Berechtigung zur vollständigen, nachrechenbaren Kette (R-0613). Fehlt die
    * Angabe oder sagt sie nein, bekommt das Konto immer die Leseransicht.
    */
-  ketteneinsicht?(kontoId: string): boolean;
+  ketteneinsicht?(kontoId: string): boolean | Promise<boolean>;
 }
 
 // ================================================================================================
@@ -138,7 +138,7 @@ async function leselage(
     return { eingeschraenkt: true, verborgen: new Set(), ziele: new Set(), alles: true };
   }
   // Nacharbeit 28 (Ben): die Form entscheidet allein das Konto — VOR jeder Bestandsprüfung.
-  if (user.id.length > 0 && quelle.ketteneinsicht?.(user.id) === true) {
+  if (user.id.length > 0 && (await quelle.ketteneinsicht?.(user.id)) === true) {
     return UNEINGESCHRAENKT;
   }
   // Die Geschichte jedes Objekts aus der Kette: letzter Space, Autor, letzte Stufe — und ob die

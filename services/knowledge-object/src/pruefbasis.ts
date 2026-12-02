@@ -34,6 +34,7 @@
 // (Altbestand) belegt keinen Stand und wird deshalb als überholt gelesen — Abruf und Wiederholung
 // erneuern ihn.
 import { createHash } from "node:crypto";
+import { istProduktartikel } from "./produktwissen-space";
 import type { AiCheck, AiCheckBasis, KnowledgeObject } from "./types";
 
 type BasisQuelle = Pick<
@@ -41,7 +42,8 @@ type BasisQuelle = Pick<
   "version" | "sources" | "attachments" | "category" | "tags" | "asset" | "confidentiality"
 >;
 
-type BestandsEintrag = BasisQuelle & Pick<KnowledgeObject, "id" | "demoSeed" | "deletedAt">;
+type BestandsEintrag = BasisQuelle &
+  Pick<KnowledgeObject, "id" | "demoSeed" | "deletedAt" | "spaceId" | "produktwissenHerkunft">;
 
 function fingerabdruck(teile: readonly unknown[]): string {
   return createHash("sha256").update(JSON.stringify(teile)).digest("hex").slice(0, 32);
@@ -72,7 +74,7 @@ function kontextVon(ko: BasisQuelle): string {
  */
 export function bestandsStempelVon(bestand: readonly BestandsEintrag[]): string {
   const eintraege = bestand
-    .filter((ko) => !ko.deletedAt && !ko.demoSeed)
+    .filter((ko) => !ko.deletedAt && !ko.demoSeed && !istProduktartikel(ko))
     .map((ko) => [ko.id, quelleVon(ko), kontextVon(ko)] as const)
     .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   return fingerabdruck(["bestand", eintraege]);

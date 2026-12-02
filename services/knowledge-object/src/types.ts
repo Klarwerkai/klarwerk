@@ -826,6 +826,8 @@ export interface KnowledgeObject {
   // Feld (Alt-Daten), gilt 0.
   rowVersion?: number;
   originalAuthor: string;
+  /** Whether the imported source supplied its author explicitly. Missing on legacy imports. */
+  importAutorGenannt?: boolean;
   author: string;
   neededValidations: number;
   assignments: string[];
@@ -1064,6 +1066,8 @@ export interface KnowledgeObject {
   // von Prüfer oder Administrator (`setConfidentiality`, unabhängig von `mayDowngrade`). Nur der
   // Entwurfs-Promote setzt sie (Marke `stufeNurAnheben` am Draft); die öffentlichen Schreibrouten
   // verwerfen das Feld. Andere Wissensobjekte behalten die Regel aus SCRUM-509.
+  /** Original server-attested pack and article, retained across later editorial revisions. */
+  produktwissenHerkunft?: { paketSha256: string; artikelSha256: string; schluessel: string };
   stufeNurAnheben?: true;
   // WP-SUBMIT-ASYNC (Pedis R3 21.07.): Status der HINTERGRUND-KI-Prüfung nach dem Einreichen —
   // additiv im JSONB, keine Migration; Altbestand ohne Feld = kein Prüf-Job. Die Ergebnis-Signale

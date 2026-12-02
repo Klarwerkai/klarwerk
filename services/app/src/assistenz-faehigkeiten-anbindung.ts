@@ -6,6 +6,7 @@ import {
   externalSearchAllowed,
 } from "../../external-search";
 import type { Confidentiality } from "../../knowledge-object";
+import { istProduktartikel } from "../../knowledge-object/src/produktwissen-space";
 import { can } from "../../rbac";
 import {
   FaehigkeitsAusfuehrung,
@@ -133,7 +134,7 @@ export function produktKontextPruefung(
       }
       for (const k of kontext) {
         const ko = await deps.wissen.get(k.kennung);
-        if (!ko || !darfSehen(user, ko)) {
+        if (!ko || istProduktartikel(ko) || !darfSehen(user, ko)) {
           return { art: "kontextrecht", text: KEIN_RECHT };
         }
         if (anlass === "ausfuehrung" && String(ko.version) !== k.fassung) {
@@ -172,7 +173,7 @@ export async function ladeKontext(
     const ko = (await deps.wissen.get(kennung)) as
       | (SichtbarkeitsFakten & { version: number; title?: unknown; statement?: unknown })
       | undefined;
-    if (!ko || !darfSehen(user, ko)) {
+    if (!ko || istProduktartikel(ko) || !darfSehen(user, ko)) {
       return null;
     }
     const schutz = (ko.confidentiality ?? null) as Confidentiality | null;

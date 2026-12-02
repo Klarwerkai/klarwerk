@@ -85,9 +85,13 @@ export function Quellverweis({
         <span className="mt-0.5 block text-muted">
           {t("begleiter.vergleich.fassung", { fassung })}
           {quelle &&
+            ` · ${quelle.autor ? t("begleiter.quellenautor.name", { person: name(quelle.autor) }) : t("begleiter.quellenautor.unbekannt")}`}
+          {quelle &&
             ` · ${
               quelle.freigegebenVon
-                ? t("begleiter.vergleich.freigegebenVon", { person: name(quelle.freigegebenVon) })
+                ? t("begleiter.vergleich.freigegebenVon", {
+                    person: quelle.freigegebenVonName ?? name(quelle.freigegebenVon),
+                  })
                 : t("begleiter.vergleich.freigabeUnbekannt")
             }`}
           {freigabeFehlt && ` · ${t("begleiter.vergleich.freigabeUnbekannt")}`}

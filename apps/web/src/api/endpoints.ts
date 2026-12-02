@@ -773,11 +773,23 @@ export const endpoints = {
   ko: {
     list: (f?: KoFilter) => api.get<KnowledgeObject[]>(`/kos${qs(f)}`),
     get: (id: string) => api.get<KnowledgeObject>(`/kos/${id}`),
+    leseuebersetzung: (id: string, fassung: number, sprache: "de" | "en" | "nl", seite: number) =>
+      api.post<{
+        id: string;
+        fassung: number;
+        sprache: string;
+        seite: number;
+        seiten: number;
+        original: boolean;
+        text: string;
+      }>(`/kos/${encodeURIComponent(id)}/leseuebersetzung`, { fassung, sprache, seite }),
     belegfassung: (id: string, fassung: number) =>
       api.get<{
         id: string;
         fassung: number;
         titel: string;
+        autor?: string | null;
+        freigegebenVonName?: string;
         freigegebenVon: string | null;
         freigegebenAm?: string | null;
         aktuellBestaetigteFassung?: number | null;

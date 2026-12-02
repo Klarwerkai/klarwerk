@@ -285,6 +285,10 @@
   @apply hidden;
 }
 /* Formatierung Stufe 2: erhaltene Tabellen aus Import/Paste sauber darstellen (Ränder, Padding). */
+.prose-kw pre {
+  @apply my-3 max-w-full overflow-x-auto rounded-card bg-page p-3 text-sm;
+  white-space: pre;
+}
 .prose-kw table {
   @apply my-2 w-full border-collapse text-[13.5px];
   /* SCHEIBE D-037 (2), soweit reines CSS trägt: die Deckelung wirkt zusammen mit der

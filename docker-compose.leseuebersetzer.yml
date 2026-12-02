@@ -1,0 +1,28 @@
+# Optional private reader for the Compose installation. Merge with docker-compose.prod.yml.
+services:
+  app:
+    environment:
+      KLARWERK_LESEUEBERSETZER: unix
+    group_add:
+      - "${KLARWERK_TRANSLATOR_GID:?Choose a dedicated reader group}"
+    volumes:
+      - "${KLARWERK_TRANSLATOR_DIR:?Mount the dedicated service directory}:/run/klarwerk-translation:ro"
+
+  artikel-uebersetzung:
+    build: ./services/leseuebersetzer
+    restart: unless-stopped
+    network_mode: none
+    user: "65532:${KLARWERK_TRANSLATOR_GID:?Choose a dedicated reader group}"
+    volumes:
+      - "${KLARWERK_TRANSLATOR_DIR:?Mount the dedicated service directory}:/run/klarwerk-translation:ro"
+      - "${KLARWERK_TRANSLATOR_DIR}/socket:/run/klarwerk-translation/socket:rw"
+    labels:
+      traefik.enable: "false"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    mem_limit: 768m
+    cpus: 0.75
+    pids_limit: 64

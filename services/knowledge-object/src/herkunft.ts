@@ -63,3 +63,12 @@ export function herkunftsmerkmaleBeiAnlage(
     ...(eingabe.dokumentHerkunft ? { dokumentHerkunft: eingabe.dokumentHerkunft } : {}),
   };
 }
+
+// Historical receipts store directory IDs and the literal bylines of imported sources in
+// the same field. Preserve a clear multi-word byline without exposing an opaque account ID.
+export function importierterKlarname(wert: string): string | null {
+  const name = wert.trim();
+  return /^\p{L}[\p{L}\p{M}.'’\p{Pd}]*(?:[ \u00a0]+\p{L}[\p{L}\p{M}.'’\p{Pd}]*)+$/u.test(name)
+    ? name
+    : null;
+}

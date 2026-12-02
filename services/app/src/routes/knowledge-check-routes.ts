@@ -2,7 +2,8 @@ import type { FastifyPluginAsync } from "fastify";
 import type { CaptureService } from "../../../capture";
 import type { ConflictService } from "../../../conflicts";
 import { type Confidentiality, type KoService, isConfidential } from "../../../knowledge-object";
-import { type Reasoner, imBindungsrahmen } from "../../../reasoner";
+import { istProduktartikel } from "../../../knowledge-object/src/produktwissen-space";
+import { type Reasoner, imBindungsrahmen, sperreAusleitung } from "../../../reasoner";
 import type { Guards } from "../http";
 import { checkKnowledge } from "../knowledge-check";
 import { sichtbarkeitsfilterFuer } from "../sichtbarkeit";
@@ -62,6 +63,10 @@ async function resolveDraftConfidential(
     body.koId.length > 0
   ) {
     const stored = await ko.get(body.koId);
+    if (!stored || istProduktartikel(stored)) {
+      if (!sperreAusleitung()) throw new Error("Missing provenance binding");
+      return true;
+    }
     backstop = { found: stored !== undefined, level: stored?.confidentiality ?? null };
   }
   // Nur `source:"draft"` trägt eine Entwurfskennung; ein Upload (`transient-document`) ist neuer

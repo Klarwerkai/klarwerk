@@ -12,6 +12,14 @@ describe("KW-STR / NFR-SEC-04: sanitizeHtml", () => {
     expect(sanitizeHtml(html)).toBe(html);
   });
 
+  it("erhält Einrückungen in Codebelegen und trennt den Folgeabsatz im Suchtext", () => {
+    const html = '<pre class="code"><code>start\n  check</code></pre><p>Weiter</p>';
+    const canonical = "<pre><code>start\n  check</code></pre><p>Weiter</p>";
+    expect(sanitizeHtml(html)).toBe(canonical);
+    expect(sanitizeHtml(canonical)).toBe(canonical);
+    expect(htmlToPlainText(canonical)).toBe("start check Weiter");
+  });
+
   it("entfernt script/style/iframe inklusive Inhalt (kein Text-Leak)", () => {
     expect(sanitizeHtml("<p>ok</p><script>alert(1)</script>")).toBe("<p>ok</p>");
     expect(sanitizeHtml("<style>x{color:red}</style><p>ok</p>")).toBe("<p>ok</p>");

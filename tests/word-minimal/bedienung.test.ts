@@ -1030,11 +1030,17 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
               fassung: 1,
               titel: "Guest Wi-Fi separation",
               freigegebenVon: "ada",
+              autor: locale === "nl" ? "Rita de Vries" : "urheber",
             },
           }),
         );
         await page.route("**/api/directory", (route) =>
-          route.fulfill({ json: [{ id: "ada", name: "Ada Quinn" }] }),
+          route.fulfill({
+            json: [
+              { id: "ada", name: "Ada Quinn" },
+              { id: "urheber", name: "Peter Kohnert" },
+            ],
+          }),
         );
         await page.route("**/api/kos/wifi", (route) =>
           route.fulfill({
@@ -1118,6 +1124,9 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
           .getByText("Ada Quinn", { exact: false })
           .first()
           .waitFor();
+        expect(await page.locator("#ask-herkunft").innerText()).toContain(
+          locale === "nl" ? "Rita de Vries" : "Peter Kohnert",
+        );
         await page.locator("#ask-herkunft a").click();
         const quelle = new URL(await page.evaluate<string>("window.__sourceUrl"));
         expect(quelle.pathname).toBe("/word-addin/quellrueckkehr.html");

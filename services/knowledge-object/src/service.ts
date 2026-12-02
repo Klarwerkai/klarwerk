@@ -59,7 +59,6 @@ import {
   type HalbwertszeitVerlaufRepo,
   InMemoryHalbwertszeitVerlauf,
 } from "./halbwertszeit-verlauf";
-// R-1355: die Herkunftsangaben des Wissensobjekts entstehen an genau einer Stelle.
 import { herkunftsmerkmaleBeiAnlage, urheberschaftBeiAnlage } from "./herkunft";
 import {
   type KoMetadataProjection,
@@ -83,6 +82,9 @@ import {
   sameOwnership,
   withRole,
 } from "./ownership";
+import { artikelDerAnfrageLesbar } from "./produktwissen-anfrage";
+// R-1355: die Herkunftsangaben des Wissensobjekts entstehen an genau einer Stelle.
+import { PRODUKTWISSEN_SPACE, istProduktartikel } from "./produktwissen-space";
 // AUFNAHME 20260922: die Basisbindung des Prüfnachweises (Regel und Begründung dort).
 import {
   bestandsStempelVon,
@@ -2611,6 +2613,8 @@ export class KoService {
       attachments?: KoAttachment[];
       sources?: KoSource[];
       initialSpaceId?: string;
+      stableId?: string;
+      produktwissenHerkunft?: NonNullable<KnowledgeObject["produktwissenHerkunft"]>;
       // AUFTRAG-mega20 Block A: der Erzeugungs-Anker. Er steht bewusst in `extras` und NICHT in
       // `CreateKoInput` — sonst könnte ihn die öffentliche Schreibroute durchreichen, und ein
       // Client könnte sich mit einer erratenen Kennung an einen fremden Vorgang hängen. So kann
@@ -2686,7 +2690,7 @@ export class KoService {
       negativwissen,
     );
     const ko: KnowledgeObject = {
-      id: this.genId(),
+      id: extras?.stableId ?? this.genId(),
       title: input.title,
       statement,
       ...(bodyHtml ? { bodyHtml } : {}),
@@ -2714,6 +2718,9 @@ export class KoService {
       // WP-SAMMEL21-FIX (Fix 4): abweichender Wissensträger nur, wenn explizit gesetzt (Import).
       // R-1355: die Regel steht an EINER Stelle (./herkunft.ts) und wird am Quelltext geprüft.
       ...urheberschaftBeiAnlage(input),
+      ...(input.importedVia || input.importCandidateId
+        ? { importAutorGenannt: Boolean(input.originalAuthor?.trim()) }
+        : {}),
       neededValidations: needed,
       assignments: [],
       // JOB 593 (Option A, N5): die kanonische Anlagenkennung entsteht HIER in ihrer Normalform.
@@ -2777,6 +2784,9 @@ export class KoService {
       // AUFTRAG-mega21 Block A: Eigentümer, Inhaltsabdruck und Zustand — s. document-create.ts.
       ...(extras?.createOperation ? { createOperation: extras.createOperation } : {}),
       ...(extras?.quellrechte ? { quellrechte: extras.quellrechte } : {}),
+      ...(extras?.produktwissenHerkunft
+        ? { produktwissenHerkunft: extras.produktwissenHerkunft }
+        : {}),
       ...(extras?.initialSpaceId ? { spaceId: extras.initialSpaceId } : {}),
       createdAt: at,
       history: [{ version: 1, at, author: input.author, note: "erstellt" }],
@@ -3869,6 +3879,11 @@ export class KoService {
       throw new KoError("INVALID_CONFIDENTIALITY", "Ungültige Quellrechte.");
     }
     return this.mutateKo(id, (ko) => {
+      if (ko.spaceId === PRODUKTWISSEN_SPACE)
+        throw new KoError(
+          "INVALID",
+          "Die Rechte dieses Artikels sind an das Produktpaket gebunden.",
+        );
       if (quellrechteVeraltet(ko.quellrechte, next)) {
         return { updated: ko, value: ko };
       }
@@ -4842,7 +4857,8 @@ export class KoService {
     return brauchtPruefstand(ko) ? mitPruefstand(ko) : ko;
   }
 
-  private async lesefassungen(kos: KnowledgeObject[]): Promise<KnowledgeObject[]> {
+  private async lesefassungen(bestand: KnowledgeObject[]): Promise<KnowledgeObject[]> {
+    const kos = bestand.filter(artikelDerAnfrageLesbar);
     if (!kos.some(brauchtPruefstand)) {
       return kos;
     }
@@ -4856,7 +4872,9 @@ export class KoService {
    * keine Route gibt es aus.
    */
   async listMitBestandsabgleich(): Promise<KnowledgeObject[]> {
-    const kos = (await this.repo.list({})).filter((k) => !k.deletedAt && !k.mergedInto);
+    const kos = (await this.repo.list({})).filter(
+      (k) => !k.deletedAt && !k.mergedInto && !istProduktartikel(k),
+    );
     if (!kos.some(brauchtPruefstand)) {
       return kos;
     }
@@ -4889,7 +4907,7 @@ export class KoService {
   async get(id: string, vorInhaltsabruf?: () => void): Promise<KnowledgeObject | undefined> {
     vorInhaltsabruf?.();
     const ko = await this.repo.findById(id);
-    return ko && !ko.deletedAt ? this.lesefassung(ko) : undefined;
+    return ko && !ko.deletedAt && artikelDerAnfrageLesbar(ko) ? this.lesefassung(ko) : undefined;
   }
 
   // D5 (KI aus): die aktuelle Fassung eines (nicht getrashten) Objekts — die Versions-Autorität der
@@ -4909,7 +4927,7 @@ export class KoService {
   // davon nichts weiter als den Zustand aus; Inhalt verlässt den Papierkorb hier nicht.
   async papierkorbFassungVon(id: string): Promise<KnowledgeObject | undefined> {
     const ko = await this.repo.findById(id);
-    return ko?.deletedAt ? ko : undefined;
+    return ko?.deletedAt && artikelDerAnfrageLesbar(ko) ? ko : undefined;
   }
 
   // ==============================================================================================
@@ -5681,7 +5699,10 @@ export class KoService {
   async trashed(): Promise<TrashedKo[]> {
     const all = await this.repo.list({});
     return all
-      .filter((k): k is KnowledgeObject & { deletedAt: string } => Boolean(k.deletedAt))
+      .filter(
+        (k): k is KnowledgeObject & { deletedAt: string } =>
+          Boolean(k.deletedAt) && artikelDerAnfrageLesbar(k),
+      )
       .map((k) => ({
         id: k.id,
         title: k.title,
@@ -7740,6 +7761,8 @@ export class KoService {
   ): Promise<KnowledgeObject> {
     return this.mutateKo(id, (ko) => {
       const vorher = typeof ko.spaceId === "string" ? ko.spaceId : null;
+      if (vorher !== spaceId && (vorher === PRODUKTWISSEN_SPACE || spaceId === PRODUKTWISSEN_SPACE))
+        throw new KoError("INVALID", "Dieser Space ist an das freigegebene Produktpaket gebunden.");
       if (vorher !== erwartet) {
         throw new KoError(
           "SPACE_STAND_VERALTET",
@@ -8563,6 +8586,7 @@ export class KoService {
   // fiele ein quellbeschränktes Objekt hier auf die Stufenregel zurück.
   async papierkorbFakten(id: string): Promise<
     | {
+        spaceId?: string;
         author: string;
         confidentiality: KnowledgeObject["confidentiality"];
         quellrechte: KnowledgeObject["quellrechte"];
@@ -8571,7 +8595,12 @@ export class KoService {
   > {
     const ko = await this.repo.findById(id);
     return ko?.deletedAt
-      ? { author: ko.author, confidentiality: ko.confidentiality, quellrechte: ko.quellrechte }
+      ? {
+          ...(ko.spaceId ? { spaceId: ko.spaceId } : {}),
+          author: ko.author,
+          confidentiality: ko.confidentiality,
+          quellrechte: ko.quellrechte,
+        }
       : undefined;
   }
 
@@ -8948,14 +8977,27 @@ export class KoService {
     input: CreateKoInput,
     reviewer: string,
     record: (ko: KnowledgeObject, tx?: TxContext) => Promise<void | (() => Promise<void>)>,
+    produktArtikel?: {
+      id: string;
+      herkunft: NonNullable<KnowledgeObject["produktwissenHerkunft"]>;
+    },
   ): Promise<KnowledgeObject> {
     const audit = this.audit;
     if (!reviewer.trim() || !audit || !this.ruecknahmeKlammer)
       throw new KoError("INVALID", "Die fachliche Entscheidung kann nicht belegt werden.");
-    const basis = await this.buildCreatedKo({
-      ...input,
-      ownership: { owner: reviewer, reviewers: [], validators: [reviewer] },
-    });
+    const basis = await this.buildCreatedKo(
+      {
+        ...input,
+        ownership: { owner: reviewer, reviewers: [], validators: [reviewer] },
+      },
+      produktArtikel
+        ? {
+            stableId: produktArtikel.id,
+            initialSpaceId: PRODUKTWISSEN_SPACE,
+            produktwissenHerkunft: produktArtikel.herkunft,
+          }
+        : undefined,
+    );
     if (basis.schutzdatenQuarantaene)
       throw new KoError("INVALID", "Der Artikel enthält gesperrte Schutzdaten.");
     let setzeVorschlagZurueck: (() => Promise<void>) | void;
@@ -8979,6 +9021,7 @@ export class KoService {
             target: basis.id,
             payload: {
               koVersion: basis.version,
+              ...(produktArtikel ? { produktwissen: produktArtikel.herkunft } : {}),
               kontoregel: "eigentuemerfreigabe" satisfies Kontoregel,
             },
           },
@@ -9016,7 +9059,7 @@ export class KoService {
   private async require(id: string, tx?: TxContext): Promise<KnowledgeObject> {
     const ko = await this.repo.findById(id, tx);
     // SCRUM-422: getrashte KOs sind für alle normalen Pfade nicht vorhanden.
-    if (!ko || ko.deletedAt) {
+    if (!ko || ko.deletedAt || !artikelDerAnfrageLesbar(ko)) {
       throw new KoError("NOT_FOUND", "Wissensobjekt nicht gefunden.");
     }
     return ko;

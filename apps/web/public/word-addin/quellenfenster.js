@@ -76,6 +76,17 @@ function wordQuellfenster(link, sprache, darfZurueck, zurueck, meldeFehler) {
   });
 }
 
+// Older source receipts carry either a directory ID or a source's literal byline in "autor".
+// Keep a readable byline; unresolved identifiers must never be shown as people's names.
+function wordQuellautorName(wert, konto) {
+  if (konto) return typeof konto.name === "string" ? konto.name.trim() || null : null;
+  if (typeof wert !== "string") return null;
+  const name = wert.trim();
+  return /^\p{L}[\p{L}\p{M}.'’\p{Pd}]*(?:[ \u00a0]+\p{L}[\p{L}\p{M}.'’\p{Pd}]*)+$/u.test(name)
+    ? name
+    : null;
+}
+
 async function wordQuellfreigaben(fassungen) {
   async function lade(pfad) {
     const antwort = await fetch(pfad, { credentials: "include", cache: "no-store" });
@@ -92,13 +103,30 @@ async function wordQuellfreigaben(fassungen) {
       const personen = await verzeichnis;
       const person =
         Array.isArray(personen) && personen.find((p) => p?.id === beleg.freigegebenVon);
+      const autor = Array.isArray(personen) && personen.find((p) => p?.id === beleg.autor);
       return {
         id,
         fassung,
+        autor: wordQuellautorName(beleg.autor, autor),
         titel: beleg.titel,
         demoSeed: beleg.demoSeed === true,
-        person: typeof person?.name === "string" ? person.name : null,
+        person: beleg.freigegebenVonName ?? (typeof person?.name === "string" ? person.name : null),
       };
     }),
   );
+}
+
+/** Resolve one rendered set of references against the versions actually cited. */
+async function wordZeigeQuellenautoren(zeilen, t) {
+  const gebunden = zeilen.filter((z) => Number.isSafeInteger(z.fassung) && z.fassung > 0);
+  if (!gebunden.length) return;
+  const belege = await wordQuellfreigaben(gebunden);
+  for (const [i, zeile] of gebunden.entries()) {
+    if (!zeile.element.isConnected) continue;
+    const beleg = belege[i];
+    if (beleg)
+      zeile.element.textContent = beleg.autor
+        ? ` · ${t("sourceAuthor")}: ${beleg.autor}`
+        : ` · ${t("sourceAuthorUnknown")}`;
+  }
 }

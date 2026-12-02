@@ -1,0 +1,26 @@
+[
+  {
+    "from": "en",
+    "to": "de",
+    "version": "1_3",
+    "sha256": "6cd847f0c06c9c66013e6b0932e07fd54a6d90894659c02bf6c5247b72fb25b1"
+  },
+  {
+    "from": "de",
+    "to": "en",
+    "version": "1_3",
+    "sha256": "becc2b0011f8249fcb89be9ecb75ba0d876b1fab93c28ee6ff0420936897d637"
+  },
+  {
+    "from": "en",
+    "to": "nl",
+    "version": "1_8",
+    "sha256": "91406f040619fb519e16af9c304709e9f3195297e626eec6924d62c7c981a33b"
+  },
+  {
+    "from": "nl",
+    "to": "en",
+    "version": "1_8",
+    "sha256": "f49ac90c5812e0cb86a2858f4cfa61accec8709612728e6f805f0771c9a91e0e"
+  }
+]

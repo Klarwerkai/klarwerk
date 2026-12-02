@@ -1429,6 +1429,7 @@ export const ROUTE_GUARD_MATRIX: Record<string, ExpectedRoute> = {
   // Entwurfsweg prüft zusätzlich dieselbe Sichtbarkeitsregel wie alle Entwurfs-Routen.
   "POST /api/kos/from-document": { protection: "ko.create" },
   // WP-SUBMIT-ASYNC: Retry der Hintergrund-KI-Prüfung — Prüfer-Recht (Knopf auf der Board-Karte).
+  "POST /api/kos/:id/leseuebersetzung": { protection: "ko.read", zeilenrecht: ["darfSehen"] },
   "POST /api/kos/:id/ai-check": { protection: "ko.validate" },
   // + Route prüft Autor-oder-Controller/Admin (Pedi 02.07.)
   "DELETE /api/kos/:id": { protection: "ko.read", zeilenrecht: ["darfSehen"] },
@@ -2388,6 +2389,11 @@ export const ROUTE_GUARD_MATRIX: Record<string, ExpectedRoute> = {
     reason: "Erscheinungsbild der Instanz (Profil, zwei Logofarben, Logopfad); keine Nutzerdaten.",
   },
   // Umschalten ist Verwaltung — dieselbe Schranke wie jeder Weg in admin-routes.ts.
+  "GET /api/admin/produktwissen": { protection: "auth" },
+  "PUT /api/admin/produktwissen/paket": { protection: "auth" },
+  "PUT /api/admin/produktwissen/leser": { protection: "auth" },
+  "POST /api/admin/produktwissen/laden": { protection: "auth" },
+  "GET /api/produktwissen/artikel": { protection: "ko.read", zeilenrecht: ["darfSehen"] },
   "PUT /api/admin/branding": { protection: "users.manage" },
 
   // --- Unternehmensprofil und interne Richtlinien (unternehmen-routes.ts, ADMIN-15) ---

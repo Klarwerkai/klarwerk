@@ -30,6 +30,7 @@ import { formatKoTimestamp } from "../lib/koDates";
 import { quellabschnitteAus } from "../lib/quellabschnitt";
 import { useAuthorName } from "../lib/useAuthorName";
 import { workflowWissensquelle } from "../lib/workflowWissensquelle";
+import { ArtikelLesesprache } from "./ArtikelLesesprache";
 import { Belegtitel } from "./Belegtitel";
 import { SanitizedHtml } from "./SanitizedHtml";
 import { Card } from "./ui";
@@ -133,6 +134,7 @@ export function GespeicherteFassungAnsicht({
   ankerId,
   zitat = "",
   lage,
+  lesewerkzeuge,
   quellinhalt,
   freigabeperson = null,
   freigabezeit = null,
@@ -143,6 +145,7 @@ export function GespeicherteFassungAnsicht({
   freigabeperson?: string | null;
   freigabezeit?: string | null;
   lage: GespeicherteFassungLage;
+  lesewerkzeuge?: ReactNode;
   /** Fehlt er (reine Anzeige), steht bei einer Revision nur ihr Stand, kein Öffnungsweg. */
   quellinhalt?: QuellinhaltPlatz;
 }): JSX.Element {
@@ -173,6 +176,7 @@ export function GespeicherteFassungAnsicht({
     <Fassungskarte
       key={JSON.stringify([satz.koId, satz.version, zitat])}
       satz={satz}
+      lesewerkzeuge={lesewerkzeuge}
       ankerId={ankerId}
       zitat={zitat}
       freigabeperson={freigabeperson}
@@ -196,6 +200,7 @@ function BeschlussFreigabe({ konto }: { konto: string | undefined }) {
 
 function Fassungskarte({
   satz,
+  lesewerkzeuge,
   ankerId,
   zitat,
   freigabeperson,
@@ -203,6 +208,7 @@ function Fassungskarte({
   quellinhalt,
 }: {
   satz: KoVersionSnapshot;
+  lesewerkzeuge?: ReactNode;
   ankerId: string | null;
   zitat: string;
   freigabeperson: string | null;
@@ -296,6 +302,7 @@ function Fassungskarte({
           {t("quellen.fokus.fassung", { version: satz.version })}
         </p>
       )}
+      {lesewerkzeuge}
       <Volltext>
         {zitat && (
           <summary
@@ -519,6 +526,11 @@ export function GespeicherteFassung({
   freigabezeit?: string | null;
 }): JSX.Element {
   const abfrage = useKoVersions(koId);
+  const { t } = useTranslation();
+  const name = useAuthorName();
+  const snapshot = abfrage.data?.find((v) => v.koId === koId && v.version === fassung)?.snapshot;
+  const autor = snapshot?.quellautor !== undefined ? snapshot.quellautor : snapshot?.originalAuthor;
+
   const lage: GespeicherteFassungLage = abfrage.isError
     ? { art: "fehler" }
     : abfrage.data
@@ -532,6 +544,16 @@ export function GespeicherteFassung({
       freigabeperson={freigabeperson}
       freigabezeit={freigabezeit}
       lage={lage}
+      lesewerkzeuge={
+        <>
+          <span className="text-xs text-muted">
+            {autor
+              ? t("begleiter.quellenautor.name", { person: name(autor) })
+              : t("begleiter.quellenautor.unbekannt")}
+          </span>
+          <ArtikelLesesprache key={`${koId}:${fassung}`} koId={koId} fassung={fassung} />
+        </>
+      }
       quellinhalt={(sourceRecordId, gewaehlt) => (
         <DamaligerQuellinhalt koId={koId} sourceRecordId={sourceRecordId} anfangsOffen={gewaehlt} />
       )}

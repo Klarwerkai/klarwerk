@@ -110,11 +110,13 @@ import {
 import { statusSchluessel } from "../../lib/wissensstatus";
 import { workflowWissensquelle } from "../../lib/workflowWissensquelle";
 import { AiAssistBox } from "../AiAssistBox";
+import { ArtikelLesesprache } from "../ArtikelLesesprache";
 import { BodyExtractPanel } from "../BodyExtractPanel";
 import { BodyImageGallery } from "../BodyImageGallery";
 import { BodyTemplateChooser } from "../BodyTemplateChooser";
 import { EditorAttachmentContext } from "../EditorAttachmentContext";
 import { EditorContentQuality } from "../EditorContentQuality";
+import { HandbuchFrage } from "../HandbuchFrage";
 import { HelpTip } from "../HelpTip";
 import { KoRevisionSummary } from "../KoRevisionSummary";
 import { LesevarianteHinweis } from "../LesevarianteHinweis";
@@ -2682,8 +2684,16 @@ export function BibliothekLesen({
   // R-0921 (Ausbau „Datum, Uhrzeit UND Ersteller"): neben der Erstellzeit steht der ERSTELLER —
   // dieselbe Regel wie auf der Validierungskarte (`Validation.tsx`, `originalAuthor` vor `author`).
   // Nach einer Übertragung nennt die „Herkunftskette" (`MehrAbschnitte.tsx`) den neuen Autor.
-  const erstellerId = ko.originalAuthor?.trim() ? ko.originalAuthor : ko.author;
-  const meta = [ko.category, nameOf(erstellerId), erstellt].filter(Boolean).join(" · ");
+  const erstellerId = ko.quellautor !== undefined ? ko.quellautor : ko.originalAuthor?.trim();
+  const meta = [
+    ko.category,
+    erstellerId
+      ? t("begleiter.quellenautor.name", { person: nameOf(erstellerId) })
+      : t("begleiter.quellenautor.unbekannt"),
+    erstellt,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   // package:versionen („Aktuelle Version eindeutig", „Änderungszeit sichtbar"): die Fassung, die
   // gerade gelesen wird, und — ab v2 — wann sie entstand. Die Zeit kommt aus dem letzten
   // Historieneintrag des Dienstes (`naechsteFassung` schreibt ihn mit jeder Revision). Bei v1 ist
@@ -3292,7 +3302,16 @@ export function BibliothekLesen({
           </p>
         ) : null}
         {/* AW06-K02: die Annahme dieser Fassung samt Kontoregel — aus ihrem Beleg, vom Server. */}
-        <AnnahmeZeile annahme={ko.annahme} nameOf={nameOf} />
+        <AnnahmeZeile
+          annahme={ko.annahme}
+          nameOf={(id) =>
+            ko.spaceId === "klarwerk-produktwissen-atlas" &&
+            ko.annahme?.person === "Atlas" &&
+            id === "Atlas"
+              ? "Atlas"
+              : nameOf(id)
+          }
+        />
         {/* Antworten 18/19: die eigene Weisung unmittelbar gültig einstellen (Weisungsbefugnis
             am KONTO, nicht aus der Rolle) und ihre Sichtung durch die benannte Person. */}
         <Weisung ko={ko} angemeldet={user?.id} befugnis={user?.weisungsbefugnis} nameOf={nameOf} />
@@ -3942,6 +3961,8 @@ export function BibliothekLesen({
             {/* JOB 3362: die Kennzeichnung steht ÜBER dem Titel, den sie betrifft — mit dem
                 Umschalter zurück zum Original. Derselbe Baustein wie auf `/wissen/:id` und in
                 keiner zweiten Fassung. Ohne Variante steht hier nichts. */}
+            {ko.spaceId === "klarwerk-produktwissen-atlas" && <HandbuchFrage key={ko.id} />}
+            <ArtikelLesesprache key={`${ko.id}:${ko.version}`} koId={ko.id} fassung={ko.version} />
             {lesevariante ? (
               <LesevarianteHinweis
                 variante={lesevariante}

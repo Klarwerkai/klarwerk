@@ -57,6 +57,7 @@ import {
   leseStelle,
   normalizeUploadLimits,
 } from "../../../knowledge-object";
+import { PRODUKTWISSEN_SPACE } from "../../../knowledge-object/src/produktwissen-space";
 // JOB 3054: `RevalidierungMerkerLeser` ist die SCHREIBFREIE Haelfte desselben Dienstes — sie kommt
 // ueber DIESELBE Modulfassade, keine Kante in `services/lifecycle/src/**`.
 import type { LifecycleService, RevalidierungMerkerLeser } from "../../../lifecycle";
@@ -78,6 +79,7 @@ import {
 // JOB 2009 D2 (H3): der Einstieg, der die PORTS nimmt — nicht das Lesemodell (C1 bleibt gruen).
 import { wissensnetzMetrikFuer } from "../../../wissensnetz";
 import type { AiCheckWorker } from "../ai-check-worker";
+import { leseauftrag, leseseiten, uebersetzeLeseseite } from "../artikeluebersetzung";
 import type { PruefUmfang } from "../detection-cap";
 import { type SemanticPrefilter, indexKoForDuplicatePrefilter } from "../duplicate-detection";
 import {
@@ -1523,6 +1525,19 @@ export function koRoutes(deps: KoRoutesDeps, guards: Guards): FastifyPluginAsync
     };
   }
 
+  function quellautor(stand: KnowledgeObject) {
+    if (stand.importedVia || stand.importCandidateId) {
+      if (
+        stand.importAutorGenannt === false ||
+        (stand.importAutorGenannt === undefined &&
+          stand.originalAuthor ===
+            (stand.history?.find((h) => h.version === 1)?.author ?? stand.author))
+      )
+        return null;
+    }
+    return stand.originalAuthor?.trim() || null;
+  }
+
   async function sichtbaresKoOder404(user: SessionUser, id: string, reply: FastifyReply) {
     const item = await ko.get(id);
     if (!item || !darfSehen(user, item)) {
@@ -1890,6 +1905,7 @@ export function koRoutes(deps: KoRoutesDeps, guards: Guards): FastifyPluginAsync
           const eingaenge = eingaengeFuer(item);
           return {
             ...item,
+            quellautor: quellautor(item),
             ...discloseDisplayStatus(item, eingaenge),
             ...discloseFrische(item, jetzt, eingaenge, gelernt),
             // P14: der Bereich nur in gefilterten Antworten — ungefiltert bleibt der Draht wie er war.
@@ -1898,6 +1914,75 @@ export function koRoutes(deps: KoRoutesDeps, guards: Guards): FastifyPluginAsync
         }),
       );
     });
+
+    app.post<{ Params: { id: string } }>(
+      "/api/kos/:id/leseuebersetzung",
+      async (request, reply) => {
+        reply.header("Cache-Control", "private, no-store");
+        const lesezugriff = () => guards.requirePermission("ko.read", request, reply);
+        const user = await lesezugriff();
+        if (!user) return;
+        const auftrag = leseauftrag(request.body);
+        if (!auftrag) return reply.code(400).send({ error: "BAD_REQUEST" });
+        const { id } = request.params;
+        const { fassung, sprache, seite } = auftrag;
+        async function lesbarerStand(leser: SessionUser) {
+          const aktuell = await ko.get(id);
+          if (
+            !aktuell ||
+            aktuell.deletedAt ||
+            aktuell.schutzdatenQuarantaene ||
+            !darfSehen(leser, aktuell)
+          )
+            return null;
+          const stand =
+            aktuell.version === fassung
+              ? aktuell
+              : (await ko.versionsOf(id)).find(
+                  (v) =>
+                    v.koId === id &&
+                    v.version === fassung &&
+                    v.snapshot.id === id &&
+                    v.snapshot.version === fassung,
+                )?.snapshot;
+          return stand &&
+            !stand.deletedAt &&
+            !stand.schutzdatenQuarantaene &&
+            darfSehen(leser, stand)
+            ? stand
+            : null;
+        }
+        const vorher = await lesbarerStand(user);
+        if (!vorher) return reply.code(404).send({ error: "NOT_FOUND" });
+        const seiten = leseseiten(vorher);
+        const eingabe = seiten[seite - 1];
+        if (!eingabe) return reply.code(400).send({ error: "BAD_REQUEST" });
+        let text: string | null;
+        try {
+          text = eingabe.original
+            ? eingabe.text
+            : await uebersetzeLeseseite(deps.reasoner, user.id, eingabe.text, sprache);
+        } catch {
+          text = null;
+        }
+        const leser = await lesezugriff();
+        if (!leser) return;
+        const nachher = leser.id === user.id ? await lesbarerStand(leser) : null;
+        const ausgabe = nachher && leseseiten(nachher)[seite - 1];
+        if (!ausgabe || ausgabe.text !== eingabe.text || ausgabe.original !== eingabe.original)
+          return reply.code(404).send({ error: "NOT_FOUND" });
+        if (!text) return reply.code(503).send({ error: "LOCAL_TRANSLATION_UNAVAILABLE" });
+        return reply.send({
+          id,
+          fassung,
+          sprache,
+          seite,
+          seiten: seiten.length,
+          original: eingabe.original,
+          text,
+        });
+      },
+    );
 
     app.get<{ Params: { id: string } }>("/api/kos/:id", async (request, reply) => {
       const user = await guards.requirePermission("ko.read", request, reply);
@@ -1945,6 +2030,10 @@ export function koRoutes(deps: KoRoutesDeps, guards: Guards): FastifyPluginAsync
           id: stand.id,
           fassung,
           titel: stand.title,
+          autor: quellautor(stand),
+          ...(stand.spaceId === PRODUKTWISSEN_SPACE && annahme?.person === "Atlas"
+            ? { freigegebenVonName: "Atlas" }
+            : {}),
           ...(stand.demoSeed ? { demoSeed: true } : {}),
           freigegebenVon: annahme?.person ?? null,
           freigegebenAm: annahme?.zeitpunkt ?? null,
@@ -2053,6 +2142,7 @@ export function koRoutes(deps: KoRoutesDeps, guards: Guards): FastifyPluginAsync
         : undefined;
       reply.code(200).send({
         ...item,
+        quellautor: quellautor(item),
         ...(quellen ? { sources: quellen } : {}),
         verifizierung,
         ...(sichtungsKandidaten ? { sichtungsKandidaten } : {}),
@@ -2091,7 +2181,22 @@ export function koRoutes(deps: KoRoutesDeps, guards: Guards): FastifyPluginAsync
         if (!(await sichtbaresKoOder404(user, request.params.id, reply))) {
           return;
         }
-        reply.code(200).send(await ko.versionsOf(request.params.id));
+        const id = request.params.id;
+        const versionen = await ko.versionsOf(id);
+        reply.code(200).send(
+          versionen
+            .filter(
+              (v) =>
+                v.koId === id &&
+                v.snapshot.id === id &&
+                v.snapshot.version === v.version &&
+                darfSehen(user, v.snapshot),
+            )
+            .map((v) => ({
+              ...v,
+              snapshot: { ...v.snapshot, quellautor: quellautor(v.snapshot) },
+            })),
+        );
       } catch (error) {
         sendError(reply, error);
       }

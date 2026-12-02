@@ -4,6 +4,7 @@ export default {
   praefix: "funktionskatalog.",
   legacySchluessel: [],
   de: {
+    "funktionskatalog.article": "Fachartikel öffnen",
     "funktionskatalog.referenceTitle": "Guest Wi-Fi separation · v1",
     "funktionskatalog.original": "Englisches Original anzeigen",
     "funktionskatalog.wording.conflict": "muss",
@@ -95,6 +96,7 @@ export default {
     "funktionskatalog.absent": "Diese Funktion ist im Katalog nicht vorhanden.",
   },
   en: {
+    "funktionskatalog.article": "Open specification",
     "funktionskatalog.referenceTitle": "Guest Wi-Fi separation · v1",
     "funktionskatalog.original": "Show the English original",
     "funktionskatalog.wording.conflict": "must",
@@ -185,6 +187,7 @@ export default {
     "funktionskatalog.absent": "This feature is not in the catalogue.",
   },
   nl: {
+    "funktionskatalog.article": "Specificatie openen",
     "funktionskatalog.referenceTitle": "Guest Wi-Fi separation · v1",
     "funktionskatalog.original": "Engelse brontekst tonen",
     "funktionskatalog.wording.conflict": "moet",

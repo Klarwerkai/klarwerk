@@ -15,6 +15,29 @@ export default {
   praefix: "betriebdemo.",
   legacySchluessel: [],
   de: {
+    "betriebdemo.frage.titel": "Handbuch fragen",
+    "betriebdemo.frage.eingabe": "Frage an das Produkthandbuch",
+    "betriebdemo.frage.suchen": "Suchen",
+    "betriebdemo.frage.sucht": "Belegstelle wird gesucht …",
+    "betriebdemo.frage.fehler": "Die Handbuchsuche ist gerade nicht erreichbar.",
+    "betriebdemo.frage.leer": "Keine passende Belegstelle im freigegebenen Handbuch gefunden.",
+    "betriebdemo.frage.beleg": "Fassung {{fassung}} · Autor der Fassung: {{autor}}",
+    "betriebdemo.frage.unbekannt": "Unbekannt",
+    "betriebdemo.produkt.abweichend":
+      "Abweichende Fassungen oder Artikel im Papierkorb wurden beibehalten ({{count}}).",
+    "betriebdemo.produkt.titel": "Klarwerk-Produktwissen",
+    "betriebdemo.produkt.hinweis":
+      "Das von Atlas freigegebene Paket enthält vertrauliche Bibliotheksartikel von Peter Kohnert. Gewählte Konten erhalten Leserechte für den gesamten Bestand.",
+    "betriebdemo.produkt.datei": "Freigegebene Paketdatei wählen",
+    "betriebdemo.produkt.laden": "{{gesamt}} Artikel in die Bibliothek laden",
+    "betriebdemo.produkt.leser": "Zugriff auf das Produktwissen",
+    "betriebdemo.produkt.speichern": "Leserechte speichern",
+    "betriebdemo.produkt.gespeichert": "Leserechte gespeichert.",
+    "betriebdemo.produkt.importiert": "Paket geprüft und für diese Installation hinterlegt.",
+    "betriebdemo.produkt.fertig": "{{neu}} von {{gesamt}} Artikeln neu angelegt.",
+    "betriebdemo.produkt.fortschritt": "{{aktuell}} von {{gesamt}} Artikeln geprüft.",
+    "betriebdemo.produkt.fehler":
+      "Produktwissen konnte nicht verarbeitet werden. Prüfe Kontozugang und freigegebene Paketdatei.",
     "betriebdemo.ziel.pakete": "Beispiel- und Demopakete",
     "betriebdemo.ziel.pakete.syn":
       "Demopakete, Beispielpakete, Beispieldaten, Advisor, demo packages, sample packages",
@@ -40,6 +63,29 @@ export default {
       "Zum Ausprobieren gibt es das Beispielpaket „Widersprüchliche Aussagen“ in den Einstellungen unter Vorführdaten.",
   },
   en: {
+    "betriebdemo.frage.titel": "Ask the handbook",
+    "betriebdemo.frage.eingabe": "Question about the product handbook",
+    "betriebdemo.frage.suchen": "Search",
+    "betriebdemo.frage.sucht": "Finding a passage …",
+    "betriebdemo.frage.fehler": "Handbook search is temporarily unavailable.",
+    "betriebdemo.frage.leer": "No matching passage in the approved handbook.",
+    "betriebdemo.frage.beleg": "Version {{fassung}} · Version author: {{autor}}",
+    "betriebdemo.frage.unbekannt": "Unknown",
+    "betriebdemo.produkt.abweichend":
+      "Existing revisions or articles in the trash were preserved ({{count}}).",
+    "betriebdemo.produkt.titel": "Klarwerk product knowledge",
+    "betriebdemo.produkt.hinweis":
+      "The pack approved by Atlas contains confidential library articles by Peter Kohnert. Selected accounts can read the entire collection.",
+    "betriebdemo.produkt.datei": "Choose approved pack file",
+    "betriebdemo.produkt.laden": "Load {{gesamt}} library articles",
+    "betriebdemo.produkt.leser": "Product knowledge access",
+    "betriebdemo.produkt.speichern": "Save read access",
+    "betriebdemo.produkt.gespeichert": "Read access saved.",
+    "betriebdemo.produkt.importiert": "Pack verified and stored for this installation.",
+    "betriebdemo.produkt.fertig": "Added {{neu}} new articles out of {{gesamt}}.",
+    "betriebdemo.produkt.fortschritt": "Checked {{aktuell}} of {{gesamt}} articles.",
+    "betriebdemo.produkt.fehler":
+      "Unable to process product knowledge. Check your account access and the approved pack file.",
     "betriebdemo.ziel.pakete": "Sample and demo packages",
     "betriebdemo.ziel.pakete.syn":
       "demo packages, sample packages, sample data, Advisor, Demopakete, Beispielpakete",
@@ -65,6 +111,29 @@ export default {
       "To try it out, the sample package “Contradicting statements” is available in Settings under Demo and sample data.",
   },
   nl: {
+    "betriebdemo.frage.titel": "Vraag het handboek",
+    "betriebdemo.frage.eingabe": "Vraag over het producthandboek",
+    "betriebdemo.frage.suchen": "Zoeken",
+    "betriebdemo.frage.sucht": "Bewijspassage zoeken …",
+    "betriebdemo.frage.fehler": "De handboekzoekfunctie is tijdelijk niet beschikbaar.",
+    "betriebdemo.frage.leer": "Geen passende passage gevonden in het goedgekeurde handboek.",
+    "betriebdemo.frage.beleg": "Versie {{fassung}} · Auteur van deze versie: {{autor}}",
+    "betriebdemo.frage.unbekannt": "Onbekend",
+    "betriebdemo.produkt.abweichend":
+      "Bestaande versies en artikelen in de prullenbak zijn behouden ({{count}}).",
+    "betriebdemo.produkt.titel": "Klarwerk-productkennis",
+    "betriebdemo.produkt.hinweis":
+      "Het door Atlas goedgekeurde pakket bevat vertrouwelijke bibliotheekartikelen van Peter Kohnert. Geselecteerde accounts kunnen de hele verzameling lezen.",
+    "betriebdemo.produkt.datei": "Goedgekeurd pakketbestand kiezen",
+    "betriebdemo.produkt.laden": "{{gesamt}} artikelen in de bibliotheek laden",
+    "betriebdemo.produkt.leser": "Toegang tot productkennis",
+    "betriebdemo.produkt.speichern": "Leesrechten opslaan",
+    "betriebdemo.produkt.gespeichert": "Leesrechten opgeslagen.",
+    "betriebdemo.produkt.importiert": "Pakket gecontroleerd en voor deze installatie opgeslagen.",
+    "betriebdemo.produkt.fertig": "{{neu}} van {{gesamt}} artikelen nieuw toegevoegd.",
+    "betriebdemo.produkt.fortschritt": "{{aktuell}} van {{gesamt}} artikelen gecontroleerd.",
+    "betriebdemo.produkt.fehler":
+      "De productkennis kon niet worden verwerkt. Controleer je accounttoegang en het goedgekeurde pakketbestand.",
     "betriebdemo.ziel.pakete": "Voorbeeld- en demopakketten",
     "betriebdemo.ziel.pakete.syn":
       "demopakketten, voorbeeldpakketten, voorbeeldgegevens, Advisor, demo packages, sample packages",

@@ -126,8 +126,18 @@ function Freigabeperson({ koId, fassung }: { koId: string; fassung: number }): J
       : null;
   return (
     <span className="text-muted">
+      {beleg.data?.id === koId && beleg.data.fassung === fassung && (
+        <>
+          {beleg.data.autor
+            ? t("begleiter.quellenautor.name", { person: name(beleg.data.autor) })
+            : t("begleiter.quellenautor.unbekannt")}
+          {" · "}
+        </>
+      )}
       {freigegebenVon
-        ? t("begleiter.vergleich.freigegebenVon", { person: name(freigegebenVon) })
+        ? t("begleiter.vergleich.freigegebenVon", {
+            person: beleg.data?.freigegebenVonName ?? name(freigegebenVon),
+          })
         : t("begleiter.vergleich.freigabeUnbekannt")}
     </span>
   );

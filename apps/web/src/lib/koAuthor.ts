@@ -1,3 +1,5 @@
+import { importierterKlarname } from "../../../../services/knowledge-object/src/herkunft";
+
 // SCRUM-70 / FR-LIF-04: Vermächtnis-Framing — der Autor ist überall am KO sichtbar.
 // Reiner, DOM-freier Helfer: löst Autor (+ Originalautor bei Transfer) zu Anzeigenamen
 // auf. Keine neue Backend-Logik, keine Transfer-Logik — nur Darstellung.
@@ -144,22 +146,23 @@ export function makeAuthorNameResolver(
     const geloescht = verzeichnis.deleted;
     const geloeschtText = texte.deleted;
     return (uid) => {
-      const name = data.find((eintrag) => eintrag.id === uid)?.name;
+      const konto = data.find((eintrag) => eintrag.id === uid);
       // Ein gepflegter Name gewinnt immer; „gelöscht" ersetzt nur die Auskunft „unbekannt".
-      const fehlt = geloeschtText && geloescht?.has(uid) ? geloeschtText : texte.unknown;
-      return authorDisplayName(uid, name, fehlt);
+      if (konto?.name?.trim()) return konto.name.trim();
+      if (geloescht?.has(uid)) return (geloeschtText ?? texte.unknown)(authorShortRef(uid));
+      return authorDisplayName(uid, konto ? null : importierterKlarname(uid), texte.unknown);
     };
   }
   if (isError) {
-    return () => texte.unavailable();
+    return (uid) => importierterKlarname(uid) ?? texte.unavailable();
   }
   if (isPending) {
-    return () => texte.loading();
+    return (uid) => importierterKlarname(uid) ?? texte.loading();
   }
   // Kein Verzeichnis, kein Laden, kein Fehler — etwa eine abgeschaltete Abfrage. Wir HABEN es
   // nicht, und warum, wissen wir nicht; „nicht abrufbar" ist davon die ehrlichere der beiden
   // Auskünfte. „Lädt noch" wäre hier ein Versprechen auf etwas, das niemand angefordert hat.
-  return () => texte.unavailable();
+  return (uid) => importierterKlarname(uid) ?? texte.unavailable();
 }
 
 export function authorShortRef(uid: string): string {

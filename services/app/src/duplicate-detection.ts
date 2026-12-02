@@ -1,9 +1,3 @@
-// Berater-Konzept Duplikate 04.07. (Stufe D3b): Verdrahtung der automatischen Überschneidungs-
-// Erkennung im App-Root. Hier — und NUR hier — treffen sich knowledge-object (Kandidaten),
-// reasoner („Duplikatprüfung") und conflicts/OverlapService (Anlegen). So bleiben die Modulgrenzen
-// sauber: conflicts kennt weder KO noch Reasoner, es bekommt modul-reine Kerntext-Subjekte + einen
-// judge-Callback. Best-effort: ein Fehler in der Erkennung darf das Einreichen NIE kippen — das KO
-// ist zu diesem Zeitpunkt bereits gespeichert.
 import { createHash } from "node:crypto";
 import {
   DEFAULT_OVERLAP_SETTINGS,
@@ -16,6 +10,13 @@ import {
 } from "../../conflicts";
 import type { EmbeddingProvider, EmbeddingStore } from "../../embedding";
 import { type KnowledgeObject, type KoService, isConfidential } from "../../knowledge-object";
+// Berater-Konzept Duplikate 04.07. (Stufe D3b): Verdrahtung der automatischen Überschneidungs-
+// Erkennung im App-Root. Hier — und NUR hier — treffen sich knowledge-object (Kandidaten),
+// reasoner („Duplikatprüfung") und conflicts/OverlapService (Anlegen). So bleiben die Modulgrenzen
+// sauber: conflicts kennt weder KO noch Reasoner, es bekommt modul-reine Kerntext-Subjekte + einen
+// judge-Callback. Best-effort: ein Fehler in der Erkennung darf das Einreichen NIE kippen — das KO
+// ist zu diesem Zeitpunkt bereits gespeichert.
+import { istProduktartikel } from "../../knowledge-object/src/produktwissen-space";
 import { pruefeModellAbbruch } from "../../reasoner";
 import type { Reasoner } from "../../reasoner";
 import {
@@ -53,7 +54,7 @@ export interface SemanticPrefilter {
 }
 
 export interface DuplicateDetectionDeps {
-  ko: KoService;
+  ko: Pick<KoService, "get" | "list">;
   overlaps: OverlapService;
   reasoner: Reasoner;
   // Pedi 04.07.: einstellbare Anzeige-Schwelle (Admin). Ohne gesetzten Wert gilt der Startwert 0,5.
@@ -88,7 +89,7 @@ export async function detectDuplicatesForKo(
     // R-1107: ein AUFGEGANGENER Artikel (`mergedInto`) ist weder Subjekt noch Kandidat. Sein Inhalt
     // lebt im Führungsartikel weiter; ein neuer Befund „Führungsartikel ⇄ aufgegangener" wäre genau
     // das Paar, das gerade bewusst zusammengeführt wurde.
-    if (!subject || subject.demoSeed || subject.mergedInto) {
+    if (!subject || subject.demoSeed || subject.mergedInto || istProduktartikel(subject)) {
       return coverage; // gar kein Lauf — ehrlich „nichts stand zur Wahl", nicht „gedeckelt"
     }
     const subjectSubject = toDetectSubject(subject);
@@ -101,7 +102,7 @@ export async function detectDuplicatesForKo(
     // R-0194: derselbe Pool speist die Ähnlichkeitsprüfsumme in detectForSubject — Demo-Seed und
     // das Objekt selbst bleiben ihr damit ebenso fern wie dem Trigramm-Rang.
     const poolObjekte = (await deps.ko.list()).filter(
-      (k) => k.id !== koId && !k.demoSeed && !k.mergedInto,
+      (k) => k.id !== koId && !k.demoSeed && !k.mergedInto && !istProduktartikel(k),
     );
     const pool = poolObjekte.map(toDetectSubject);
     if (pool.length === 0) {
@@ -178,7 +179,7 @@ export async function indexKoForDuplicatePrefilter(
   }
   // SCRUM-502: vertrauliche KOs werden NIE eingebettet — der Embedder ist ein externer Kontext (heute
   // Stub, später echt). Kein Vektor, kein Egress. Bestehende Anzeige/Speicherung bleibt unberührt.
-  if (isConfidential(ko.confidentiality)) {
+  if (istProduktartikel(ko) || isConfidential(ko.confidentiality)) {
     return;
   }
   try {
@@ -227,6 +228,7 @@ export function vektorBleibtFuer(ko: KnowledgeObject | undefined): ko is Knowled
     !ko.deletedAt &&
     !ko.mergedInto &&
     !ko.demoSeed &&
+    !istProduktartikel(ko) &&
     !isConfidential(ko.confidentiality)
   );
 }

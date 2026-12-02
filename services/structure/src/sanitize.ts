@@ -16,6 +16,8 @@ const ALLOWED_TAGS = new Set([
   "a",
   "img",
   "blockquote",
+  "pre",
+  "code",
   "div",
   // Formatierung Stufe 2: Tabellen aus Import/Paste ERHALTEN (nicht editieren). Reine Struktur-Tags
   // ohne style/Handler; an Zellen nur colspan/rowspan (numerisch). Sicher — kein XSS-Vektor.
@@ -895,7 +897,7 @@ export function htmlToPlainText(html: string): string {
     teile.push(html.slice(position, start));
     const tag = html.slice(start, ende + 1);
     if (
-      /^<\/(p|h2|h3|li|blockquote|div|caption|figcaption|th|td|tr)>$/i.test(tag) ||
+      /^<\/(p|h2|h3|li|blockquote|div|caption|figcaption|th|td|tr|pre)>$/i.test(tag) ||
       /^<br\s*\/?>$/i.test(tag)
     )
       teile.push(" ");

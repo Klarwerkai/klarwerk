@@ -21,6 +21,7 @@ function makeKo(id: string, title: string, statement: string): KnowledgeObject {
     measures: [],
     tags: [],
     demoSeed: false,
+    confidentiality: "intern",
   } as unknown as KnowledgeObject;
 }
 

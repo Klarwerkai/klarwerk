@@ -88,6 +88,7 @@ describe("Ohne Dokument fragen", () => {
       ];
       const leser = { id: "leser", name: "Aktueller Leser" };
       const pruefer = { id: "pruefer", name: "Mara Berg" };
+      const autor = { id: "ursprung", name: "Peter Kohnert" };
       const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       const aufrufe: string[] = [];
       let gelieferteFassung = 1;
@@ -107,13 +108,14 @@ describe("Ohne Dokument fragen", () => {
           });
         if (url === "/api/auth/status") return Response.json({ needsSetup: false });
         if (url === "/api/auth/me") return Response.json(leser);
-        if (url === "/api/directory") return Response.json([leser, pruefer]);
+        if (url === "/api/directory") return Response.json([leser, pruefer, autor]);
         if (url === "/api/kos/karte?belegfassung=1")
           return Response.json({
             id: "karte",
             fassung: gelieferteFassung,
             titel: "Testkarte",
             freigegebenVon: pruefer.id,
+            autor: autor.id,
             aktuellBestaetigteFassung: 2,
           });
         return new Promise<Response>(() => {});
@@ -172,6 +174,9 @@ describe("Ohne Dokument fragen", () => {
         ).toBe(false);
         const quelle = c.querySelector('[data-testid="klara-quelle"]');
         expect(quelle?.textContent).toContain(i18n.t("klarakontext.fassung", { nr: 1 }));
+        expect(quelle?.textContent).toContain(
+          i18n.t("begleiter.quellenautor.name", { person: autor.name }),
+        );
         expect(quelle?.textContent).toContain(
           i18n.t("begleiter.vergleich.freigegebenVon", { person: pruefer.name }),
         );

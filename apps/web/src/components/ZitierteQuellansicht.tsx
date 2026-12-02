@@ -94,7 +94,10 @@ export function ZitierteQuellansicht({
         fassung={fassung}
         ankerId={ankerId}
         zitat={zitat}
-        freigabeperson={beleg.data.freigegebenVon ? name(beleg.data.freigegebenVon) : null}
+        freigabeperson={
+          beleg.data.freigegebenVonName ??
+          (beleg.data.freigegebenVon ? name(beleg.data.freigegebenVon) : null)
+        }
         freigabezeit={freigabezeit}
       />
       {oeffneAktuellenEintrag ? (

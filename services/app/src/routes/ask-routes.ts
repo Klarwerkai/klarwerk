@@ -53,6 +53,7 @@ import {
   leseFirmenfilter,
 } from "../firmenbereich";
 import { type Guards, type SessionUser, sendError } from "../http";
+import { frageImHandbuch, lesbarerHandbuchartikel } from "../produktwissen-fragen";
 import { rechtekontextStempel } from "../rechtekontext";
 import type { KlaraAufgabe } from "../services/klara-session-service";
 // JOB 1591 D1 (W5): NUR gelesen — das bestehende Praedikat, kein zweites.
@@ -1403,6 +1404,43 @@ function klaraFelderVorhanden(body: Record<string, unknown> | null | undefined):
 }
 
 // Fragen & Wissenslücken (§2.4 / FR-ASK).
+async function handbuchAntwort(
+  deps: AskRouteDeps,
+  guards: Guards,
+  request: FastifyRequest<{ Body: Record<string, unknown> }>,
+  reply: FastifyReply,
+  question: string,
+  locale: "de" | "en" | "nl",
+) {
+  reply.header("Cache-Control", "private, no-store");
+  if (
+    request.body.mode !== "retrieval-only" ||
+    Object.keys(request.body).some((k) => !["scope", "mode", "question", "locale"].includes(k))
+  )
+    return reply.code(400).send({ error: "INVALID_HANDBOOK_REQUEST" });
+  const user = request.askSessionUser;
+  if (request.authContext?.authKind === "addon" || !user)
+    return reply.code(403).send({ error: "FORBIDDEN" });
+  const fund = await frageImHandbuch(deps.ko, user, question, locale);
+  if (!fund) return reply.send({ passage: null });
+  const personen = await deps.personen?.erreichbarkeit([fund.autor]);
+  const objekt = await deps.ko.get(fund.id);
+  // Read the account/space grant again immediately before returning this private quotation.
+  const jetzt = await guards.requireUser(request, reply);
+  if (!jetzt) return;
+  if (
+    !objekt ||
+    objekt.version !== fund.version ||
+    jetzt.id !== user.id ||
+    !can(jetzt.role, "ko.read") ||
+    !lesbarerHandbuchartikel(jetzt, objekt)
+  )
+    return reply.send({ passage: null });
+  return reply.send({
+    passage: { ...fund, autor: personen?.namen.get(fund.autor) ?? null },
+  });
+}
+
 export function askRoutes(deps: AskRouteDeps, guards: Guards): FastifyPluginAsync {
   const ask = deps.ask;
   return async (app) => {
@@ -1561,6 +1599,8 @@ export function askRoutes(deps: AskRouteDeps, guards: Guards): FastifyPluginAsyn
               : { nachpruefung: () => guards.requirePermission("ko.read", request, reply) }),
           });
         const auth = request.authContext;
+        if (request.body.scope === "product-handbook")
+          return handbuchAntwort(deps, guards, request, reply, question, locale);
         if (auth?.authKind === "addon") {
           // Aufnahme gesamt-integrations-api (R-0688) × R-0700: ein Schlüsselzugang — Klara- wie
           // DIENST-Schlüssel — bekommt hier ausschließlich den engen Zweig (validiertes Wissen, kein

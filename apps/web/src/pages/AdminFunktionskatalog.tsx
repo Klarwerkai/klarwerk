@@ -24,6 +24,7 @@ import type {
 } from "../../../../services/app/src/funktionskatalog/vertrag";
 import { api } from "../api/client";
 import { GuardedLink, useGuardedNavigate } from "../app/NavGuardContext";
+import { HandbuchFrage } from "../components/HandbuchFrage";
 import { Modal } from "../components/Modal";
 import texte from "../texte/funktionskatalog";
 import { AdminFunktionskarte } from "./AdminFunktionskarte";
@@ -111,6 +112,18 @@ function KatalogDetail({
   gruppe,
 }: { eintrag: KatalogEintrag; sprache: KatalogSprache; gruppe: string }): JSX.Element {
   const { t } = useTranslation();
+  const artikel = useQuery({
+    queryKey: ["produktwissen", "artikel"],
+    queryFn: () =>
+      api.get<{ articles: { id: string; featureIds: string[] }[] }>("/produktwissen/artikel"),
+    retry: false,
+    gcTime: 0,
+    refetchOnMount: "always",
+  });
+  const ziel =
+    artikel.isSuccess && artikel.isFetchedAfterMount && !artikel.isFetching
+      ? artikel.data.articles?.find((a) => a.featureIds.includes(e.id))
+      : undefined;
   const schritte = [
     { label: "input", wert: e.input[sprache], Icon: ScanLine },
     { label: "action", wert: e.title[sprache], Icon: Workflow },
@@ -125,6 +138,13 @@ function KatalogDetail({
         </span>
       </div>
       <p className="leading-relaxed">{e.description[sprache]}</p>
+      {ziel && <HandbuchFrage />}
+      {ziel && (
+        <GuardedLink to={`/wissen/${encodeURIComponent(ziel.id)}`} className={knopf}>
+          <BookOpen size={16} aria-hidden="true" />
+          {t("funktionskatalog.article")}
+        </GuardedLink>
+      )}
       <section>
         <h3 className="mb-2 font-semibold">{t("funktionskatalog.flow")}</h3>
         <ol className="grid gap-3 sm:grid-cols-3">

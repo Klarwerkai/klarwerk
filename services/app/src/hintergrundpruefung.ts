@@ -1,3 +1,11 @@
+import { randomUUID } from "node:crypto";
+import type { AuditEntry, AuditFilter, AuditInput } from "../../audit";
+import {
+  type AiCheckBasis,
+  type KnowledgeObject,
+  inSchutzdatenQuarantaene,
+  nurBestandAbweichend,
+} from "../../knowledge-object";
 // ================================================================================================
 // AUFNAHME 20260922 · gesamt-pruefung-hintergrund — NACHHOLEN UND LAUFENDER ABGLEICH.
 // ================================================================================================
@@ -53,14 +61,7 @@
 // ohne Prüfvermerk (Import ohne angeforderte Prüfung, R-0145), Objekte in Schutzdaten-Quarantäne
 // (R-0658), vertraulich gesperrte Läufe (`confidential` — dort hilft nur eine andere Modellwahl) und
 // im Abgleich die Vorführdaten (K0-3).
-import { randomUUID } from "node:crypto";
-import type { AuditEntry, AuditFilter, AuditInput } from "../../audit";
-import {
-  type AiCheckBasis,
-  type KnowledgeObject,
-  inSchutzdatenQuarantaene,
-  nurBestandAbweichend,
-} from "../../knowledge-object";
+import { istProduktartikel } from "../../knowledge-object/src/produktwissen-space";
 import { ModelCapacityError } from "../../reasoner";
 import {
   AI_CHECK_JOB_TIMEOUT_MS,
@@ -165,7 +166,7 @@ function zeitpunkt(ko: KnowledgeObject): number {
 /** Welche Arbeit steht für dieses Objekt an? `null` = keine. Rein. */
 export function hintergrundArt(ko: KnowledgeObject, nowMs: number): Art | null {
   const vermerk = ko.aiCheck;
-  if (!vermerk || inSchutzdatenQuarantaene(ko)) {
+  if (!vermerk || istProduktartikel(ko) || inSchutzdatenQuarantaene(ko)) {
     return null;
   }
   if (vermerk.status === "failed") {

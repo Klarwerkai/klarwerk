@@ -19,6 +19,8 @@ const ALLOWED_TAGS = new Set([
   "a",
   "img",
   "blockquote",
+  "pre",
+  "code",
   "div",
   // Formatierung Stufe 2: Tabellen aus Import/Paste ERHALTEN (nicht editieren). Reine Struktur-Tags
   // ohne style/Handler; an Zellen nur colspan/rowspan (numerisch). Sicher — kein XSS-Vektor.
@@ -553,7 +555,7 @@ export function capCaptionHtml(html: string, max: number): string {
 export function htmlToPlainText(html: string): string {
   return decodeHtmlEntities(
     html
-      .replace(/<\/(p|h2|h3|li|blockquote|div|caption|figcaption|th|td|tr)>/gi, " ")
+      .replace(/<\/(p|h2|h3|li|blockquote|div|caption|figcaption|th|td|tr|pre)>/gi, " ")
       .replace(/<br\s*\/?>/gi, " ")
       .replace(/<[^>]*>/g, ""),
   )

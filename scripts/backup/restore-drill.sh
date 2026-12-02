@@ -513,6 +513,7 @@ PFLICHTTABELLEN=(
   veroeffentlichung_zustellungen
   bestandsreset_laeufe
   spaces_fassungen
+  produktwissen_installation
   livewall_fotos
   interaktions_gedaechtnis
   interaktions_gedaechtnis_loeschungen

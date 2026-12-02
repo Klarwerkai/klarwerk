@@ -13,6 +13,7 @@ import {
 import { useSession } from "../../app/AuthContext";
 import { zitatFragment } from "../../lib/belegstelle";
 import { gespeicherteFassungHref } from "../../lib/objektbezug";
+import { Quellenautor } from "../Quellenautor";
 import { eingabestil, kartenstil } from "../teamassistenten/teamKontext";
 import { Button, Field } from "../ui";
 import { schrittIcon } from "./SchrittEditor";
@@ -289,6 +290,8 @@ export function WorkflowVorgang({
                     href={gespeicherteFassungHref(qu.id, qu.version) + zitatFragment(qu.auszug)}
                   >
                     {t("workflows.nameVersion", { name: qu.titel, v: qu.version })}
+                    {" · "}
+                    <Quellenautor koId={qu.id} fassung={qu.version} />
                   </a>
                 )),
               )}
@@ -395,6 +398,8 @@ function Verlauf({ l, person }: { l: Lauf; person: (id: string) => string }) {
                       href={gespeicherteFassungHref(qu.id, qu.version) + zitatFragment(qu.auszug)}
                     >
                       {t("workflows.nameVersion", { name: qu.titel, v: qu.version })}
+                      {" · "}
+                      <Quellenautor koId={qu.id} fassung={qu.version} />
                     </a>
                     <blockquote>{qu.auszug}</blockquote>
                   </div>

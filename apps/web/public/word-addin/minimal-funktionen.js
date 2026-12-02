@@ -134,6 +134,7 @@
             node("p", "", run.antwort.text),
           );
           if (run.antwort.quellen.length) result.append(node("h3", "", t("sources")));
+          const autorenzeilen = [];
           for (const source of run.antwort.quellen) {
             const link = node("a", "mini-inline", `${source.titel} · v${source.version}`);
             const url = new URL(source.href, root.location.origin);
@@ -145,8 +146,11 @@
             link.href = url.href;
             link.target = "_blank";
             link.rel = "noopener noreferrer";
-            result.append(link);
+            const element = node("span", "mini-meta");
+            result.append(link, element);
+            autorenzeilen.push({ id: source.id, fassung: source.version, element });
           }
+          void root.wordZeigeQuellenautoren?.(autorenzeilen, t);
         } catch (error) {
           if (!stampGilt(stamp) || !result.isConnected) return;
           if ([403, 404, 409].includes(error.status)) {

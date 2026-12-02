@@ -119,6 +119,28 @@ describe("Funktionskatalog der Verwaltung", () => {
     await verlauf(stand, -1);
     expect(ergebnisse()).toHaveLength(2);
   });
+  it("öffnet nur den Bibliotheksartikel der gewählten, lesbaren Funktion", async () => {
+    ohneNetz({
+      "/api/admin/funktionen": katalog,
+      "/api/produktwissen/artikel": {
+        articles: [
+          { id: "anderer-artikel", featureIds: ["word-0"] },
+          { id: "kalender-artikel", featureIds: ["kalender"] },
+        ],
+      },
+    });
+    await oeffne(`${pfad}&funktion=kalender`);
+    const dialog = stand.container.querySelector("[data-katalog-dialog]");
+    expect(dialog?.querySelector('a[href="/wissen/kalender-artikel"]')).toBeTruthy();
+    expect(dialog?.querySelector('a[href="/wissen/anderer-artikel"]')).toBeNull();
+  });
+  it("zeigt für einen nicht freigegebenen Leser keinen vertraulichen Artikelverweis", async () => {
+    ohneNetz({ "/api/admin/funktionen": katalog, "/api/produktwissen/artikel": { articles: [] } });
+    await oeffne(`${pfad}&funktion=kalender`);
+    const dialog = stand.container.querySelector("[data-katalog-dialog]");
+    expect(dialog?.querySelector("h2")?.textContent).toBe("Kalender lesen");
+    expect(dialog?.querySelector('a[href^="/wissen/"]')).toBeNull();
+  });
   it("findet Übersetzungen, Quellen und Suchwörter über Felder hinweg; kombiniert und löscht Filter", async () => {
     await oeffne();
     const feld = katalogSeite().querySelector("input[type=search]");

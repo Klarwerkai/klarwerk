@@ -1,5 +1,6 @@
 import { ablaeufe } from "./ablaeufe";
 import { ergaenzungen } from "./ergaenzungen";
+import { produktentwicklung } from "./produktentwicklung";
 import type { Belegart, Redaktionseintrag } from "./redaktion";
 import { klara } from "./register-klara";
 import { klarwerk } from "./register-klarwerk";
@@ -167,8 +168,8 @@ function erschliesse({ ablauf, belege, oktober, ...eintrag }: Redaktionseintrag)
 }
 
 export const funktionskatalog: Funktionskatalog = {
-  stand: "2026-11-25",
+  stand: "2026-12-02",
   groups: themen,
-  entries: [...klarwerk, ...klara, ...ergaenzungen].map(erschliesse),
+  entries: [...[...klarwerk, ...klara, ...ergaenzungen].map(erschliesse), ...produktentwicklung],
   wege: funktionswege,
 };

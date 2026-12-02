@@ -903,6 +903,25 @@ export const DATENINVENTAR: readonly Datenart[] = [
     },
   },
   {
+    id: "produktwissen",
+    name: "Freigegebene Produktdokumentation",
+    inhalt:
+      "Vertrauliche Paketdatei, Prüfsumme, Artikelindex, gebundenes Eigentümerkonto und ausdrücklich freigegebene Leserkonten.",
+    personenbezug: "ja",
+    personenbezugGrund:
+      "Kennungen des Eigentümers und der ausgewählten Konten sowie die Herkunftsangaben der Artikel.",
+    ablage: { ort: DATENBANK, tabellen: ["produktwissen_installation"] },
+    taetigkeit: "wissen",
+    loeschung:
+      "Leserechte können vom Eigentümer entzogen werden. Die Installation behält das Paket für das erneute Laden nach einem Bestandsreset.",
+    frist: BETREIBERFRIST,
+    selbstauskunft: {
+      enthalten: false,
+      grund:
+        "Der Eigentümer verwaltet die Leserechte in der Produktwissen-Ansicht. Berechtigte Konten sehen ihren Zugang im führenden Space.",
+    },
+  },
+  {
     id: "spaces",
     name: "Arbeitsräume (Spaces)",
     inhalt:

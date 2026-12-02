@@ -342,6 +342,7 @@ describe("KA4 · D2 · der erlaubte Zweig laesst Vertrauliches NICHT durch", () 
       type: "best_practice",
       category: "Betrieb",
       author: "anna",
+      confidentiality: "intern",
     });
 
     const { provider, gesehen } = mitschreiber();

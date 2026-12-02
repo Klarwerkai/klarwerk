@@ -156,6 +156,7 @@ import {
 } from "./AdminKontenDetails";
 import { Sammelbearbeitung } from "./AdminKontenSammel";
 import { ProduktbudgetDetail } from "./AdminProduktbudget";
+import { AdminProduktwissen } from "./AdminProduktwissen";
 import {
   BereitschaftDetail,
   DatenschutzDetail,
@@ -677,6 +678,8 @@ export function Admin(): JSX.Element {
       case "demo":
         return <DemodatenDetail onZurueck={zurueck} />;
       // ADMIN-16: bis hierher Kästen auf der Importseite — jetzt eigene Karten unter Vorführdaten.
+      case "produktwissen":
+        return <AdminProduktwissen onZurueck={zurueck} />;
       case "pakete":
         return <DemopaketeDetail onZurueck={zurueck} />;
       case "testimporte":
@@ -1199,6 +1202,11 @@ export function Admin(): JSX.Element {
                 wert={t("betriebdemo.wert.fiktiv")}
                 onOeffnen={() => geheZu("vorfuehrdaten", "pakete")}
                 testId="zeile-demopakete"
+              />
+              <Zeile
+                label={t("betriebdemo.produkt.titel")}
+                onOeffnen={() => geheZu("vorfuehrdaten", "produktwissen")}
+                testId="zeile-produktwissen"
               />
               <Zeile
                 label={t("betriebdemo.ziel.testimporte")}

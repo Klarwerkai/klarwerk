@@ -28,6 +28,7 @@ export const KI_ROUTEN: readonly { readonly methode: "POST"; readonly pfad: stri
   { methode: "POST", pfad: "/api/reasoner/enrich" },
   { methode: "POST", pfad: "/api/check-text" },
   { methode: "POST", pfad: "/api/kos/:id/ai-check" },
+  { methode: "POST", pfad: "/api/kos/:id/leseuebersetzung" },
   { methode: "POST", pfad: "/api/help/explain" },
   { methode: "POST", pfad: "/api/media/analyze" },
   { methode: "POST", pfad: "/api/media/transcribe" },

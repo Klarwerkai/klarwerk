@@ -38,6 +38,7 @@ import {
   type KoService,
   gleichePruefbasis,
 } from "../../knowledge-object";
+import { istProduktartikel } from "../../knowledge-object/src/produktwissen-space";
 import { type Reasoner, mitModellKontext, pruefeModellAbbruch } from "../../reasoner";
 import { detectConflictsForKo } from "./conflict-detection";
 import type { PruefUmfang } from "./detection-cap";
@@ -647,6 +648,7 @@ export function createAiCheckRunner(deps: AiCheckRunnerDeps): AiCheckRunner {
     signal?: AbortSignal,
   ): Promise<AiCheckRunOutcome> => {
     const owner = await deps.ko.get(koId);
+    if (owner && istProduktartikel(owner)) return { ok: false, fallbackReason: "confidential" };
     return mitModellKontext({ actor: owner?.author, signal }, async () => {
       pruefeModellAbbruch();
       let failure: unknown = null;

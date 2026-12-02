@@ -1830,6 +1830,8 @@
         askVergleichQuelle: "Freigegebener Wortlaut",
         askVergleichBeleg: "Quellengestützte Antwort",
         askVergleichZeigen: "In Word zeigen",
+        askQuellenautor: "Autor: {person}",
+        askQuellenautorUnbekannt: "Autor nicht belegt",
         askVergleichPruefer: "Freigegeben von {person}",
         askVergleichOhnePruefer: "Freigabeperson nicht verfügbar",
         askQuelleExtern: "Das Quellenfenster konnte nicht geöffnet werden. Öffne die Quelle über denselben Link im Browser.",
@@ -2265,6 +2267,8 @@
         askVergleichQuelle: "Approved wording",
         askVergleichBeleg: "Source-based answer",
         askVergleichZeigen: "Show in Word",
+        askQuellenautor: "Author: {person}",
+        askQuellenautorUnbekannt: "Author not recorded",
         askVergleichPruefer: "Approved by {person}",
         askVergleichOhnePruefer: "Approver unavailable",
         askQuelleExtern: "The source window could not open. Use the same link to open the source in your browser.",
@@ -2663,6 +2667,8 @@
         askVergleichQuelle: "Goedgekeurde tekst",
         askVergleichBeleg: "Antwoord op basis van de bron",
         askVergleichZeigen: "Tonen in Word",
+        askQuellenautor: "Auteur: {person}",
+        askQuellenautorUnbekannt: "Auteur niet vastgelegd",
         askVergleichPruefer: "Goedgekeurd door {person}",
         askVergleichOhnePruefer: "Goedkeurder niet beschikbaar",
         askQuelleExtern: "Het bronvenster kon niet worden geopend. Gebruik dezelfde link om de bron in je browser te openen.",
@@ -6355,8 +6361,8 @@
       link.textContent = geladen && (!stand || quelle.version === stand.fassung) ? askQuellenAnzeigetitel(quelle) : id;
       zeile.appendChild(link);
       var teile = geladen ? askQuelleStandTeile(quelle) : [t("askHerkunftNichtGeladen")];
+      var freigaben = askVergleichFreigaben.get(currentAskOutcome);
       if (stand) {
-        var freigaben = askVergleichFreigaben.get(currentAskOutcome);
         var gebunden = freigaben && freigaben.find(function (f) { return f && f.id === id && f.fassung === stand.fassung; });
         // The link targets the cited version, even if the current one has changed since the answer.
         teile = [t("askHerkunftVersion", {n: String(stand.fassung)})];
@@ -6364,6 +6370,11 @@
           if (gebunden.titel) link.textContent = askQuellenAnzeigetitel({title:gebunden.titel, demoSeed:gebunden.demoSeed});
           teile.unshift(gebunden.person ? t("askVergleichPruefer", {person:gebunden.person}) : t("askVergleichOhnePruefer"));
         } else if (freigaben) teile.unshift(t("askVergleichOhnePruefer"));
+      }
+      if (freigaben) {
+        var autorfassung = stand ? stand.fassung : quelle && quelle.version;
+        var autorbeleg = freigaben.find(function(f) { return f && f.id === id && f.fassung === autorfassung; });
+        if (autorbeleg) teile.unshift(autorbeleg.autor ? t("askQuellenautor", {person:autorbeleg.autor}) : t("askQuellenautorUnbekannt"));
       }
       zeile.appendChild(document.createTextNode(" · " + teile.join(" · ")));
       return zeile;
@@ -7119,8 +7130,9 @@
           renderAskSources(resolved, tragend);
           if (outcome.direktvergleich) renderAskDirektvergleich(outcome);
           renderAskHerkunft(); // JOB 3092 S6: die Ladezeile weicht den Herkunftszeilen
-          if (outcome.direktvergleich && outcome.direktvergleich.quellfassungen && outcome.direktvergleich.quellfassungen.length) {
-            wordQuellfreigaben(outcome.direktvergleich.quellfassungen).then(function(freigaben) {
+          var quellfassungen = (outcome.direktvergleich && outcome.direktvergleich.quellfassungen) || resolved.filter(function(q) { return q.geladen && q.version; }).map(function(q) { return { id:q.id, fassung:q.version }; });
+          if (quellfassungen.length && typeof wordQuellfreigaben === "function") {
+            wordQuellfreigaben(quellfassungen).then(function(freigaben) {
               if (generation !== askErgebnisGeneration || currentAskOutcome !== outcome) return;
               askVergleichFreigaben.set(outcome, freigaben);
               var herkunft = document.getElementById("ask-herkunft");

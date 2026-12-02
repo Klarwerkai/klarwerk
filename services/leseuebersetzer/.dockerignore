@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!server.py
+!healthcheck.py
+!models.json
+!requirements.txt
+!prepare_models.py

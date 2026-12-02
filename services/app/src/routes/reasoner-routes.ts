@@ -22,6 +22,7 @@ import {
   externalSearchAllowed,
   publicAiEnrichmentAllowed,
 } from "../../../external-search";
+import { istProduktartikel } from "../../../knowledge-object/src/produktwissen-space";
 
 // R-0088: die Suchanfrage der Interview-Recherche ist das Thema — begrenzt wie das Thema selbst.
 const MAX_INTERVIEW_QUELLEN_ANFRAGE = 200;
@@ -722,10 +723,12 @@ export function reasonerRoutes(deps: ReasonerRoutesDeps, guards: Guards): Fastif
     grund?: VertraulichGrund;
   }> => {
     let backstop: StoredLookup = { found: false };
+    let objektankerGesperrt = false;
     let subject: ModelRunSubject | undefined;
     const clientText = typeof source === "string" && CLIENT_TEXT_SOURCES.has(source);
     if (clientText && typeof koId === "string" && koId.length > 0) {
       const stored = await ko.get(koId);
+      objektankerGesperrt = !stored || istProduktartikel(stored);
       backstop = { found: stored !== undefined, level: stored?.confidentiality ?? null };
       if (stored !== undefined) {
         subject = { kind: "ko", id: stored.id };
@@ -814,7 +817,8 @@ export function reasonerRoutes(deps: ReasonerRoutesDeps, guards: Guards): Fastif
     // Ausnahme für NICHT eingestuften Text (`zustimmungMachtIntern`) bleibt: sie setzt `ankerSperre`
     // gar nicht erst. Ohne Rahmen lässt sich die Sperre nicht festhalten — dann wird abgebrochen
     // (fail-closed), statt mit beiden Freigaben still zu öffnen.
-    const herkunftGesperrt = ankerSperre || !clientText;
+    const herkunftGesperrt = ankerSperre || !clientText || objektankerGesperrt;
+    if (objektankerGesperrt) confidential = true;
     if (herkunftGesperrt && !sperreAusleitung()) {
       throw new Error("Herkunftssperre ohne Anfragerahmen — der Aufruf wird nicht ausgeführt.");
     }

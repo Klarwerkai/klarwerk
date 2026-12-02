@@ -35,6 +35,7 @@ import { DemoBanner } from "../components/DemoBanner";
 import { FragekontextWahl, GeltungsAuskunft, fragekontextZumSenden } from "../components/Geltung";
 import { HelpTip } from "../components/HelpTip";
 import { ObjektbezugZeile } from "../components/ObjektbezugZeile";
+import { Quellenautor } from "../components/Quellenautor";
 // AUFTRAG-mega71 BLOCK E (Befund aus mega70 Block E, jetzt frei): diese Fläche trug dieselbe
 // Sackgassen-Fehlerklasse FÜNFFACH — zweimal /validierung (Führungskarte + Prüfvorbehalt-CTA),
 // dazu /konflikte, /risiko und /erfassen?gap=… — und kannte keine einzige Rollenabfrage.
@@ -3089,6 +3090,10 @@ export function Ask(): JSX.Element {
                                 nummer={s.nummer}
                                 label={s.label}
                                 verwendung={s.verwendung}
+                              />
+                              <Quellenautor
+                                koId={s.id}
+                                fassung={quellenStand?.[s.id] ?? kosById.get(s.id)?.version ?? null}
                               />
                               <ArrowRight
                                 size={14}

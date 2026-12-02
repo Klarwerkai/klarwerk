@@ -150,6 +150,7 @@ import {
   ohneBestandsstempel,
   responsibleOf,
 } from "../../knowledge-object";
+import { mitProduktwissenAnfrage } from "../../knowledge-object/src/produktwissen-anfrage";
 import {
   type CandidateRepo,
   type ExternalSourceRepo,
@@ -540,6 +541,12 @@ import {
   Produktbudget,
   type ProduktbudgetRepo,
 } from "./produktbudget";
+import {
+  MemoryProduktwissen,
+  PgProduktwissen,
+  type ProduktwissenRepo,
+  ProduktwissenSpaces,
+} from "./produktwissen";
 // produkt:20261011:assistenz-programmadapter (BPA-04): das Siegel der Hostbindungen.
 import { BindungsSiegel } from "./programmadapter";
 import {
@@ -643,6 +650,7 @@ import {
 } from "./routes/persoenliche-funktionen-routes";
 import { datenUmgebung, praesentationDatenRoutes } from "./routes/praesentation-daten-routes";
 import { produktbudgetRoutes } from "./routes/produktbudget-routes";
+import { produktwissenRoutes } from "./routes/produktwissen-routes";
 import { programmadapterRoutes } from "./routes/programmadapter-routes";
 import { provenanceEnabled, provenanceRoutes } from "./routes/provenance-routes";
 import { pushRoutes } from "./routes/push-routes";
@@ -881,6 +889,7 @@ export interface AppServices {
    * Neustart und Deploy. Ohne Datenbank (Tests, Dev-Betrieb) bleibt der Rückfall auf die
    * In-Memory-Ablage, genau wie bei `lesevarianten` und `klaraSessions`.
    */
+  produktwissen: ProduktwissenRepo;
   brandingSettings: BrandingSettingsRepo;
   /**
    * Firmenwörterbuch: die Fassungen des Begriffskatalogs (`firmenwoerterbuch.ts`). Aus demselben
@@ -1597,6 +1606,7 @@ export function assembleServices(
     // JOB 3510/3578: die Einhängestelle der haltbaren Markenablage. Gesetzt von
     // `buildPgServices` (echter Pool); ohne Injektion die In-Memory-Ablage — derselbe Vertrag,
     // andere Haltbarkeit, beide werden getrennt geprüft.
+    produktwissen?: ProduktwissenRepo;
     brandingSettings?: BrandingSettingsRepo;
     // Firmenwörterbuch: gesetzt von `buildPgServices` (echter Pool); ohne Injektion im Speicher.
     begriffe?: BegriffeRepo;
@@ -1701,7 +1711,11 @@ export function assembleServices(
   // produkt:20261009:admin-teams: jede Leserin der Spaces — Rechteerhebung je Anfrage, Nachfolge,
   // Übergabe, Spaceseiten — sieht die über Teams vermittelten Mitglieder aus dem aktuellen Teamstand.
   const teams = opts.teams ?? new InMemoryTeamsRepo();
-  const spaces = new TeamAufloesendeSpaces(opts.spaces ?? new InMemorySpacesRepo(), teams);
+  const produktwissen = opts.produktwissen ?? new MemoryProduktwissen();
+  const spaces = new ProduktwissenSpaces(
+    new TeamAufloesendeSpaces(opts.spaces ?? new InMemorySpacesRepo(), teams),
+    produktwissen,
+  );
   const ko = new KoService({
     repo: repos.koRepo,
     audit,
@@ -2142,6 +2156,7 @@ export function assembleServices(
     anweisungen:
       opts.anweisungen ?? new FluechtigeAnweisungsablage(process.env.KLARWERK_DEV_PERSIST === "1"),
     // JOB 3510/3578: die Markenwahl — Postgres, wenn injiziert, sonst im Speicher.
+    produktwissen,
     brandingSettings: opts.brandingSettings ?? new InMemoryBrandingSettingsRepo(),
     // Firmenwörterbuch — Postgres, wenn injiziert, sonst im Speicher.
     begriffe: opts.begriffe ?? new InMemoryBegriffeRepo(),
@@ -2723,6 +2738,7 @@ export function buildPgServices(rohPool: Pool): AppServices {
       // überlebt die vom Administrator gesetzte Firmen-CI Neustart und Deploy; ohne sie fiele
       // `assembleServices` auch im Postgres-Betrieb auf die flüchtige In-Memory-Ablage zurück.
       brandingSettings: new PgBrandingSettingsRepo(pool),
+      produktwissen: new PgProduktwissen(pool),
       // Firmenwörterbuch: jede Fassung eines Begriffs liegt in DERSELBEN Datenbank wie der Bestand
       // (eine Kundeninstanz = ein Datenraum) und überlebt Neuladen, Neustart und Deploy.
       begriffe: new PgBegriffeRepo(pool),
@@ -3923,7 +3939,9 @@ export function buildApp(
   // Körpers: die Stream-Ereignisse des Körpers laufen sonst außerhalb des Kontexts, und der Handler
   // samt aller asynchronen Fortsetzungen läuft hier sicher darin.
   app.addHook("preHandler", (request, _reply, done) => {
-    mitKiTrace(traceKontextAus(request.headers.traceparent, request.id), done);
+    mitProduktwissenAnfrage(request, () =>
+      mitKiTrace(traceKontextAus(request.headers.traceparent, request.id), done),
+    );
   });
   // Optional aufgerufen: Prüfaufbauten ersetzen `modelRuns` teils durch eine schmale Attrappe nur
   // mit `recent` (tests/deploy-health-commit) — die App muss auch dann entstehen.
@@ -4009,6 +4027,7 @@ export function buildApp(
   // produkt:20261007:spaces: jede angemeldete Anfrage trägt die Spaces, deren Inhalte das Konto
   // lesen darf — ausgewertet allein in `sichtbarkeit.ts` (Detail, Liste, Suche, Anhänge, Klara).
   const guards = makeGuards(services.auth, {
+    istProduktwissenEigentuemer: async (id) => (await services.produktwissen.stand())?.owner === id,
     spaceLesbar: async (user) => lesbareSpaces(await services.spaces.aktuelle(), user.id),
   });
 
@@ -6806,8 +6825,16 @@ export function buildApp(
       weitereZiele: async () => (await services.teams.aktuelle()).map((t) => t.id),
       // Nacharbeit 28 (Ben): die vollständige Kette nur mit ausdrücklich erteilter Ketteneinsicht —
       // vom Betrieb je Konto vergeben, bei jedem Abruf frisch gelesen (Entzug wirkt sofort).
-      ketteneinsicht: (kontoId) =>
-        ketteneinsichtKonten(process.env.KLARWERK_AUDIT_KETTENEINSICHT).has(kontoId),
+      ketteneinsicht: async (kontoId) => {
+        if (!ketteneinsichtKonten(process.env.KLARWERK_AUDIT_KETTENEINSICHT).has(kontoId))
+          return false;
+        // A raw chain also carries the proof for confidential articles. Its separate
+        // operational grant never overrides the owner's product-access decision.
+        const installation = await services.produktwissen.stand();
+        return (
+          !installation || installation.owner === kontoId || installation.leser.includes(kontoId)
+        );
+      },
     }),
   );
   // JOB 2692 D1: der KA4-Riegel gilt auch auf /api/reasoner und /describe — DIESELBE Instanz des
@@ -6925,6 +6952,7 @@ export function buildApp(
   // nichts. Sie ist selbst NICHT geschaltet: Eine Auskunft, die man erst freischalten muss, könnte
   // die Oberfläche nie fragen. Angemeldete Nutzung genügt (Begründung in features-routes.ts).
   app.register(featuresRoutes(guards));
+  app.register(produktwissenRoutes(services, guards));
   // R-0570 / Entscheidung zu Frage 14: die anonyme Vorführung — erfundene Inhalte, ohne Anmeldung,
   // ohne jeden Zugriff auf den Wissensspeicher. Immer registriert; der Schalter entscheidet über den
   // Inhalt (Vorgabe aus → 404), Begründung im Kopf von vorfuehrung-routes.ts.
