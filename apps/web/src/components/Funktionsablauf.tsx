@@ -9,9 +9,9 @@ import type {
 import "./Funktionsablauf.css";
 
 const badgeFarben: Record<KatalogStatus, string> = {
+  available: "bg-trust-pos-bg text-trust-pos-text",
   poc: "bg-trust-info-bg text-trust-info-text",
   contract: "bg-trust-warn-bg text-trust-warn-text",
-  available: "bg-trust-pos-bg text-trust-pos-text",
   partial: "bg-trust-warn-bg text-trust-warn-text",
   commissioned: "bg-trust-info-bg text-trust-info-text",
   planned: "bg-trust-info-bg text-trust-info-text",
@@ -20,6 +20,8 @@ const badgeFarben: Record<KatalogStatus, string> = {
   excluded: "bg-trust-crit-bg text-trust-crit-text",
   historical: "bg-hairline-soft text-muted",
 };
+
+export const katalogStatusOptionen = Object.keys(badgeFarben) as KatalogStatus[];
 
 export function KatalogStatusMarke({ status }: { status: KatalogStatus }): JSX.Element {
   const { t } = useTranslation();

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "../../apps/web/node_modules/react";
-import type {
-  Funktionskatalog,
-  KatalogEintrag,
+import {
+  type Funktionskatalog,
+  type KatalogEintrag,
+  katalogStatus,
 } from "../../services/app/src/funktionskatalog/vertrag";
 import {
   type Stand,
@@ -153,6 +154,11 @@ describe("Funktionskatalog der Verwaltung", () => {
     const auswahl = katalogSeite().querySelectorAll("select");
     await act(async () => {
       const status = auswahl[1] as HTMLSelectElement;
+      expect(
+        Array.from(status.options)
+          .slice(1)
+          .map((option) => option.value),
+      ).toEqual(katalogStatus);
       status.value = "available";
       status.dispatchEvent(new Event("change", { bubbles: true }));
     });

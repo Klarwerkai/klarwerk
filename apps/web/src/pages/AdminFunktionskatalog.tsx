@@ -12,7 +12,6 @@ import {
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useSearchParams } from "react-router-dom";
-import { katalogStatus } from "../../../../services/app/src/funktionskatalog/vertrag";
 import type {
   Funktionskatalog,
   KatalogEintrag,
@@ -21,7 +20,11 @@ import type {
 } from "../../../../services/app/src/funktionskatalog/vertrag";
 import { api } from "../api/client";
 import { GuardedLink, useGuardedNavigate } from "../app/NavGuardContext";
-import { Funktionsablauf, KatalogStatusMarke } from "../components/Funktionsablauf";
+import {
+  Funktionsablauf,
+  KatalogStatusMarke,
+  katalogStatusOptionen,
+} from "../components/Funktionsablauf";
 import { HandbuchFrage } from "../components/HandbuchFrage";
 import { Modal } from "../components/Modal";
 import texte from "../texte/funktionskatalog";
@@ -281,7 +284,7 @@ export function AdminFunktionskatalog(): JSX.Element {
               onChange={(e) => filter("status", e.target.value)}
             >
               <option value="">{t("funktionskatalog.allStatus")}</option>
-              {katalogStatus.map((s) => (
+              {katalogStatusOptionen.map((s) => (
                 <option key={s} value={s}>
                   {t(`funktionskatalog.status.${s}`)}
                 </option>
