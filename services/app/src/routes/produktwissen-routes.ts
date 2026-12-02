@@ -299,6 +299,7 @@ export function produktwissenRoutes(
           }
           return reply.send({
             illustratedArticles,
+            fieldReview: ansicht?.fieldReview,
             flows: ansicht?.flows,
             path: ansicht?.path,
             figures: (ansicht?.figures ?? []).map((bild) => ({

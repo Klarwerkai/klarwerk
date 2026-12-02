@@ -186,3 +186,28 @@
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
+
+.handbuch-pruefstand {
+  color: rgb(var(--kw-text));
+  font-size: 0.875rem;
+}
+.handbuch-pruefstand summary {
+  display: list-item;
+  width: fit-content;
+  max-width: 100%;
+  cursor: pointer;
+}
+.handbuch-pruefstand summary svg {
+  display: inline-block;
+  vertical-align: text-bottom;
+  color: rgb(var(--kw-brand-text));
+  margin-inline: 0.3rem;
+}
+.handbuch-pruefstand summary span {
+  color: rgb(var(--kw-muted));
+  margin-inline-end: 0.45rem;
+}
+.handbuch-pruefstand p {
+  margin-block-start: 0.4rem;
+  max-width: 72ch;
+}

@@ -27,6 +27,7 @@ import {
 } from "../components/Funktionsablauf";
 import { HandbuchFrage } from "../components/HandbuchFrage";
 import { Modal } from "../components/Modal";
+import { HandbuchPruefstand, useHandbuchAusgabe } from "../components/bibliothek/HandbuchLesetext";
 import texte from "../texte/funktionskatalog";
 import { AdminFunktionskarte } from "./AdminFunktionskarte";
 import { KatalogVergleich } from "./KatalogVergleich";
@@ -90,10 +91,16 @@ function KatalogDetail({
     artikel.isSuccess && artikel.isFetchedAfterMount && !artikel.isFetching
       ? artikel.data.articles?.find((a) => a.featureIds.includes(e.id))
       : undefined;
+  const ausgabe = useHandbuchAusgabe(ziel?.id ?? "", ziel ? 1 : 0);
+  const bild = ausgabe?.figures?.[0];
   return (
     <div className="space-y-5 text-sm text-text">
       <div className="flex flex-wrap items-center gap-2">
-        <KatalogStatusMarke status={e.status} />
+        {ausgabe?.fieldReview ? (
+          <HandbuchPruefstand pruefung={ausgabe.fieldReview} />
+        ) : (
+          <KatalogStatusMarke status={e.status} />
+        )}
         <span className="text-muted">
           {[gruppe, ...e.platforms.map((p) => t(`funktionskatalog.product.${p}`))].join(" · ")}
         </span>
@@ -116,6 +123,24 @@ function KatalogDetail({
             </GuardedLink>
           )}
         </div>
+      )}
+      {ziel && bild && (
+        <figure className="space-y-1">
+          <GuardedLink
+            to={`/wissen/${encodeURIComponent(ziel.id)}#screenshots`}
+            className="block rounded-btn border border-hairline bg-surface-2 p-2 focus-visible:outline-brand"
+          >
+            <img
+              className="mx-auto max-h-52 max-w-full object-contain"
+              src={`data:image/png;base64,${bild.data}`}
+              alt={bild.alt}
+              decoding="async"
+            />
+          </GuardedLink>
+          <figcaption className="text-sm text-muted" lang="en">
+            {bild.label ?? bild.caption}
+          </figcaption>
+        </figure>
       )}
       <Funktionsablauf eintrag={e} sprache={sprache} />
       {e.scope && (

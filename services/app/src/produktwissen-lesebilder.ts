@@ -6,7 +6,23 @@ interface ArtikelMitAblauf {
 }
 
 export type HandbuchAblauf = Pick<KatalogEintrag, "id" | "title" | "input" | "output" | "status">;
+const pruefstaende = [
+  "usable",
+  "partial",
+  "technical",
+  "planned",
+  "specified",
+  "commissioned",
+  "idea",
+  "deferred",
+  "historical",
+  "excluded",
+  "unverified",
+] as const;
+export type Funktionspruefung = { state: (typeof pruefstaende)[number]; note: string };
+
 export interface HandbuchGrafiken {
+  fieldReview?: Funktionspruefung;
   flows?: HandbuchAblauf[];
   path?: { word: string; review: string; source: string };
 }
@@ -36,6 +52,17 @@ function gueltigeAblaufgrafiken(
   ansicht: Record<string, unknown>,
   artikel: ArtikelMitAblauf,
 ): boolean {
+  if (ansicht.fieldReview !== undefined) {
+    const review = ansicht.fieldReview;
+    if (
+      !Array.isArray(ansicht.flows) ||
+      !ansicht.flows.length ||
+      !objekt(review) ||
+      !pruefstaende.some((state) => state === review.state) ||
+      !text(review.note, 1024)
+    )
+      return false;
+  }
   if (ansicht.flows !== undefined) {
     if (!Array.isArray(ansicht.flows) || ansicht.flows.length > artikel.featureIds.length)
       return false;

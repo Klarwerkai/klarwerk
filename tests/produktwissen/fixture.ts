@@ -32,7 +32,11 @@ export const fixture = (() => {
       figures: { calibration: { mime: "image/png", data: png } },
       articles: {
         "fixture.pump": { figures: [abbildung] },
-        "guide.start": { figures: [], flows: [flow] },
+        "guide.start": {
+          figures: [],
+          flows: [flow],
+          fieldReview: { state: "planned", note: "The calibration workflow is planned." },
+        },
       },
     },
 

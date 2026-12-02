@@ -41,6 +41,9 @@ it("pins the approval to the exact file and rejects ambiguous or broken referenc
 
 it("rejects duplicated, unrelated or untranslated flows and paths with missing headings", () => {
   for (const invalid of [
+    { fieldReview: { state: "shipped-maybe", note: "Unknown status." } },
+    { fieldReview: { state: "planned", note: "" } },
+    { flows: [], fieldReview: { state: "usable", note: "Missing feature." } },
     { flows: [flow, flow] },
     { flows: [{ ...flow, id: "another-feature" }] },
     { flows: [{ ...flow, input: { de: "Messwert", en: "Reading" } }] },
@@ -205,6 +208,7 @@ it("loads signed articles once, proves Peter/Atlas, follows related links and re
     expect((await get(bilder(1, artikelId("guide.start")))).json()).toEqual({
       figures: [],
       flows: [flow],
+      fieldReview: { state: "planned", note: "The calibration workflow is planned." },
     });
     expect((await get(bilder(2, artikelId("guide.start")))).json()).toEqual({ figures: [] });
     expect((await get("/api/produktwissen/artikel")).json().articles).toHaveLength(2);

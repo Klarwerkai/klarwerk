@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { CalendarClock, CircleCheck, Info } from "lucide-react";
 import { Fragment, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router-dom";
@@ -39,7 +40,7 @@ function abschnitte(html: string) {
   return teile;
 }
 
-function useHandbuchAusgabe(koId: string, fassung: number) {
+export function useHandbuchAusgabe(koId: string, fassung: number) {
   const bilderabfrage = useQuery({
     queryKey: ["produktwissen", "lesebilder", koId, fassung],
     queryFn: () =>
@@ -63,6 +64,24 @@ function useHandbuchAusgabe(koId: string, fassung: number) {
     : undefined;
 }
 
+export function HandbuchPruefstand({
+  pruefung,
+}: { pruefung: NonNullable<HandbuchGrafiken["fieldReview"]> }) {
+  const { t } = useTranslation();
+  const Icon =
+    pruefung.state === "planned" ? CalendarClock : pruefung.state === "usable" ? CircleCheck : Info;
+  return (
+    <details className="handbuch-pruefstand">
+      <summary>
+        <Icon size={16} aria-hidden="true" />
+        <span>{t("betriebdemo.lesen.funktionsstand")}</span>
+        <strong>{t(`betriebdemo.stand.${pruefung.state}`)}</strong>
+      </summary>
+      <p lang="en">{pruefung.note}</p>
+    </details>
+  );
+}
+
 export function HandbuchBilderleiste({ koId, fassung }: { koId: string; fassung: number }) {
   const ausgabe = useHandbuchAusgabe(koId, fassung);
   const anker = useRef<HTMLElement>(null);
@@ -83,6 +102,7 @@ export function HandbuchBilderleiste({ koId, fassung }: { koId: string; fassung:
   }, [hatBilder, koId, ort.key, ort.hash]);
   return (
     <>
+      {ausgabe?.fieldReview && <HandbuchPruefstand pruefung={ausgabe.fieldReview} />}
       {ausgabe?.figures?.length ? (
         <HandbuchBildergalerie key={koId} bilder={ausgabe.figures} anker={anker} />
       ) : null}
@@ -193,7 +213,11 @@ export function HandbuchLesetext({
   const bilder = ausgabe?.figures ?? [];
   return (
     <div className="handbuch-lesetext">
-      <HandbuchGrafik flows={ausgabe?.flows} path={ausgabe?.path} />
+      <HandbuchGrafik
+        flows={ausgabe?.flows}
+        path={ausgabe?.path}
+        fieldReview={ausgabe?.fieldReview}
+      />
       {teile.map((teil, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: headings can repeat and signed sections keep their order across figure loading.
         <Fragment key={index}>

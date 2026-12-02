@@ -8,7 +8,10 @@ import { act, createElement } from "../../apps/web/node_modules/react";
 import { createRoot } from "../../apps/web/node_modules/react-dom/client";
 import { BrowserRouter } from "../../apps/web/node_modules/react-router-dom";
 import { api } from "../../apps/web/src/api/client";
-import { HandbuchLesetext } from "../../apps/web/src/components/bibliothek/HandbuchLesetext";
+import {
+  HandbuchBilderleiste,
+  HandbuchLesetext,
+} from "../../apps/web/src/components/bibliothek/HandbuchLesetext";
 import i18n from "../../apps/web/src/i18n";
 import { flow } from "./fixture";
 
@@ -24,7 +27,8 @@ it.each([
   async (locale, status, result, name) => {
     await i18n.changeLanguage(locale);
     const path = { word: "Capture", review: "Approval", source: "Comparison" };
-    vi.spyOn(api, "get").mockResolvedValue({ figures: [], flows: [flow], path });
+    const fieldReview = { state: "planned", note: "A new calibration workflow is planned." };
+    vi.spyOn(api, "get").mockResolvedValue({ figures: [], flows: [flow], path, fieldReview });
     const mount = document.createElement("div");
     document.body.append(mount);
     const root = createRoot(mount);
@@ -37,6 +41,7 @@ it.each([
           createElement(
             QueryClientProvider,
             { client },
+            createElement(HandbuchBilderleiste, { koId: "fixture", fassung }),
             createElement(HandbuchLesetext, {
               html: "<h2>Capture</h2><p>First.</p><h2>Approval</h2><p>Second.</p><h2>Comparison</h2><p>Third.</p>",
               koId: "fixture",
@@ -53,7 +58,9 @@ it.each([
         });
         expect(mount.querySelector(".handbuch-ablauf")?.textContent).toContain(result);
       });
-      expect(mount.querySelector(".handbuch-ablauf")?.textContent).toContain(status);
+      expect(mount.querySelector(".handbuch-pruefstand summary")?.textContent).toContain(status);
+      expect(mount.querySelector(".handbuch-pruefstand p")?.textContent).toBe(fieldReview.note);
+      expect(mount.querySelector("#screenshots")).toBeNull();
       const nav = mount.querySelector(`nav[aria-label="${name}"]`);
       const stations = Array.from(nav?.querySelectorAll<HTMLButtonElement>("button") ?? []);
       expect(stations).toHaveLength(3);
@@ -63,6 +70,7 @@ it.each([
       }
       await act(async () => render(2));
       expect(mount.querySelector(".handbuch-ablauf")).toBeNull();
+      expect(mount.querySelector(".handbuch-pruefstand")).toBeNull();
       expect(mount.querySelector(".prose-kw h2")?.textContent).toBe("Capture");
     } finally {
       await act(async () => root.unmount());

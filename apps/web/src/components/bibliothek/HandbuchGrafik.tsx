@@ -14,7 +14,7 @@ function geheZumAbschnitt(button: HTMLButtonElement, ueberschrift: string) {
   ziel.focus({ preventScroll: true });
 }
 
-export function HandbuchGrafik({ flows, path }: HandbuchGrafiken) {
+export function HandbuchGrafik({ flows, path, fieldReview }: HandbuchGrafiken) {
   const { t, i18n } = useTranslation();
   const lng = (i18n.resolvedLanguage ?? i18n.language).split("-")[0];
   const sprache = lng === "en" || lng === "nl" ? lng : "de";
@@ -49,7 +49,7 @@ export function HandbuchGrafik({ flows, path }: HandbuchGrafiken) {
         </nav>
       )}
       {flows?.map((e) => (
-        <Funktionsablauf key={e.id} eintrag={e} sprache={sprache} status />
+        <Funktionsablauf key={e.id} eintrag={e} sprache={sprache} status={!fieldReview} />
       ))}
     </div>
   );
