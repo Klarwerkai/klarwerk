@@ -50,7 +50,7 @@
           json: await res.json().catch(() => null),
           version: res.headers.get("x-kw-available-version"),
         })),
-    contextText: () => el("kontext-zeile").textContent || "Office",
+    contextText: () => panel.zustand.kontext && el("kontext-zeile").textContent,
     paint: () => {
       const account = el("anmeldung-block");
       const destination = panel.zustand.angemeldet ? el("mini-page-settings") : home.parentNode;

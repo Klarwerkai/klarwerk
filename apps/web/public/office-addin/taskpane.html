@@ -56,9 +56,9 @@
       <button id="zustimmung-geben" type="button">Inhalt dieser Datei für diese Sitzung freigeben</button>
       <button id="zustimmung-widerrufen" type="button" hidden>Freigabe widerrufen</button>
     </div>
-    <label for="frage-text">Deine Frage zur Auswahl</label>
-    <textarea id="frage-text" rows="3" placeholder="Zum Beispiel: Welche Position ist am höchsten?"></textarea>
-    <button id="frage-senden" type="button" disabled>Klara fragen</button>
+    <label for="frage-text" data-mini-text="officeQuestion">Deine Frage</label>
+    <textarea id="frage-text" rows="3"></textarea>
+    <button id="frage-senden" type="button" data-mini-text="askKlara" disabled>Klara fragen</button>
     <div id="antwort" class="antwort" hidden>
       <p id="antwort-text"></p>
       <p id="antwort-quellen" class="muted"></p>

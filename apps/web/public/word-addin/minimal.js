@@ -42,6 +42,8 @@
       sources: "Quellen",
       sourceAuthor: "Autor",
       articles: "Artikel",
+      officeQuestion: "Deine Frage",
+      askKlara: "Klara fragen",
       noArticles: "Keine passenden Artikel in deiner Bibliothek.",
       sourceAuthorUnknown: "Autor nicht belegt",
       note: "Als Notiz sichern",
@@ -149,6 +151,8 @@
       sources: "Sources",
       sourceAuthor: "Author",
       articles: "Articles",
+      officeQuestion: "Your question",
+      askKlara: "Ask Klara",
       noArticles: "No articles in your library match this search.",
       sourceAuthorUnknown: "Author not recorded",
       note: "Save as note",
@@ -256,6 +260,8 @@
       sources: "Bronnen",
       sourceAuthor: "Auteur",
       articles: "Artikelen",
+      officeQuestion: "Je vraag",
+      askKlara: "Vraag het Klara",
       noArticles: "Geen passende artikelen in je bibliotheek.",
       sourceAuthorUnknown: "Auteur niet vastgelegd",
       note: "Als notitie opslaan",
@@ -552,7 +558,7 @@
       if (clearButton) clearButton.hidden = page !== "home";
       title.textContent =
         page === "home" ? profile?.name || t("name") : t(page.replace("tool-", ""));
-      context.textContent = config.contextText?.() || t("word");
+      context.textContent = config.contextText?.() || config.hostName?.() || t("word");
       context.title = t("context");
       home.hidden = page !== "home";
       for (const [key, el] of rooms) el.hidden = key !== page;

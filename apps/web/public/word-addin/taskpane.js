@@ -1645,6 +1645,7 @@
         // jetzt nur noch im EINEN Fall, in dem Markierung UND Eingabe da sind (updateAskSourceNote,
         // der Wert kommt aus `prep.from === "manual" && prep.selection.length > 0`).
         askSourceSelectionOverride: "Gefragt wird: deine Eingabe unten. Deine Markierung im Dokument wird mitgesendet und schärft die Suche.",
+        askSourceArticles: "Durchsucht die Bibliotheksartikel, die du lesen darfst.",
         // JOB 3017 D4: der EINE Satz unter der Fragen-Karte (Zielbild Z.44) — er trägt seit diesem
         // Auftrag auch die Auskunft des früheren askHint (Antwort wörtlich aus validiertem Wissen mit
         // Quellen) und den dauerhaften Prüfauftrag. JOB 3019 (KA5): der Halbsatz „Markierst du Text
@@ -2140,6 +2141,7 @@
         // JOB 3056 K1: the sentence now only appears in the ONE case where selection AND typed
         // input both exist (updateAskSourceNote).
         askSourceSelectionOverride: "Asking about: your input below. Your selection in the document is sent along and sharpens the search.",
+        askSourceArticles: "Searches the library articles you can read.",
         // JOB 3019 (KA5): the middle sentence claimed the selection is what gets asked — false now
         // that a typed question always wins. It now names the selection as a search sharpener.
         askReviewNotice: "Answers are quoted word for word from validated KLARWERK knowledge — with sources. Selecting text in Word sharpens the search. Please review professionally before use.",
@@ -2540,6 +2542,7 @@
         // JOB 3056 K1: de zin verschijnt nu alleen nog in het ENE geval waarin selectie EN
         // getypte tekst allebei aanwezig zijn (updateAskSourceNote).
         askSourceSelectionOverride: "Gevraagd wordt: je invoer hieronder. Je selectie in het document wordt meegestuurd en scherpt de zoekopdracht aan.",
+        askSourceArticles: "Doorzoekt de bibliotheekartikelen die je mag lezen.",
         // JOB 3019 (KA5): de middelste zin beweerde dat de selectie wordt gevraagd — sinds de
         // getypte vraag altijd wint, noemt hij de selectie nu als zoekverscherping.
         askReviewNotice: "Antwoorden komen woordelijk uit gevalideerde KLARWERK-kennis — met bronnen. Een selectie in Word scherpt de zoekopdracht aan. Controleer dit vakinhoudelijk voordat je het gebruikt.",
@@ -7364,9 +7367,15 @@
     function updateAskSourceNote() {
       var note = document.getElementById("ask-source-note");
       if (!note) { return; }
+      var input = document.getElementById("ask-input");
+      var artikelsuche = function () {
+        return typeof window !== "undefined" && window.KlarwerkArtikelThema && window.KlarwerkArtikelThema(input.value) !== null;
+      };
+      if (artikelsuche()) { setzeAskSourceNote(note, t("askSourceArticles")); return; }
       if (!officeUsable()) { setzeAskSourceNote(note, ""); return; }
       readAskSelection(function (selectionText) {
-        var prep = prepareAskQuestion(selectionText, document.getElementById("ask-input").value);
+        if (artikelsuche()) { setzeAskSourceNote(note, t("askSourceArticles")); return; }
+        var prep = prepareAskQuestion(selectionText, input.value);
         var hinweis = "";
         if (prep.from === "manual" && prep.selection.length > 0) {
           hinweis = t("askSourceSelectionOverride");
