@@ -1,5 +1,9 @@
 import { type KatalogEintrag, katalogStatus } from "./funktionskatalog/vertrag";
-import type { Artikel } from "./produktwissen";
+
+interface ArtikelMitAblauf {
+  readonly bodyHtml: string;
+  readonly featureIds: readonly string[];
+}
 
 export type HandbuchAblauf = Pick<KatalogEintrag, "id" | "title" | "input" | "output" | "status">;
 export interface HandbuchGrafiken {
@@ -28,7 +32,10 @@ function text(wert: unknown, maximum: number): wert is string {
   return typeof wert === "string" && wert.trim().length > 0 && wert.length <= maximum;
 }
 
-function gueltigeAblaufgrafiken(ansicht: Record<string, unknown>, artikel: Artikel): boolean {
+function gueltigeAblaufgrafiken(
+  ansicht: Record<string, unknown>,
+  artikel: ArtikelMitAblauf,
+): boolean {
   if (ansicht.flows !== undefined) {
     if (!Array.isArray(ansicht.flows) || ansicht.flows.length > artikel.featureIds.length)
       return false;
@@ -59,7 +66,7 @@ function gueltigeAblaufgrafiken(ansicht: Record<string, unknown>, artikel: Artik
 
 export function gueltigeLeseausgabe(
   wert: unknown,
-  artikel: Map<string, Artikel>,
+  artikel: ReadonlyMap<string, ArtikelMitAblauf>,
 ): wert is Leseausgabe {
   if (!objekt(wert) || !objekt(wert.figures) || !objekt(wert.articles)) return false;
   for (const [id, bild] of Object.entries(wert.figures)) {
