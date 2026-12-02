@@ -1,4 +1,4 @@
-import { importierterKlarname } from "../../../../services/knowledge-object/src/herkunft";
+import { importierterKlarname } from "../../../../services/knowledge-object/public";
 
 // SCRUM-70 / FR-LIF-04: Vermächtnis-Framing — der Autor ist überall am KO sichtbar.
 // Reiner, DOM-freier Helfer: löst Autor (+ Originalautor bei Transfer) zu Anzeigenamen

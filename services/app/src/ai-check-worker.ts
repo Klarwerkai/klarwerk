@@ -38,7 +38,7 @@ import {
   type KoService,
   gleichePruefbasis,
 } from "../../knowledge-object";
-import { istProduktartikel } from "../../knowledge-object/src/produktwissen-space";
+import { istProduktartikel } from "../../knowledge-object/public";
 import { type Reasoner, mitModellKontext, pruefeModellAbbruch } from "../../reasoner";
 import { detectConflictsForKo } from "./conflict-detection";
 import type { PruefUmfang } from "./detection-cap";

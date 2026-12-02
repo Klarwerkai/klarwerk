@@ -11,7 +11,7 @@ import type {
   KoService,
   KoStatus,
 } from "../../../knowledge-object";
-import { istProduktartikel } from "../../../knowledge-object/src/produktwissen-space";
+import { istProduktartikel } from "../../../knowledge-object/public";
 import {
   type JudgeFailure,
   type Reasoner,

@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from "fastify";
 import type { CaptureService } from "../../../capture";
 import type { ConflictService } from "../../../conflicts";
 import { type Confidentiality, type KoService, isConfidential } from "../../../knowledge-object";
-import { istProduktartikel } from "../../../knowledge-object/src/produktwissen-space";
+import { istProduktartikel } from "../../../knowledge-object/public";
 import { type Reasoner, imBindungsrahmen, sperreAusleitung } from "../../../reasoner";
 import type { Guards } from "../http";
 import { checkKnowledge } from "../knowledge-check";

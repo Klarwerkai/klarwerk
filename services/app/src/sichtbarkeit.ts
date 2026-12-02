@@ -48,7 +48,7 @@
 // in docs/entscheidungen/gesamt-leserechte.md zur Bestätigung.
 import type { Confidentiality } from "../../knowledge-object";
 import { isConfidential, sqlDeletedAtLeer } from "../../knowledge-object/public";
-import { PRODUKTWISSEN_SPACE } from "../../knowledge-object/src/produktwissen-space";
+import { PRODUKTWISSEN_SPACE } from "../../knowledge-object/public";
 import { can } from "../../rbac";
 import type { SessionUser } from "./http";
 

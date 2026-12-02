@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
 import type { Role } from "../../auth";
-import { PRODUKTWISSEN_SPACE } from "../../knowledge-object/src/produktwissen-space";
+import { PRODUKTWISSEN_SPACE } from "../../knowledge-object/public";
 import { can } from "../../rbac";
 import type { Bereichsmarken } from "./firmenbereich";
 

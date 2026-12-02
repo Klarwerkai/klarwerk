@@ -3,7 +3,7 @@ import {
   type KoService,
   inSchutzdatenQuarantaene,
 } from "../../knowledge-object";
-import { PRODUKTWISSEN_SPACE } from "../../knowledge-object/src/produktwissen-space";
+import { PRODUKTWISSEN_SPACE } from "../../knowledge-object/public";
 import { queryTokens } from "../../reasoner";
 import { htmlToPlainText } from "../../structure";
 import { uebersetzeImLesedienst } from "./artikeluebersetzung";

@@ -150,7 +150,7 @@ import {
   ohneBestandsstempel,
   responsibleOf,
 } from "../../knowledge-object";
-import { mitProduktwissenAnfrage } from "../../knowledge-object/src/produktwissen-anfrage";
+import { mitProduktwissenAnfrage } from "../../knowledge-object";
 import {
   type CandidateRepo,
   type ExternalSourceRepo,

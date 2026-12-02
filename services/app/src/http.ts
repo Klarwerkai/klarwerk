@@ -7,8 +7,8 @@ import {
   sendInternalError,
   sprache,
 } from "../../auth";
-import { bindeProduktwissenSicht } from "../../knowledge-object/src/produktwissen-anfrage";
-import { PRODUKTWISSEN_SPACE } from "../../knowledge-object/src/produktwissen-space";
+import { bindeProduktwissenSicht } from "../../knowledge-object";
+import { PRODUKTWISSEN_SPACE } from "../../knowledge-object/public";
 import { type Permission, can } from "../../rbac";
 import { sichereBetriebsantwort } from "./betriebsantworten";
 import { dienstSitzungsnutzer } from "./dienst-schluessel";

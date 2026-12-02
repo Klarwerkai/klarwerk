@@ -61,7 +61,7 @@ import {
 // ohne Prüfvermerk (Import ohne angeforderte Prüfung, R-0145), Objekte in Schutzdaten-Quarantäne
 // (R-0658), vertraulich gesperrte Läufe (`confidential` — dort hilft nur eine andere Modellwahl) und
 // im Abgleich die Vorführdaten (K0-3).
-import { istProduktartikel } from "../../knowledge-object/src/produktwissen-space";
+import { istProduktartikel } from "../../knowledge-object/public";
 import { ModelCapacityError } from "../../reasoner";
 import {
   AI_CHECK_JOB_TIMEOUT_MS,

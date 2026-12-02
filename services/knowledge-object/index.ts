@@ -526,3 +526,5 @@ export type {
 } from "./src/types";
 
 export { darfInFreieAusgabe } from "./src/ausgabe-schutz";
+
+export { bindeProduktwissenSicht, mitProduktwissenAnfrage } from "./src/produktwissen-anfrage";

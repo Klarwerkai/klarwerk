@@ -19,7 +19,7 @@
 //     über die Person.
 // Einen Ladezustand gibt es im Dokument nicht: es entsteht erst, wenn die Auflösung fertig ist.
 import type { AuthService } from "../../auth";
-import { importierterKlarname } from "../../knowledge-object/src/herkunft";
+import { importierterKlarname } from "../../knowledge-object/public";
 
 /** Kennung → angezeigter Autorentext. Fehlt eine Kennung in der Antwort, gilt die Kennung selbst. */
 export type AutorenNamen = (ids: readonly string[]) => Promise<ReadonlyMap<string, string>>;

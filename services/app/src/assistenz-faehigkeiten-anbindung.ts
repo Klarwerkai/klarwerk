@@ -6,7 +6,7 @@ import {
   externalSearchAllowed,
 } from "../../external-search";
 import type { Confidentiality } from "../../knowledge-object";
-import { istProduktartikel } from "../../knowledge-object/src/produktwissen-space";
+import { istProduktartikel } from "../../knowledge-object/public";
 import { can } from "../../rbac";
 import {
   FaehigkeitsAusfuehrung,

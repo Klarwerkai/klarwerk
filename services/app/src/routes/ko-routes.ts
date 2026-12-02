@@ -57,7 +57,7 @@ import {
   leseStelle,
   normalizeUploadLimits,
 } from "../../../knowledge-object";
-import { PRODUKTWISSEN_SPACE } from "../../../knowledge-object/src/produktwissen-space";
+import { PRODUKTWISSEN_SPACE } from "../../../knowledge-object/public";
 // JOB 3054: `RevalidierungMerkerLeser` ist die SCHREIBFREIE Haelfte desselben Dienstes — sie kommt
 // ueber DIESELBE Modulfassade, keine Kante in `services/lifecycle/src/**`.
 import type { LifecycleService, RevalidierungMerkerLeser } from "../../../lifecycle";

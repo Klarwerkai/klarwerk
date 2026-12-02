@@ -16,7 +16,7 @@ import { type KnowledgeObject, type KoService, isConfidential } from "../../know
 // sauber: conflicts kennt weder KO noch Reasoner, es bekommt modul-reine Kerntext-Subjekte + einen
 // judge-Callback. Best-effort: ein Fehler in der Erkennung darf das Einreichen NIE kippen — das KO
 // ist zu diesem Zeitpunkt bereits gespeichert.
-import { istProduktartikel } from "../../knowledge-object/src/produktwissen-space";
+import { istProduktartikel } from "../../knowledge-object/public";
 import { pruefeModellAbbruch } from "../../reasoner";
 import type { Reasoner } from "../../reasoner";
 import {

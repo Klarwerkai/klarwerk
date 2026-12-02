@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
-import { PRODUKTWISSEN_SPACE } from "../../knowledge-object/src/produktwissen-space";
+import { PRODUKTWISSEN_SPACE } from "../../knowledge-object/public";
 import type { SpaceFassung, SpacesRepo } from "./spaces";
 
 export const PAKET_BYTES = 60 * 1024 * 1024;

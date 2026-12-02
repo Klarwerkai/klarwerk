@@ -22,7 +22,7 @@ import {
   externalSearchAllowed,
   publicAiEnrichmentAllowed,
 } from "../../../external-search";
-import { istProduktartikel } from "../../../knowledge-object/src/produktwissen-space";
+import { istProduktartikel } from "../../../knowledge-object/public";
 
 // R-0088: die Suchanfrage der Interview-Recherche ist das Thema — begrenzt wie das Thema selbst.
 const MAX_INTERVIEW_QUELLEN_ANFRAGE = 200;

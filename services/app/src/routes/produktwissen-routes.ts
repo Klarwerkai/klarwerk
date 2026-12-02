@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { type AuthService, type SessionUser, istKontozugangAbgelaufen } from "../../../auth";
 import type { KoService } from "../../../knowledge-object";
-import { PRODUKTWISSEN_SPACE } from "../../../knowledge-object/src/produktwissen-space";
+import { PRODUKTWISSEN_SPACE } from "../../../knowledge-object/public";
 import type { Guards } from "../http";
 import {
   type Artikel,
