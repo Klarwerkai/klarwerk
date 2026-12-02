@@ -1,29 +1,27 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  ArrowDownToLine,
-  ArrowRight,
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  Images,
   List,
   Route,
-  ScanLine,
   Search,
   SlidersHorizontal,
-  Workflow,
 } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useSearchParams } from "react-router-dom";
+import { katalogStatus } from "../../../../services/app/src/funktionskatalog/vertrag";
 import type {
   Funktionskatalog,
   KatalogEintrag,
   KatalogPlattform,
   KatalogSprache,
-  KatalogStatus,
 } from "../../../../services/app/src/funktionskatalog/vertrag";
 import { api } from "../api/client";
 import { GuardedLink, useGuardedNavigate } from "../app/NavGuardContext";
+import { Funktionsablauf, KatalogStatusMarke } from "../components/Funktionsablauf";
 import { HandbuchFrage } from "../components/HandbuchFrage";
 import { Modal } from "../components/Modal";
 import texte from "../texte/funktionskatalog";
@@ -31,49 +29,12 @@ import { AdminFunktionskarte } from "./AdminFunktionskarte";
 import { KatalogVergleich } from "./KatalogVergleich";
 
 const produkte: KatalogPlattform[] = ["klarwerk", "office", "app"];
-const statusListe: KatalogStatus[] = [
-  "available",
-  "poc",
-  "contract",
-  "partial",
-  "commissioned",
-  "planned",
-  "idea",
-  "deferred",
-  "excluded",
-  "historical",
-];
 const sprachen: KatalogSprache[] = ["de", "en", "nl"];
 const seitengroesse = 20;
 const feld =
   "w-full rounded-btn border border-hairline bg-surface px-3 py-2 text-sm text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand";
 const knopf =
   "inline-flex items-center justify-center gap-1 rounded-btn border border-hairline bg-surface px-3 py-2 text-sm font-medium text-text hover:bg-hairline-soft focus-visible:outline-brand";
-const badgeFarben: Record<KatalogStatus, string> = {
-  poc: "bg-trust-info-bg text-trust-info-text",
-  contract: "bg-trust-warn-bg text-trust-warn-text",
-  available: "bg-trust-pos-bg text-trust-pos-text",
-  partial: "bg-trust-warn-bg text-trust-warn-text",
-  commissioned: "bg-trust-info-bg text-trust-info-text",
-  planned: "bg-trust-info-bg text-trust-info-text",
-  idea: "bg-hairline-soft text-muted",
-  deferred: "bg-trust-warn-bg text-trust-warn-text",
-  excluded: "bg-trust-crit-bg text-trust-crit-text",
-  historical: "bg-hairline-soft text-muted",
-};
-
-function Status({ status }: { status: KatalogStatus }): JSX.Element {
-  const { t } = useTranslation();
-  return (
-    <span
-      className={`inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${badgeFarben[status]}`}
-    >
-      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
-      {t(`funktionskatalog.status.${status}`)}
-    </span>
-  );
-}
-
 function sucheNormalisieren(s: string): string {
   return s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/ß/g, "ss");
 }
@@ -115,7 +76,9 @@ function KatalogDetail({
   const artikel = useQuery({
     queryKey: ["produktwissen", "artikel"],
     queryFn: () =>
-      api.get<{ articles: { id: string; featureIds: string[] }[] }>("/produktwissen/artikel"),
+      api.get<{ articles: { id: string; featureIds: string[]; lesebilder?: true }[] }>(
+        "/produktwissen/artikel",
+      ),
     retry: false,
     gcTime: 0,
     refetchOnMount: "always",
@@ -124,15 +87,10 @@ function KatalogDetail({
     artikel.isSuccess && artikel.isFetchedAfterMount && !artikel.isFetching
       ? artikel.data.articles?.find((a) => a.featureIds.includes(e.id))
       : undefined;
-  const schritte = [
-    { label: "input", wert: e.input[sprache], Icon: ScanLine },
-    { label: "action", wert: e.title[sprache], Icon: Workflow },
-    { label: "output", wert: e.output[sprache], Icon: ArrowDownToLine },
-  ];
   return (
     <div className="space-y-5 text-sm text-text">
       <div className="flex flex-wrap items-center gap-2">
-        <Status status={e.status} />
+        <KatalogStatusMarke status={e.status} />
         <span className="text-muted">
           {[gruppe, ...e.platforms.map((p) => t(`funktionskatalog.product.${p}`))].join(" · ")}
         </span>
@@ -140,35 +98,23 @@ function KatalogDetail({
       <p className="leading-relaxed">{e.description[sprache]}</p>
       {ziel && <HandbuchFrage />}
       {ziel && (
-        <GuardedLink to={`/wissen/${encodeURIComponent(ziel.id)}`} className={knopf}>
-          <BookOpen size={16} aria-hidden="true" />
-          {t("funktionskatalog.article")}
-        </GuardedLink>
-      )}
-      <section>
-        <h3 className="mb-2 font-semibold">{t("funktionskatalog.flow")}</h3>
-        <ol className="grid gap-3 sm:grid-cols-3">
-          {schritte.map(({ label, wert, Icon }, i) => (
-            <li
-              key={label}
-              className="relative min-w-0 rounded-card border border-hairline bg-hairline-soft p-3"
+        <div className="flex flex-wrap gap-2">
+          <GuardedLink to={`/wissen/${encodeURIComponent(ziel.id)}`} className={knopf}>
+            <BookOpen size={16} aria-hidden="true" />
+            {t("funktionskatalog.article")}
+          </GuardedLink>
+          {ziel.lesebilder && (
+            <GuardedLink
+              to={`/wissen/${encodeURIComponent(ziel.id)}#screenshots`}
+              className={knopf}
             >
-              <div className="mb-2 flex items-center gap-2 text-muted">
-                <Icon size={16} aria-hidden="true" />
-                <span className="font-semibold">{t(`funktionskatalog.${label}`)}</span>
-              </div>
-              <p className="break-words leading-relaxed">{wert}</p>
-              {i < 2 && (
-                <ArrowRight
-                  size={14}
-                  aria-hidden="true"
-                  className="absolute -bottom-3 left-1/2 rotate-90 bg-surface text-muted sm:-right-3 sm:bottom-auto sm:left-auto sm:top-1/2 sm:rotate-0"
-                />
-              )}
-            </li>
-          ))}
-        </ol>
-      </section>
+              <Images size={16} aria-hidden="true" />
+              {t("betriebdemo.lesen.bildlink")}
+            </GuardedLink>
+          )}
+        </div>
+      )}
+      <Funktionsablauf eintrag={e} sprache={sprache} />
       {e.scope && (
         <section>
           <h3 className="mb-1 font-semibold">{t("funktionskatalog.scope")}</h3>
@@ -335,7 +281,7 @@ export function AdminFunktionskatalog(): JSX.Element {
               onChange={(e) => filter("status", e.target.value)}
             >
               <option value="">{t("funktionskatalog.allStatus")}</option>
-              {statusListe.map((s) => (
+              {katalogStatus.map((s) => (
                 <option key={s} value={s}>
                   {t(`funktionskatalog.status.${s}`)}
                 </option>
@@ -456,7 +402,7 @@ export function AdminFunktionskatalog(): JSX.Element {
                             <strong className="break-words text-base font-semibold group-hover:underline">
                               {e.title[sprache]}
                             </strong>
-                            <Status status={e.status} />
+                            <KatalogStatusMarke status={e.status} />
                           </div>
                           <p className="line-clamp-2 text-sm leading-relaxed text-muted">
                             {e.description[sprache]}

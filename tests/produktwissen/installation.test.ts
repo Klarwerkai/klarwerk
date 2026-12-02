@@ -6,7 +6,7 @@ import { verifizierungFuer } from "../../services/app/src/verifizierungsmarke";
 import { BESTANDSRESET_LOESCHGRAPH } from "../../services/db-tx/src/bestandsreset";
 import { PRODUKTWISSEN_SPACE } from "../../services/knowledge-object/src/produktwissen-space";
 
-import { abbildung, fixture, png, sha } from "./fixture";
+import { abbildung, fixture, flow, png, sha } from "./fixture";
 const testRelease = vi.hoisted(() => ({ sha: "" }));
 vi.mock("../../services/app/src/produktwissen-freigabe", async () => {
   const { sha } = await import("./fixture");
@@ -37,6 +37,97 @@ it("pins the approval to the exact file and rejects ambiguous or broken referenc
   }
   expect(BESTANDSRESET_LOESCHGRAPH).toContain("kos");
   expect(BESTANDSRESET_LOESCHGRAPH).not.toContain("produktwissen_installation");
+});
+
+it("rejects duplicated, unrelated or untranslated flows and paths with missing headings", () => {
+  for (const invalid of [
+    { flows: [flow, flow] },
+    { flows: [{ ...flow, id: "another-feature" }] },
+    { flows: [{ ...flow, input: { de: "Messwert", en: "Reading" } }] },
+    { flows: [{ ...flow, status: "unknown" }] },
+    { path: { word: "Calibration", review: "Missing heading", source: "Another heading" } },
+  ]) {
+    const copy = JSON.parse(fixture);
+    Object.assign(copy.readingEdition.articles["guide.start"], invalid);
+    const raw = JSON.stringify(copy);
+    expect(
+      leseFreigegebenesPaket(raw, createHash("sha256").update(raw).digest("hex")),
+    ).toBeUndefined();
+  }
+});
+
+it("lists only individually visible, signed first editions in the handbook screenshot directory", async () => {
+  const overviewKey = "feature.v20";
+  const raw = fixture.replaceAll("guide.start", overviewKey);
+  const digest = createHash("sha256").update(raw).digest("hex");
+  testRelease.sha = digest;
+  const repos = inMemoryRepos();
+  const services = assembleServices(repos);
+  const app = buildApp(services);
+  const email = "owner@picture-directory.example";
+  const password = "Local-fixture-2026";
+  vi.stubEnv("KLARWERK_PRODUKTWISSEN_OWNER_EMAIL", email);
+  vi.stubEnv("KLARWERK_PRODUKTWISSEN_OWNER_ID", undefined);
+  try {
+    await services.auth.register({ email, name: "Fixture owner", password });
+    const login = await app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      payload: { email, password },
+    });
+    const headers = { authorization: `Bearer ${login.json().token}` };
+    const installed = await app.inject({
+      method: "PUT",
+      url: "/api/admin/produktwissen/paket",
+      headers,
+      payload: { datei: raw },
+    });
+    expect(installed.statusCode).toBe(200);
+    const imported = await app.inject({
+      method: "POST",
+      url: "/api/admin/produktwissen/laden",
+      headers,
+      payload: { sha: digest, offset: 0 },
+    });
+    expect(imported.json().done).toBe(true);
+    const read = async () =>
+      (
+        await app.inject({
+          method: "GET",
+          url: `/api/produktwissen/artikel?lesebilder=${artikelId(overviewKey)}&fassung=1`,
+          headers,
+        })
+      ).json();
+    const id = artikelId("fixture.pump");
+    expect((await read()).illustratedArticles).toEqual([{ id, title: "Orchid fixture" }]);
+    const original = await repos.koRepo.findById(id);
+    if (!original) throw new Error("Missing test article");
+    await repos.koRepo.update({
+      ...original,
+      quellrechte: { stufe: "vertraulich", leser: ["different-reader"] },
+    });
+    expect((await read()).illustratedArticles).toEqual([]);
+    const restricted = await repos.koRepo.findById(id);
+    if (restricted?.rowVersion === undefined)
+      throw new Error("Missing restricted article revision");
+    await repos.koRepo.update({ ...original, rowVersion: restricted.rowVersion });
+    const updated = await app.inject({
+      method: "PUT",
+      url: `/api/kos/${id}`,
+      headers,
+      payload: {
+        action: "revise-release",
+        expectedVersion: 1,
+        changes: { statement: "Reviewed second edition." },
+      },
+    });
+    expect(updated.json()).toMatchObject({ version: 2, status: "validiert" });
+    expect((await read()).illustratedArticles).toEqual([]);
+  } finally {
+    await app.close();
+    testRelease.sha = "";
+    vi.unstubAllEnvs();
+  }
 });
 
 it("loads signed articles once, proves Peter/Atlas, follows related links and revokes direct, search, export and index access", async () => {
@@ -111,11 +202,16 @@ it("loads signed articles once, proves Peter/Atlas, follows related links and re
     expect(bild.headers["cache-control"]).toContain("no-store");
     expect(bild.json()).toEqual({ figures: [{ ...abbildung, data: png }] });
     expect((await get(bilder(2))).json()).toEqual({ figures: [] });
-    expect((await get(bilder(1, artikelId("guide.start")))).json()).toEqual({ figures: [] });
+    expect((await get(bilder(1, artikelId("guide.start")))).json()).toEqual({
+      figures: [],
+      flows: [flow],
+    });
+    expect((await get(bilder(2, artikelId("guide.start")))).json()).toEqual({ figures: [] });
     expect((await get("/api/produktwissen/artikel")).json().articles).toHaveLength(2);
     expect((await get(`/api/kos/${id}`)).statusCode).toBe(200);
     const denied = async (k: typeof reader) => {
       expect((await get(uebersicht, k)).statusCode).toBe(404);
+      expect((await get(bilder(1, artikelId("guide.start")), k)).statusCode).toBe(404);
       const verborgeneBilder = await get(bilder(1), k);
       expect(verborgeneBilder.statusCode).toBe(404);
       expect(verborgeneBilder.body).not.toContain(png);
@@ -177,6 +273,9 @@ it("loads signed articles once, proves Peter/Atlas, follows related links and re
     ).toBe(200);
     expect((await get(`/api/kos/${id}`, reader)).statusCode).toBe(200);
     expect((await get(bilder(1), reader)).json().figures[0].data).toBe(png);
+    expect((await get("/api/produktwissen/artikel", reader)).json().articles).toContainEqual(
+      expect.objectContaining({ id, lesebilder: true }),
+    );
     const revision = {
       action: "revise-release",
       expectedVersion: 1,
@@ -188,6 +287,11 @@ it("loads signed articles once, proves Peter/Atlas, follows related links and re
     expect(approved.json()).toMatchObject({ version: 2, status: "validiert" });
     expect((await get(bilder(1), reader)).json()).toEqual({ figures: [] });
     expect((await get(bilder(2), reader)).json()).toEqual({ figures: [] });
+    expect(
+      (await get("/api/produktwissen/artikel", reader))
+        .json()
+        .articles.find((a: { id: string }) => a.id === id),
+    ).not.toHaveProperty("lesebilder");
     const versions = (await get(`/api/kos/${id}/versions`)).json() as {
       version: number;
       snapshot: { statement: string };

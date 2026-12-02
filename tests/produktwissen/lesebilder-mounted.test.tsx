@@ -10,6 +10,7 @@ import { createRoot } from "../../apps/web/node_modules/react-dom/client";
 import { BrowserRouter } from "../../apps/web/node_modules/react-router-dom";
 import { api } from "../../apps/web/src/api/client";
 import {
+  HandbuchBilderleiste,
   HandbuchLesetext,
   HandbuchUebersicht,
 } from "../../apps/web/src/components/bibliothek/HandbuchLesetext";
@@ -20,12 +21,14 @@ import { abbildung, png } from "./fixture";
 afterEach(() => vi.restoreAllMocks());
 
 it.each([
-  ["en", "Fig. 1.", "Handbook contents"],
-  ["de", "Abb. 1.", "Handbuchübersicht"],
-  ["nl", "Afb. 1.", "Inhoud van het handboek"],
+  ["en", "Fig. 1.", "Handbook contents", "Screenshots"],
+  ["de", "Abb. 1.", "Handbuchübersicht", "Screenshots"],
+  ["nl", "Afb. 1.", "Inhoud van het handboek", "Schermafbeeldingen"],
 ])(
   "shows a caption at the right section, real table cells, intact source and handbook contents in %s",
-  async (lang, prefix, contents) => {
+  async (lang, prefix, contents, galleryTitle) => {
+    const vorher = window.location.href;
+    window.history.replaceState(null, "", "/wissen/pump#screenshots");
     await i18n.changeLanguage(lang);
     const get = vi
       .spyOn(api, "get")
@@ -49,6 +52,7 @@ it.each([
           QueryClientProvider,
           { client },
           createElement(HandbuchUebersicht, { koId: "pump" }),
+          createElement(HandbuchBilderleiste, { koId: "pump", fassung }),
           createElement(HandbuchLesetext, { html, koId: "pump", fassung }),
         ),
       );
@@ -72,10 +76,24 @@ it.each([
       expect(mount.querySelector("pre")?.textContent).toBe(code);
       expect(mount.querySelector("a")?.textContent).toBe(contents);
       expect(mount.querySelector("a")?.getAttribute("href")).toBe("/wissen/overview");
+      const galerie = mount.querySelector<HTMLElement>("#screenshots");
+      expect(galerie?.getAttribute("aria-label")).toBe(galleryTitle);
+      expect(document.activeElement).toBe(galerie);
+      const knopf = galerie?.querySelector("button");
+      expect(knopf?.getAttribute("aria-label")).toContain(abbildung.alt);
+      await act(async () => knopf?.click());
+      const dialog = mount.querySelector("dialog[open]");
+      expect(dialog?.querySelector("img")?.alt).toBe(abbildung.alt);
+      expect(dialog?.querySelector("figcaption")?.textContent).toBe(abbildung.caption);
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      });
+      expect(mount.querySelector("dialog[open]")).toBeNull();
       await act(async () => {
         root.render(htmlRender(2));
       });
       expect(mount.querySelector("figure")).toBeNull();
+      expect(mount.querySelector("#screenshots")).toBeNull();
       expect(get).not.toHaveBeenCalledWith(expect.stringContaining("fassung=2"));
     } finally {
       await act(async () => {
@@ -83,6 +101,7 @@ it.each([
       });
       client.clear();
       mount.remove();
+      window.history.replaceState(null, "", vorher);
     }
   },
 );
@@ -110,6 +129,7 @@ it("removes the previous picture and contents link after a failed focus refetch 
             QueryClientProvider,
             { client },
             createElement(HandbuchUebersicht, { koId: "pump" }),
+            createElement(HandbuchBilderleiste, { koId: "pump", fassung: 1 }),
             createElement(HandbuchLesetext, {
               html: "<h2>Calibration</h2>",
               koId: "pump",
@@ -126,6 +146,10 @@ it("removes the previous picture and contents link after a failed focus refetch 
       expect(mount.querySelector("img")).toBeTruthy();
       expect(mount.querySelector("a")).toBeTruthy();
     });
+    await act(async () => {
+      mount.querySelector<HTMLButtonElement>("#screenshots button")?.click();
+    });
+    expect(mount.querySelector("dialog[open]")).toBeTruthy();
     erlaubt = false;
     await act(async () => {
       focusManager.setFocused(false);
@@ -141,6 +165,8 @@ it("removes the previous picture and contents link after a failed focus refetch 
         true,
       );
       expect(mount.querySelector("img")).toBeNull();
+      expect(mount.querySelector("dialog[open]")).toBeNull();
+      expect(mount.querySelector("#screenshots")).toBeNull();
       expect(mount.querySelector("a")).toBeNull();
     });
   } finally {

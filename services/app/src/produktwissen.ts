@@ -22,10 +22,12 @@ export interface Paket {
   readingEdition?: Leseausgabe;
 }
 export interface ArtikelIndex {
+  artikelSha256?: string;
   key: string;
   id: string;
   featureIds: string[];
   lesebilder?: true;
+  ablaufgrafik?: true;
 }
 export function artikelId(key: string): string {
   const b = createHash("sha256")
@@ -61,7 +63,7 @@ export function leseFreigegebenesPaket(datei: unknown, digest: string): Paket | 
     p.articles.length > 3000
   )
     return;
-  const keys = new Set<string>();
+  const byKey = new Map<string, Artikel>();
   const linien = (x: unknown, n: number): x is string[] =>
     Array.isArray(x) && x.every((v) => typeof v === "string" && v.length > 0 && v.length <= n);
   for (const a of p.articles) {
@@ -70,7 +72,7 @@ export function leseFreigegebenesPaket(datei: unknown, digest: string): Paket | 
       typeof a !== "object" ||
       typeof a.key !== "string" ||
       !SCHLUESSEL.test(a.key) ||
-      keys.has(a.key) ||
+      byKey.has(a.key) ||
       ![a.title, a.statement, a.status, a.bodyHtml].every(
         (v) => typeof v === "string" && v.trim(),
       ) ||
@@ -80,11 +82,11 @@ export function leseFreigegebenesPaket(datei: unknown, digest: string): Paket | 
       (a.sourceRefs !== undefined && !linien(a.sourceRefs, 4096))
     )
       return;
-    keys.add(a.key);
+    byKey.set(a.key, a);
   }
-  if (p.articles.some((a) => a.related.some((key: string) => !keys.has(key)))) return;
+  if (p.articles.some((a) => a.related.some((key: string) => !byKey.has(key)))) return;
   if ("readingEdition" in p) {
-    if (!gueltigeLeseausgabe(p.readingEdition, keys)) return;
+    if (!gueltigeLeseausgabe(p.readingEdition, byKey)) return;
     return { schema: 1, articles: p.articles, readingEdition: p.readingEdition };
   }
   return { schema: 1, articles: p.articles };

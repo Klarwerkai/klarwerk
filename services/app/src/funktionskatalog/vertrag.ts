@@ -1,17 +1,19 @@
 export type KatalogSprache = "de" | "en" | "nl";
 export type KatalogText = Record<KatalogSprache, string>;
 export type KatalogPlattform = "klarwerk" | "office" | "app";
-export type KatalogStatus =
-  | "available"
-  | "poc"
-  | "contract"
-  | "partial"
-  | "commissioned"
-  | "planned"
-  | "idea"
-  | "deferred"
-  | "excluded"
-  | "historical";
+export const katalogStatus = [
+  "available",
+  "poc",
+  "contract",
+  "partial",
+  "commissioned",
+  "planned",
+  "idea",
+  "deferred",
+  "excluded",
+  "historical",
+] as const;
+export type KatalogStatus = (typeof katalogStatus)[number];
 
 export interface KatalogEintrag {
   id: string;

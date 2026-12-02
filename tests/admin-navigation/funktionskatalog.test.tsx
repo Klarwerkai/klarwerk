@@ -125,13 +125,16 @@ describe("Funktionskatalog der Verwaltung", () => {
       "/api/produktwissen/artikel": {
         articles: [
           { id: "anderer-artikel", featureIds: ["word-0"] },
-          { id: "kalender-artikel", featureIds: ["kalender"] },
+          { id: "kalender-artikel", featureIds: ["kalender"], lesebilder: true },
         ],
       },
     });
     await oeffne(`${pfad}&funktion=kalender`);
     const dialog = stand.container.querySelector("[data-katalog-dialog]");
     expect(dialog?.querySelector('a[href="/wissen/kalender-artikel"]')).toBeTruthy();
+    expect(
+      dialog?.querySelector('a[href="/wissen/kalender-artikel#screenshots"]')?.textContent,
+    ).toBe("Screenshots im Handbuch");
     expect(dialog?.querySelector('a[href="/wissen/anderer-artikel"]')).toBeNull();
   });
   it("zeigt für einen nicht freigegebenen Leser keinen vertraulichen Artikelverweis", async () => {

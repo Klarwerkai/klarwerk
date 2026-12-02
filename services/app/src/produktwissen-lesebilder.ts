@@ -1,13 +1,23 @@
+import { type KatalogEintrag, katalogStatus } from "./funktionskatalog/vertrag";
+import type { Artikel } from "./produktwissen";
+
+export type HandbuchAblauf = Pick<KatalogEintrag, "id" | "title" | "input" | "output" | "status">;
+export interface HandbuchGrafiken {
+  flows?: HandbuchAblauf[];
+  path?: { word: string; review: string; source: string };
+}
+
 export interface Lesebild {
   id: string;
   afterHeading: string;
   caption: string;
+  label?: string;
   alt: string;
 }
 
 export interface Leseausgabe {
   figures: Record<string, { mime: "image/png"; data: string }>;
-  articles: Record<string, { figures: Lesebild[] }>;
+  articles: Record<string, { figures: Lesebild[] } & HandbuchGrafiken>;
 }
 
 function objekt(wert: unknown): wert is Record<string, unknown> {
@@ -18,7 +28,39 @@ function text(wert: unknown, maximum: number): wert is string {
   return typeof wert === "string" && wert.trim().length > 0 && wert.length <= maximum;
 }
 
-export function gueltigeLeseausgabe(wert: unknown, artikel: Set<string>): wert is Leseausgabe {
+function gueltigeAblaufgrafiken(ansicht: Record<string, unknown>, artikel: Artikel): boolean {
+  if (ansicht.flows !== undefined) {
+    if (!Array.isArray(ansicht.flows) || ansicht.flows.length > artikel.featureIds.length)
+      return false;
+    const ids = new Set<string>();
+    for (const flow of ansicht.flows) {
+      if (
+        !objekt(flow) ||
+        typeof flow.id !== "string" ||
+        !artikel.featureIds.includes(flow.id) ||
+        ids.has(flow.id) ||
+        !katalogStatus.some((s) => s === flow.status) ||
+        ![flow.title, flow.input, flow.output].every(
+          (entry) => objekt(entry) && ["de", "en", "nl"].every((lang) => text(entry[lang], 2048)),
+        )
+      )
+        return false;
+      ids.add(flow.id);
+    }
+  }
+  if (ansicht.path !== undefined) {
+    if (!objekt(ansicht.path)) return false;
+    const headings = [ansicht.path.word, ansicht.path.review, ansicht.path.source];
+    if (new Set(headings).size !== headings.length) return false;
+    return headings.every((h) => text(h, 256) && artikel.bodyHtml.includes(`<h2>${h}</h2>`));
+  }
+  return true;
+}
+
+export function gueltigeLeseausgabe(
+  wert: unknown,
+  artikel: Map<string, Artikel>,
+): wert is Leseausgabe {
   if (!objekt(wert) || !objekt(wert.figures) || !objekt(wert.articles)) return false;
   for (const [id, bild] of Object.entries(wert.figures)) {
     if (!/^[a-z0-9][a-z0-9-]{0,95}$/.test(id) || !objekt(bild) || bild.mime !== "image/png") {
@@ -38,11 +80,13 @@ export function gueltigeLeseausgabe(wert: unknown, artikel: Set<string>): wert i
   }
   const bilder = new Set(Object.keys(wert.figures));
   for (const [key, ansicht] of Object.entries(wert.articles)) {
+    const quelle = artikel.get(key);
     if (
-      !artikel.has(key) ||
+      !quelle ||
       !objekt(ansicht) ||
       !Array.isArray(ansicht.figures) ||
-      ansicht.figures.length > 12
+      ansicht.figures.length > 12 ||
+      !gueltigeAblaufgrafiken(ansicht, quelle)
     )
       return false;
     const verwendet = new Set<string>();
@@ -54,6 +98,7 @@ export function gueltigeLeseausgabe(wert: unknown, artikel: Set<string>): wert i
         verwendet.has(bild.id) ||
         !text(bild.afterHeading, 256) ||
         !text(bild.alt, 512) ||
+        (bild.label !== undefined && !text(bild.label, 150)) ||
         !text(bild.caption, 1024)
       )
         return false;

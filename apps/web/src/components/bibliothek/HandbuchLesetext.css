@@ -99,3 +99,90 @@
 .handbuch-abschnitte button:hover {
   background: rgb(var(--kw-hairline-soft));
 }
+
+.handbuch-bilderleiste {
+  scroll-margin-block: 4.5rem;
+  padding-block: 0.6rem;
+}
+.handbuch-bildtitel {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin-bottom: 0.45rem;
+  color: rgb(var(--kw-muted));
+  font-size: 0.875rem;
+}
+.handbuch-bildtitel h2 {
+  color: rgb(var(--kw-text));
+  font-weight: 650;
+}
+.handbuch-bilderleiste > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
+  gap: 0.5rem;
+  max-width: 60rem;
+}
+.handbuch-bilderleiste li > button {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgb(var(--kw-hairline));
+  border-radius: 0.55rem;
+  color: rgb(var(--kw-text));
+  background: rgb(var(--kw-surface));
+  text-align: start;
+  cursor: zoom-in;
+}
+.handbuch-bilderleiste li > button:hover,
+.handbuch-bilderleiste li > button:focus-visible {
+  border-color: rgb(var(--kw-brand));
+}
+.handbuch-bilderleiste li img {
+  width: 100%;
+  height: 4.5rem;
+  object-fit: contain;
+  background: rgb(var(--kw-hairline-soft));
+  border-block-end: 1px solid rgb(var(--kw-hairline));
+}
+.handbuch-bilderleiste li span {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0.4rem 0.5rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+.handbuch-grossbild {
+  margin: 0;
+}
+.handbuch-grossbild img {
+  margin-inline: auto;
+}
+.handbuch-bildregister {
+  border-block-start: 1px solid rgb(var(--kw-hairline));
+  font-size: 0.9rem;
+}
+.handbuch-bildregister summary {
+  display: list-item;
+  width: fit-content;
+  padding-block: 0.6rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+.handbuch-bildregister ul {
+  max-block-size: 24rem;
+  overflow: auto;
+  margin-block: 0.6rem;
+  padding-inline-start: 1rem;
+  list-style: disc;
+}
+.handbuch-bildregister a {
+  display: inline-block;
+  padding-block: 0.3rem;
+  color: rgb(var(--kw-brand));
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}

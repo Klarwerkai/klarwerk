@@ -4,6 +4,10 @@ export default {
   praefix: "funktionskatalog.",
   legacySchluessel: [],
   de: {
+    "funktionskatalog.passagePath": "Vom Satz zur geprüften Quelle",
+    "funktionskatalog.jump.word": "Satz als Entwurf übernehmen",
+    "funktionskatalog.jump.review": "Fassung prüfen und freigeben",
+    "funktionskatalog.jump.source": "Aussage mit der Quelle vergleichen",
     "funktionskatalog.article": "Fachartikel öffnen",
     "funktionskatalog.referenceTitle": "Guest Wi-Fi separation · v1",
     "funktionskatalog.original": "Englisches Original anzeigen",
@@ -96,6 +100,10 @@ export default {
     "funktionskatalog.absent": "Diese Funktion ist im Katalog nicht vorhanden.",
   },
   en: {
+    "funktionskatalog.passagePath": "From passage to approved source",
+    "funktionskatalog.jump.word": "Capture the passage as a draft",
+    "funktionskatalog.jump.review": "Review and approve the version",
+    "funktionskatalog.jump.source": "Check the claim against its source",
     "funktionskatalog.article": "Open specification",
     "funktionskatalog.referenceTitle": "Guest Wi-Fi separation · v1",
     "funktionskatalog.original": "Show the English original",
@@ -187,6 +195,10 @@ export default {
     "funktionskatalog.absent": "This feature is not in the catalogue.",
   },
   nl: {
+    "funktionskatalog.passagePath": "Van passage naar goedgekeurde bron",
+    "funktionskatalog.jump.word": "De passage als concept vastleggen",
+    "funktionskatalog.jump.review": "De versie beoordelen en vrijgeven",
+    "funktionskatalog.jump.source": "De uitspraak met de bron vergelijken",
     "funktionskatalog.article": "Specificatie openen",
     "funktionskatalog.referenceTitle": "Guest Wi-Fi separation · v1",
     "funktionskatalog.original": "Engelse brontekst tonen",

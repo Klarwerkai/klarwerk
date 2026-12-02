@@ -146,7 +146,7 @@ import { VerstaendnisfragenBereich } from "../verstaendnisfragen/Verstaendnisfra
 import { AuffrischungHinweis } from "./AuffrischungHinweis";
 import { Bearbeitungshinweis, useEigeneBearbeitung } from "./Bearbeitungshinweis";
 import { FassungsvergleichImEditor } from "./Fassungsvergleich";
-import { HandbuchLesetext, HandbuchUebersicht } from "./HandbuchLesetext";
+import { HandbuchBilderleiste, HandbuchLesetext, HandbuchUebersicht } from "./HandbuchLesetext";
 import { MehrAbschnitte, type Sprungziel } from "./MehrAbschnitte";
 import { Menue, MenuePunkt, MenueTrenner } from "./Menue";
 import {
@@ -3978,6 +3978,7 @@ export function BibliothekLesen({
             {ko.spaceId === PRODUKTWISSEN_SPACE && (
               <>
                 <HandbuchUebersicht koId={ko.id} />
+                <HandbuchBilderleiste key={ko.id} koId={ko.id} fassung={ko.version} />
                 <HandbuchFrage key={`handbuchfrage:${ko.id}`} />
               </>
             )}
