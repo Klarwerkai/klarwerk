@@ -41,6 +41,8 @@
       you: "Du",
       sources: "Quellen",
       sourceAuthor: "Autor",
+      articles: "Artikel",
+      noArticles: "Keine passenden Artikel in deiner Bibliothek.",
       sourceAuthorUnknown: "Autor nicht belegt",
       note: "Als Notiz sichern",
       stop: "Stopp",
@@ -146,6 +148,8 @@
       you: "You",
       sources: "Sources",
       sourceAuthor: "Author",
+      articles: "Articles",
+      noArticles: "No articles in your library match this search.",
       sourceAuthorUnknown: "Author not recorded",
       note: "Save as note",
       stop: "Stop",
@@ -251,6 +255,8 @@
       you: "Jij",
       sources: "Bronnen",
       sourceAuthor: "Auteur",
+      articles: "Artikelen",
+      noArticles: "Geen passende artikelen in je bibliotheek.",
       sourceAuthorUnknown: "Auteur niet vastgelegd",
       note: "Als notitie opslaan",
       stop: "Stop",
@@ -415,6 +421,7 @@
       ? button("clear", () => {
           closeMenu();
           feedWindow = { firstMessage: null };
+          clearArticles();
           config.clear();
           notify("");
           renderFeed();
@@ -456,7 +463,10 @@
       const el = byId(id);
       if (el) home.append(el);
     }
-    home.append(feed, homePanel);
+    const articleList = node("section", "mini-article-list");
+    articleList.hidden = true;
+    articleList.setAttribute("aria-live", "polite");
+    home.append(articleList, feed, homePanel);
     viewport.append(home);
     shell.append(head, context, menu, ongoing, status, viewport, composer);
     const contextRoom = room("context");
@@ -899,9 +909,60 @@
         paint();
       });
     }
+    let articleRequest = 0;
+    function clearArticles() {
+      articleRequest++;
+      articleList.hidden = true;
+      articleList.replaceChildren();
+    }
+    async function searchArticles(topic) {
+      clearArticles();
+      const current = articleRequest;
+      if (!account) return;
+      articleList.hidden = false;
+      articleList.textContent = t("loading");
+      try {
+        const [result, people] = await Promise.all([
+          request("/api/ask", "POST", { mode: "retrieval-only", scope: "article-links", topic }),
+          request("/api/directory").catch(() => []),
+        ]);
+        if (current !== articleRequest) return;
+        if (!Array.isArray(result?.articles)) throw new Error("Missing articles");
+        const names = new Map((Array.isArray(people) ? people : []).map((p) => [p.id, p.name]));
+        const heading = node(
+          "h2",
+          "",
+          [t("articles"), topic, `(${result.articles.length})`].filter(Boolean).join(" · "),
+        );
+        articleList.replaceChildren(heading);
+        const list = node("ul");
+        for (const article of result.articles) {
+          const item = node("li");
+          const link = node("a", "", article.title);
+          link.href = config.sourceHref(article.id);
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          const author = names.get(article.author) || article.author;
+          item.append(
+            link,
+            node(
+              "small",
+              "mini-meta",
+              `${author ? `${t("sourceAuthor")}: ${author}` : t("sourceAuthorUnknown")} · v${article.version}`,
+            ),
+          );
+          list.append(item);
+        }
+        articleList.append(result.articles.length ? list : node("p", "", t("noArticles")));
+        articleList.scrollIntoView?.({ block: "nearest" });
+      } catch {
+        if (current === articleRequest) articleList.textContent = t("error");
+      }
+    }
     async function setAccount(user) {
       const id = user?.id || user?.user?.id || null;
       if (id === account) return;
+      clearArticles();
       for (const row of active.values()) row.remove();
       active.clear();
       if (account !== null) config.onAccountChange?.();
@@ -937,6 +998,7 @@
       void refreshProfile();
     }
     function turn(text) {
+      clearArticles();
       beforeTurn = conversation?.nachrichten?.length || 0;
       renderFeed();
       const snapshot = {
@@ -1035,12 +1097,15 @@
       config.read?.(text);
     }
     root.addEventListener("pagehide", () => {
+      clearArticles();
       observer.disconnect();
       for (const stop of config.onPageHide || []) stop();
     });
     if (!config.read) functions.append(node("p", "mini-meta", t("noSpeech")));
     const ui = {
       t,
+      searchArticles,
+      clearArticles,
       button,
       node,
       room,

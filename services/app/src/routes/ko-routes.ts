@@ -96,6 +96,7 @@ import type { FreigabeWeg, TorUrteil } from "../freigaberegel-dienst";
 import { type Guards, type SessionUser, sendError } from "../http";
 import { type LesevariantenRepo, mitAenderungsauskunft } from "../lesevarianten";
 import type { AssignmentNotifier } from "../notify";
+import { quellautor } from "../quellautor";
 import { type QuellenAenderung, quellenNeubewertung } from "../quellen-neubewertung";
 import {
   darfSehen,
@@ -1523,19 +1524,6 @@ export function koRoutes(deps: KoRoutesDeps, guards: Guards): FastifyPluginAsync
       kontoregel: typeof p.kontoregel === "string" ? p.kontoregel : null,
       ...(typeof p.benoetigt === "number" ? { benoetigt: p.benoetigt } : {}),
     };
-  }
-
-  function quellautor(stand: KnowledgeObject) {
-    if (stand.importedVia || stand.importCandidateId) {
-      if (
-        stand.importAutorGenannt === false ||
-        (stand.importAutorGenannt === undefined &&
-          stand.originalAuthor ===
-            (stand.history?.find((h) => h.version === 1)?.author ?? stand.author))
-      )
-        return null;
-    }
-    return stand.originalAuthor?.trim() || null;
   }
 
   async function sichtbaresKoOder404(user: SessionUser, id: string, reply: FastifyReply) {

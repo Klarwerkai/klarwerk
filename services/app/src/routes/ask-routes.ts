@@ -43,6 +43,7 @@ import { bindeAnbieter, bindeZustimmung, imBindungsrahmen } from "../../../reaso
 import { type AbsatzBeleg, absatzBelege } from "../absatz-belege";
 import { authorizesAsk } from "../addon-principal";
 import { addonRateLimit } from "../addon-rate-limit";
+import { artikelLinks } from "../artikel-links";
 import { KI_ABGESCHALTET_MELDUNG } from "../betriebsantworten";
 import { schalterAn } from "../feature-flags";
 import {
@@ -1599,6 +1600,9 @@ export function askRoutes(deps: AskRouteDeps, guards: Guards): FastifyPluginAsyn
               : { nachpruefung: () => guards.requirePermission("ko.read", request, reply) }),
           });
         const auth = request.authContext;
+        if (request.body.scope === "article-links") {
+          return artikelLinks(deps.ko, guards, request, reply);
+        }
         if (request.body.scope === "product-handbook")
           return handbuchAntwort(deps, guards, request, reply, question, locale);
         if (auth?.authKind === "addon") {

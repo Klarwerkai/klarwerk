@@ -26,10 +26,14 @@ vi.mock("../../apps/web/src/app/RoleContext", () => ({
   useRole: () => ({ role: "experte" }),
 }));
 
+vi.mock("../../apps/web/src/app/AuthContext", () => ({
+  useSession: () => ({ user: { id: "u1", role: "experte" } }),
+}));
+
 vi.mock("../../apps/web/src/api/endpoints", () => {
   return {
     endpoints: {
-      ko: { list: vi.fn(async () => []) },
+      ko: { list: vi.fn(async () => []), belegfassung: vi.fn(async () => null) },
       conflicts: { list: vi.fn(async () => []) },
       directory: { list: vi.fn(async () => []) },
       gaps: { list: vi.fn(async () => []) },
@@ -42,6 +46,16 @@ vi.mock("../../apps/web/src/api/endpoints", () => {
         })),
       },
       ask: {
+        artikel: vi.fn(async () => ({
+          articles: [
+            {
+              id: "fixture-ocr",
+              title: "Optical character recognition",
+              version: 2,
+              author: "Fixture Author",
+            },
+          ],
+        })),
         ask: vi.fn(async () => ({
           result: {
             answered: true,
@@ -183,6 +197,29 @@ afterEach(() => {
 });
 
 describe("produkt:20261010:fragen-pruefen-einstieg · Fragen", () => {
+  it.each([
+    ["de", "hast du artikel bezueglich ocr"],
+    ["en", "Do you have articles about OCR?"],
+    ["nl", "Heb je artikelen over OCR?"],
+  ])(
+    "opens a real article link in %s without creating a model answer",
+    async (locale, question) => {
+      await i18n.changeLanguage(locale);
+      const c = await montiere();
+      await tippe(c, FELD, question);
+      await absenden(c);
+      const link = c.querySelector('a[href="/wissen/fixture-ocr"]');
+      expect(link?.textContent).toContain("Optical character recognition");
+      expect(link?.textContent).toContain("v2");
+      expect(c.querySelector("#ask-artikel-titel")?.textContent).toContain("(1)");
+      expect(endpoints.ask.artikel).toHaveBeenCalledWith(
+        expect.stringMatching(/^ocr$/i),
+        expect.any(AbortSignal),
+      );
+      expect(askMock).not.toHaveBeenCalled();
+      expect(JSON.stringify(localStorage)).not.toContain("Optical character recognition");
+    },
+  );
   it("M1 · leer: Erklärung und erster Schritt über dem Feld, Feld bleibt erstes Eingabefeld", async () => {
     const c = await montiere();
     const einstieg = c.querySelector(EINSTIEG);

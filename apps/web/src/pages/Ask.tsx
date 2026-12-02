@@ -17,6 +17,7 @@ import {
 import type {
   AnswerResult,
   AntwortAussagenBeleg,
+  ArtikelLink,
   AskGeltungsauskunft,
   AskPruefrahmen,
   Fragekontext,
@@ -49,6 +50,7 @@ import { AntwortMelden } from "../components/fragen/AntwortMelden";
 // FE-003: die Bausteine, die das Tutorial „Fragen“ mit dieser Seite TEILT — Fragefeld, Quellenchip
 // und Plaketten, Warte- und KI-aus-Zustand. Sie standen bis dahin inline hier.
 import { AntwortPlatzhalter, KiNichtVerfuegbar } from "../components/fragen/Antwortbausteine";
+import { ArtikelTreffer } from "../components/fragen/ArtikelTreffer";
 import { Belastbarkeit, PruefrahmenSatz } from "../components/fragen/Belastbarkeit";
 import { Entscheidungsprotokoll } from "../components/fragen/Entscheidungsprotokoll";
 import { FrageFeld } from "../components/fragen/FrageFeld";
@@ -98,6 +100,7 @@ import {
   antwortDateiname,
   buildAnswerDatei,
 } from "../lib/antwortDateien";
+import { artikelThema } from "../lib/artikelfrage";
 import {
   ANSWER_CONTRACT_TRUST_NOTE_KEY,
   answerContract,
@@ -591,6 +594,7 @@ function MehrLueckenInfo({
 /** Eine Anfrage und die Kontogeneration der Fläche, unter der sie gestellt wurde (Ben R1, F1). */
 interface AskAnfrage {
   frage: string;
+  suchthema: string | null;
   generation: number;
   lauf: { steuerung: AbortController; rechteEpoche: number };
   // R-0348: die vorangegangenen Fragen, zu denen diese eine Nachfrage ist (ohne sie selbst).
@@ -668,6 +672,11 @@ export function Ask(): JSX.Element {
   const [q, setQ] = useState(() =>
     startfrageGilt ? (adresse.frage ?? "") : (anfang?.entwurf ?? ""),
   );
+  const artikelfrage = artikelThema(q) !== null;
+  const [artikelliste, setArtikelliste] = useState<{
+    thema: string;
+    articles: ArtikelLink[];
+  } | null>(null);
   // Der sichtbare Hinweis „hier kannst du weitermachen" — nur, wenn wirklich etwas aufgenommen
   // wurde. Er geht, sobald eine neue Frage gestellt wird.
   const [wiederaufnahme, setWiederaufnahme] = useState(() =>
@@ -898,6 +907,7 @@ export function Ask(): JSX.Element {
   const fadenGeneration = useRef(0);
   const neuesThema = (): void => {
     fadenGeneration.current += 1;
+    setArtikelliste(null);
     setFaden([]);
   };
   // FUNKE-FIX2 P0 (bens Erforderlich 4): die vom Server erzeugte Wissenslücke (mit ID) — der Capture-
@@ -1058,6 +1068,7 @@ export function Ask(): JSX.Element {
   }, [warteBeginn]);
   useEffect(() => {
     const entzieheAntwort = () => {
+      setArtikelliste(null);
       askLauf.current?.steuerung.abort();
       antwortFrage.current = "";
       setResult(null);
@@ -1162,6 +1173,7 @@ export function Ask(): JSX.Element {
     }
   }, [qc, konto, standFuer]);
   function verwerfeAntwort(): void {
+    setArtikelliste(null);
     antwortFrage.current = "";
     setResult(null);
     setReceipt("");
@@ -1186,10 +1198,16 @@ export function Ask(): JSX.Element {
     setAntwortKontext(null);
   }
   const ask = useMutation({
-    mutationFn: (anfrage: AskAnfrage) => {
+    mutationFn: async (anfrage: AskAnfrage) => {
       const { lauf } = anfrage;
       if (askLauf.current !== lauf || lauf.steuerung.signal.aborted)
         return Promise.reject(new AskAbgebrochen());
+      if (anfrage.suchthema !== null) {
+        return abbrechbar(
+          endpoints.ask.artikel(anfrage.suchthema, lauf.steuerung.signal),
+          lauf.steuerung.signal,
+        );
+      }
       return abbrechbar(
         endpoints.ask.ask(
           anfrage.frage,
@@ -1246,14 +1264,17 @@ export function Ask(): JSX.Element {
     // immer dann, wenn die neue Frage eine ANDERE ist als die, zu der die stehende Antwort gehört.
     // `antwortFrage` ist der Beleg dafür, welche Frage das ist; es wird ausschliesslich in
     // `onSuccess` gesetzt, also nur von einer wirklich angekommenen Antwort.
-    onMutate: ({ frage: question }: AskAnfrage) => {
-      if (question === antwortFrage.current) {
+    onMutate: ({ frage: question, suchthema }: AskAnfrage) => {
+      if (suchthema === null && question === antwortFrage.current) {
         return;
       }
       verwerfeAntwort();
     },
     // SCRUM-138: Backend liefert { result, gap, receipt } — Antwort + Answer-Receipt entpacken.
-    onSuccess: (r, { frage: question, generation, fadenGeneration: fadenStand, kontext, lauf }) => {
+    onSuccess: (
+      r,
+      { frage: question, suchthema, generation, fadenGeneration: fadenStand, kontext, lauf },
+    ) => {
       // Ben R1, F1: die Antwort eines anderen (früheren) Kontos berührt nichts.
       if (
         generation !== kontoGeneration.current ||
@@ -1261,6 +1282,15 @@ export function Ask(): JSX.Element {
         lauf.steuerung.signal.aborted ||
         lauf.rechteEpoche !== anfrageEpoche()
       ) {
+        return;
+      }
+      if ("articles" in r) {
+        // Keep private titles out of the model conversation, answer exports and stored workspace.
+        if (suchthema !== null && fadenStand === fadenGeneration.current) {
+          rechtePruefung.current = null;
+          setAntwortRechtePruefen(false);
+          setArtikelliste({ thema: suchthema, articles: r.articles });
+        }
         return;
       }
       // Der Beleg für „zu welcher Frage gehört das, was da steht" — s. `onMutate`.
@@ -1579,6 +1609,7 @@ export function Ask(): JSX.Element {
     const wechsel = standFuer !== null;
     const jetzt = flaecheJetzt.current;
     if (wechsel) {
+      setArtikelliste(null);
       askLauf.current?.steuerung.abort();
       askLauf.current = null;
       setWarteBeginn(null);
@@ -1843,10 +1874,10 @@ export function Ask(): JSX.Element {
   // Ergänzung 1: eine WIEDERAUFGENOMMENE Antwort ist nicht angekommen, sie stand schon da — sie
   // holt weder Fokus noch Bildlauf, damit das Fragefeld beim Öffnen an seinem Platz bleibt.
   useEffect(() => {
-    if (result && result !== aufgenommeneAntwort.current) {
+    if (artikelliste || (result && result !== aufgenommeneAntwort.current)) {
       revealResult(true);
     }
-  }, [result, revealResult]);
+  }, [result, artikelliste, revealResult]);
   // A3: der Fehlerfall ist derselbe Mangel — eine Meldung unterhalb des Randes ist keine Meldung.
   useEffect(() => {
     if (ask.isError) {
@@ -1860,7 +1891,13 @@ export function Ask(): JSX.Element {
   const submitAsk = useCallback(
     (question: string): void => {
       const trimmed = question.trim();
-      if (!trimmed || !answerAi.available || ask.isPending || askLauf.current !== null) {
+      const suchthema = artikelThema(trimmed);
+      if (
+        !trimmed ||
+        (!answerAi.available && suchthema === null) ||
+        ask.isPending ||
+        askLauf.current !== null
+      ) {
         return;
       }
       setAsked(trimmed);
@@ -1882,6 +1919,7 @@ export function Ask(): JSX.Element {
       setWarteBeginn(Date.now());
       ask.mutate({
         frage: trimmed,
+        suchthema,
         lauf,
         generation: kontoGeneration.current,
         faden: fadenFuerAnfrage(faden, trimmed),
@@ -2507,8 +2545,8 @@ export function Ask(): JSX.Element {
           diktat={speechSupported ? diktat : null}
           aufnahme={sprachaufnahme.moeglich ? sprachaufnahme : null}
           wartet={ask.isPending}
-          gesperrt={!answerAi.available}
-          sperrHinweis={!answerAi.available ? t(aiHintKey) : undefined}
+          gesperrt={!answerAi.available && !artikelfrage}
+          sperrHinweis={!answerAi.available && !artikelfrage ? t(aiHintKey) : undefined}
           lage="oben"
         />
         {/* E2E-018: zugängliche Inline-Meldung — nur wenn ein Modell da ist (sonst greift der
@@ -2597,7 +2635,7 @@ export function Ask(): JSX.Element {
             Tutorial „Fragen“ erklärt genau diesen Zustand (Schritt 6) mit demselben Bauteil.
             D5: hat der Administrator die KI abgeschaltet, nennt der Satz DIESE Lage
             (`d5kiaus.hinweis`) statt „nicht verfügbar"; die Alternativen bleiben dieselben. */}
-          {!answerAi.available ? (
+          {!answerAi.available && !artikelfrage ? (
             kiAbgeschaltet ? (
               <KiNichtVerfuegbar
                 hinweisKey="d5kiaus.hinweis"
@@ -2712,6 +2750,12 @@ export function Ask(): JSX.Element {
         data-testid="ask-result-anchor"
         className="scroll-mt-6 outline-none"
       >
+        {artikelliste ? (
+          <ArtikelTreffer
+            {...artikelliste}
+            href={(id) => demoHref(`/wissen/${encodeURIComponent(id)}`, params)}
+          />
+        ) : null}
         {/* A1 (mega38) · JOB 3064 §9: der Wartezustand ist KEINE Karte mehr — der Spinner sitzt im
             Sendeknopf, und hier stehen nur die ruhigen Platzhalterzeilen, die die FORM der
             kommenden Antwort zeigen, ohne etwas über ihren Inhalt zu behaupten.
@@ -2791,7 +2835,9 @@ export function Ask(): JSX.Element {
             role="alert"
             className="mt-5 rounded-card border border-trust-crit-fill bg-trust-crit-bg p-5"
           >
-            {abgeschaltetAbgewiesen ? (
+            {ask.variables?.suchthema != null ? (
+              <p>{t("fragenseite.artikelfehler")}</p>
+            ) : abgeschaltetAbgewiesen ? (
               <div data-testid="ask-ki-abgeschaltet">
                 <p className="text-[13px] font-semibold text-trust-crit-text">
                   {t("d5kiaus.titel")}

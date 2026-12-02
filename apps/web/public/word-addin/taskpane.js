@@ -5767,6 +5767,7 @@
     }
 
     function resetAskResult() {
+      if (typeof window !== "undefined" && window.kwWordUi) window.kwWordUi.clearArticles?.();
       if (typeof askVergleichBereichFreigeben === "function") askVergleichBereichFreigeben();
       currentAskOutcome = null;
       renderAskDirektvergleich(null);
@@ -5824,9 +5825,10 @@
     // ein gesperrter Knopf ohne Grund ist eine Sackgasse. Solange der Stand noch laedt oder nicht
     // abrufbar ist, wird NICHT gesperrt: das waere eine Behauptung ueber etwas Ungelesenes.
     function updateAskState() {
-      var gesperrt = klaraS4FragenGesperrt();
       var btn = document.getElementById("ask-btn");
       var input = document.getElementById("ask-input");
+      var artikelsuche = typeof window !== "undefined" && window.KlarwerkArtikelThema && window.KlarwerkArtikelThema(input.value || "") !== null;
+      var gesperrt = !artikelsuche && klaraS4FragenGesperrt();
       btn.disabled = !signedIn || gesperrt || askLaeuft;
       btn.title = !signedIn || gesperrt ? klaraS4FragenSperrtext() : "";
       // JOB 3016 D3: das Eingabefeld ist genau waehrend der Suche gesperrt — und nur dann.
@@ -7382,6 +7384,15 @@
     }
 
     function askKlara() {
+      if (typeof window !== "undefined" && window.kwWordUi?.searchArticles && window.KlarwerkArtikelThema &&
+          signedIn && !askLaeuft && !(typeof begleiterFrageBeimKlick !== "undefined" && begleiterFrageBeimKlick)) {
+        var thema = window.KlarwerkArtikelThema(document.getElementById("ask-input").value || "");
+        if (thema !== null) {
+          resetAskResult();
+          hideAskStatus();
+          return window.kwWordUi.searchArticles(thema);
+        }
+      }
       // AUFTRAG-W1-KLARA-KOPF-CONSENT-06: der zweite Riegel — bei `executionAllowed: false` verlaesst
       // KEINE Anfrage das Fenster (der gesperrte Knopf ist nur die Anzeige).
       if (klaraS4FragenGesperrt()) {

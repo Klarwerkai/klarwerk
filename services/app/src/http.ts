@@ -357,7 +357,7 @@ async function produktwissenSpacesDerRoute(
   if (
     weg === "POST /api/ask" &&
     body?.mode === "retrieval-only" &&
-    body.scope === "product-handbook"
+    (body.scope === "product-handbook" || body.scope === "article-links")
   )
     return user;
   return {

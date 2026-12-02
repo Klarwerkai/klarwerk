@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 // ================================================================================================
 // produkt:20261010:klara-office-mac-maskottchen (KLARA-OFFICE-02) — DIE FLÄCHE DER BEGLEITAPP.
 // ================================================================================================
@@ -35,10 +36,12 @@ import {
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../api/client";
 import { KALENDER_PFAD } from "../api/eigenerKalender";
+import { endpoints } from "../api/endpoints";
 import type { KlaraObjektbezug } from "../api/klaraGespraech";
 import { useSession } from "../app/AuthContext";
 import { ModalBoundaryProvider, ModalRegion } from "../app/ModalBoundaryContext";
 import { SprachSchalter } from "../components/SprachSchalter";
+import { ArtikelTreffer } from "../components/fragen/ArtikelTreffer";
 import { MeineFunktionen } from "../components/funktionen/MeineFunktionen";
 import { BegleiterSuche } from "../components/klara-begleitung/BegleiterSuche";
 import {
@@ -88,6 +91,7 @@ import type { Herkunft } from "../components/klara-vorschau/zustand";
 import { TeamassistentenNutzen } from "../components/teamassistenten/TeamassistentenNutzen";
 import { VormachenFlaeche } from "../components/vormachen/VormachenFlaeche";
 import { LegalFooter } from "../legal/LegalPages";
+import { artikelThema } from "../lib/artikelfrage";
 import {
   BEGLEITER_ABRUF_MS,
   type BegleiterAdapter,
@@ -223,6 +227,15 @@ function BegleiterInhalt(): JSX.Element {
   const { t, i18n } = useTranslation();
   const sitzung = useSession();
   const kontoId = sitzung.user?.id ?? null;
+  const [artikelsuche, setArtikelsuche] = useState<{ konto: string; thema: string } | null>(null);
+  const thema = artikelsuche && artikelsuche.konto === kontoId ? artikelsuche.thema : null;
+  const artikel = useQuery({
+    queryKey: ["begleiter-artikellinks", kontoId, thema],
+    queryFn: ({ signal }) => endpoints.ask.artikel(thema ?? "", signal),
+    enabled: thema !== null,
+    gcTime: 0,
+    retry: false,
+  });
   const echt = useEchtGespraech();
   const ki = useKlaraKiLage();
   const vorlese = useKlaraVorlesen();
@@ -402,6 +415,7 @@ function BegleiterInhalt(): JSX.Element {
   useEffect(() => {
     if (gemeldetesKonto.current !== kontoId) {
       gemeldetesKonto.current = kontoId;
+      setArtikelsuche(null);
       setMenueSeite(null);
       setBesucht({ kontoId, notizen: false, kalender: false });
       anNative({ art: "anmeldung" });
@@ -817,6 +831,7 @@ function BegleiterInhalt(): JSX.Element {
   // bleibt dagegen stehen, bis verbunden oder „Ohne Dokument fragen“ gewählt ist (Nacharbeit 5).
   useEffect(() => {
     if (!offen) {
+      setArtikelsuche(null);
       window.dispatchEvent(new Event("close-command-palette"));
       setMenueOffen(false);
       setMenueSeite(null);
@@ -994,6 +1009,17 @@ function BegleiterInhalt(): JSX.Element {
     if (!frage) {
       return;
     }
+    const suchthema = artikelThema(frage);
+    if (suchthema !== null && kontoId) {
+      setWordHilfeFuer(null);
+      setEinwilligungFuer(null);
+      setKiAusGezeigt(false);
+      setZielFrage(null);
+      if (suchthema === thema) void artikel.refetch();
+      else setArtikelsuche({ konto: kontoId, thema: suchthema });
+      return;
+    }
+    setArtikelsuche(null);
     // UI-MIN-03/04 (Nacharbeit 5): eine Frage, die das Dokument meint, geht über den gebundenen
     // Hostweg — getippt wie diktiert. Ohne Verbindung bleibt die Verbindungshilfe wirksam, bei jedem
     // Versuch, bis Word verbunden ist oder ausdrücklich „Ohne Dokument fragen“ gewählt wurde.
@@ -2068,6 +2094,20 @@ function BegleiterInhalt(): JSX.Element {
           >
             {!passageSchonGezeigt && auswahlAktionen}
 
+            {thema !== null &&
+              (artikel.isFetching ? (
+                <output>{t("state.loading")}</output>
+              ) : artikel.isError ? (
+                <p role="alert">{t("fragenseite.artikelfehler")}</p>
+              ) : artikel.data ? (
+                <ArtikelTreffer
+                  thema={thema}
+                  articles={artikel.data.articles}
+                  href={(id) => `/wissen/${encodeURIComponent(id)}`}
+                  oeffnen={(pfad) => anNative({ art: "suchziel", pfad })}
+                />
+              ) : null)}
+
             {aktionFehler ? (
               <p
                 role="alert"
@@ -2440,7 +2480,8 @@ function BegleiterInhalt(): JSX.Element {
                 disabled={
                   eingabe.trim().length === 0 ||
                   // Der Word-Weg braucht das eigene Gespräch nicht; der allgemeine schon.
-                  (!dokumentBezogen(eingabe) &&
+                  (artikelThema(eingabe) === null &&
+                    !dokumentBezogen(eingabe) &&
                     (echt.laden !== "bereit" || echt.laeuftSeit !== null))
                 }
                 className={`${KNOPF_KI} h-9`}

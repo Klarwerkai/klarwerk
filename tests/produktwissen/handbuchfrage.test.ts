@@ -88,8 +88,33 @@ it("answers a private reader with a versioned verbatim passage, without generati
         payload: { revision, konten },
         headers: owner.headers,
       });
+    const links = (headers: typeof owner.headers, topic: string) =>
+      ask(headers, { scope: "article-links", mode: "retrieval-only", topic });
+    expect((await links(reader.headers, "Orchid")).json()).toEqual({ articles: [] });
     expect((await ask(reader.headers)).json()).toEqual({ passage: null });
     expect((await access(1, [reader.id])).statusCode).toBe(200);
+    const listing = await links(reader.headers, "Orchid");
+    expect(listing.statusCode).toBe(200);
+    expect(listing.headers["cache-control"]).toContain("no-store");
+    expect(listing.json().articles).toEqual([
+      {
+        id: artikelId("fixture.pump"),
+        title: "Orchid fixture",
+        version: 1,
+        author: owner.id,
+      },
+    ]);
+    expect((await links(owner.headers, "")).json().articles).toHaveLength(2);
+    expect(
+      (
+        await ask(reader.headers, {
+          scope: "article-links",
+          mode: "retrieval-only",
+          topic: "Orchid",
+          selection: "document",
+        })
+      ).statusCode,
+    ).toBe(400);
     const res = await ask(reader.headers);
     expect(res.statusCode).toBe(200);
     expect(res.headers["cache-control"]).toContain("no-store");
@@ -121,6 +146,7 @@ it("answers a private reader with a versioned verbatim passage, without generati
       }),
     ).toBeNull();
     expect((await access(2, [])).statusCode).toBe(200);
+    expect((await links(reader.headers, "Orchid")).json()).toEqual({ articles: [] });
     expect((await ask(reader.headers)).json()).toEqual({ passage: null });
     expect(normal).not.toHaveBeenCalled();
     expect(outbound).not.toHaveBeenCalled();

@@ -268,6 +268,24 @@
   display: inline-block;
   margin: 4px 4px 4px 0;
 }
+.mini-article-list h2 {
+  font-size: 15px;
+  margin: 8px 0;
+}
+.mini-article-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.mini-article-list li {
+  border-bottom: 1px solid var(--hairline);
+  padding: 8px 0;
+}
+.mini-article-list a {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
 .kw-minimal .mini-inline {
   font-size: 11px;
   margin-right: 5px;

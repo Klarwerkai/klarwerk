@@ -2764,6 +2764,13 @@ export interface VerschlossenHinweis {
 }
 
 // Realer Backend-Shape von POST /api/ask: Antwort + ggf. erzeugte Wissenslücke + Answer-Receipt.
+export interface ArtikelLink {
+  id: string;
+  title: string;
+  author: string | null;
+  version: number;
+}
+
 export interface AskResponse {
   result: AnswerResult;
   gap: Gap | null;

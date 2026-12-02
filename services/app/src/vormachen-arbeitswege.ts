@@ -274,8 +274,10 @@ export function hostDerAnfrage(kopf: Anfrage["kopf"], rumpf: unknown): Vormachen
 
 /** Die Beobachtung zu einer beantworteten Anfrage — `null`, wenn sie kein Arbeitsweg ist. */
 export function arbeitswegBeobachtung(a: Anfrage): ArbeitswegBeobachtung | null {
-  // Private handbook questions are ephemeral even during an explicitly active learning session.
-  if (a.route === "/api/ask" && feld(a.rumpf, "scope") === "product-handbook") return null;
+  // Neither local lookup is an AI question, even during an active learning session.
+  const scope = feld(a.rumpf, "scope");
+  if (a.route === "/api/ask" && (scope === "product-handbook" || scope === "article-links"))
+    return null;
   const weg = ARBEITSWEGE.find((w) => w.methode === a.methode && w.route === a.route);
   if (!weg) {
     return null;

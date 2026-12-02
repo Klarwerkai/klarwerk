@@ -26,6 +26,7 @@ import type {
   AnweisungLesestand,
   AnweisungStaende,
   AnweisungVergleich,
+  ArtikelLink,
   AskResponse,
   AssignmentSummary,
   AssistPreset,
@@ -1147,6 +1148,12 @@ export const endpoints = {
     ) => api.post<KnowledgeObject>(`/drafts/${id}/promote`, body),
   },
   ask: {
+    artikel: (topic: string, signal: AbortSignal) =>
+      api.postAbbrechbar<{ articles: ArtikelLink[] }>(
+        "/ask",
+        { scope: "article-links", mode: "retrieval-only", topic },
+        signal,
+      ),
     // FR-I18N-01: aktuelle UI-Sprache mitsenden (Default serverseitig "de").
     // R-0348: `thread` = die vorangegangenen Fragen der Fragestrecke (lib/gespraechsfaden.ts).
     // Ohne Faden bleibt der Körper wie bisher.

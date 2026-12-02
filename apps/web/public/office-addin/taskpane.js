@@ -609,6 +609,16 @@
   function fragen() {
     var frage = (el("frage-text").value || "").trim();
     if (frage.length === 0) { meldung("frage-meldung", "Bitte eine Frage eingeben."); return Promise.resolve(); }
+    if (z.angemeldet && window.kwOfficeUi?.searchArticles && window.KlarwerkArtikelThema) {
+      var thema = window.KlarwerkArtikelThema(frage);
+      if (thema !== null) {
+        z.antwort = null;
+        zeigen("antwort", false);
+        meldung("frage-meldung", "");
+        kontrollen();
+        return window.kwOfficeUi.searchArticles(thema);
+      }
+    }
     if (!z.sitzung) { meldung("frage-meldung", "Ohne Klara-Sitzung keine Frage. Bitte anmelden."); return Promise.resolve(); }
     if (dokumentUrl() !== z.sitzungsDokument) {
       meldung("frage-meldung", "Das Dokument hat gewechselt (zum Beispiel durch Speichern unter). Klara beginnt eine neue Sitzung; bitte erneut fragen.");
@@ -1037,7 +1047,8 @@
     var frei = !z.beschaeftigt;
     var gelesen = !!z.kontext && !!z.bewertung && z.bewertung.zustand !== "leer";
     aktiv("kontext-lesen", z.officeBereit && frei);
-    aktiv("frage-senden", z.officeBereit && !!z.sitzung && frei);
+    var suche = z.angemeldet && window.KlarwerkArtikelThema && window.KlarwerkArtikelThema(el("frage-text").value || "") !== null;
+    aktiv("frage-senden", (suche || (z.officeBereit && !!z.sitzung)) && frei);
     var excel = z.host === "excel" && z.api && z.api.faehigkeiten.bereichSchreiben;
     aktiv("summe-vorbereiten", frei && excel && gelesen && z.bewertung.zustand === "ok");
     // Ben-Befund (Nacharbeit 2): zurückgeben lässt sich nur eine Antwort zur gültigen Lage.
@@ -1063,6 +1074,7 @@
     el("anmelden-knopf").addEventListener("click", anmelden);
     el("kontext-lesen").addEventListener("click", kontextLesen);
     el("frage-senden").addEventListener("click", fragen);
+    el("frage-text").addEventListener("input", kontrollen);
     el("zustimmung-geben").addEventListener("click", function () { zustimmung(true); });
     el("zustimmung-widerrufen").addEventListener("click", function () { zustimmung(false); });
     el("summe-vorbereiten").addEventListener("click", summeVorbereiten);

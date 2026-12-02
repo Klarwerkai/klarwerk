@@ -21,6 +21,11 @@ export default {
   praefix: "fragenseite.",
   legacySchluessel: [],
   de: {
+    "fragenseite.artikelliste": "Artikel in deiner Bibliothek ({{anzahl}})",
+    "fragenseite.artikelthema": "Artikel zu „{{thema}}“ ({{anzahl}})",
+    "fragenseite.keineArtikel": "Zu dieser Suche findest du in deiner Bibliothek keine Artikel.",
+    "fragenseite.artikelfehler":
+      "Die Artikelliste konnte nicht geladen werden. Bitte versuche es erneut.",
     "fragenseite.widerspruchPruefen": "Widerspruch zur Quelle – Aussagen prüfen",
     "fragenseite.quelle": "Quelle",
     "fragenseite.quellen": "Quellen",
@@ -39,6 +44,10 @@ export default {
     "fragenseite.neuFragen": "Neu fragen",
   },
   en: {
+    "fragenseite.artikelliste": "Articles in your library ({{anzahl}})",
+    "fragenseite.artikelthema": "Articles about “{{thema}}” ({{anzahl}})",
+    "fragenseite.keineArtikel": "No articles in your library match this search.",
+    "fragenseite.artikelfehler": "The article list could not be loaded. Please try again.",
     "fragenseite.widerspruchPruefen": "Source contradicts the answer – review statements",
     "fragenseite.quelle": "Source",
     "fragenseite.quellen": "Sources",
@@ -57,6 +66,11 @@ export default {
     "fragenseite.neuFragen": "Ask again",
   },
   nl: {
+    "fragenseite.artikelliste": "Artikelen in je bibliotheek ({{anzahl}})",
+    "fragenseite.artikelthema": "Artikelen over ‘{{thema}}’ ({{anzahl}})",
+    "fragenseite.keineArtikel":
+      "Er zijn geen artikelen in je bibliotheek die bij deze zoekopdracht passen.",
+    "fragenseite.artikelfehler": "De artikellijst kon niet worden geladen. Probeer het opnieuw.",
     "fragenseite.widerspruchPruefen": "Bron spreekt het antwoord tegen – bekijk de uitspraken",
     "fragenseite.quelle": "Bron",
     "fragenseite.quellen": "Bronnen",

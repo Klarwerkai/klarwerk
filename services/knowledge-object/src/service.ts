@@ -120,6 +120,7 @@ import {
   buildSearchProjection,
   classificationFromVersionSnapshot,
   reconstructedClassification,
+  suchTrefferguete,
 } from "./search-projection";
 import {
   InMemoryKoSearchProjectionRepo,
@@ -9054,6 +9055,36 @@ export class KoService {
             ]);
           },
     );
+  }
+
+  /** Local library lookup. Use the complete index and read metadata only for matching editions. */
+  async findeArtikel(thema: string, trim: KoSichtbarkeitstrim): Promise<KnowledgeObject[]> {
+    if (!thema) {
+      return (await this.listForSearch({}, trim))
+        .filter((ko) => !ko.geschlossen && !inSchutzdatenQuarantaene(ko))
+        .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+    }
+    const treffer = await this.findSearchHits({ terms: [thema] }, trim);
+    const rang = new Map(treffer.map((h) => [h.koId, h]));
+    const artikel = await this.repo.listByIds([...rang.keys()]);
+    return artikel
+      .filter(
+        (ko) =>
+          rang.get(ko.id)?.koVersion === ko.version &&
+          !ko.deletedAt &&
+          !ko.mergedInto &&
+          !ko.geschlossen &&
+          !inSchutzdatenQuarantaene(ko) &&
+          artikelDerAnfrageLesbar(ko) &&
+          trim.trifftZu(ko),
+      )
+      .sort((a, b) => {
+        const links = rang.get(a.id);
+        const rechts = rang.get(b.id);
+        const unterschied =
+          rechts && links ? suchTrefferguete(rechts.matched) - suchTrefferguete(links.matched) : 0;
+        return unterschied || a.title.localeCompare(b.title) || a.id.localeCompare(b.id);
+      });
   }
 
   private async require(id: string, tx?: TxContext): Promise<KnowledgeObject> {
