@@ -473,7 +473,7 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
           if (welt === "kobalt") {
             const cta = host === "Word" ? "#ask-btn" : "#frage-senden";
             const status = host === "Word" ? ".status.ok" : "#frage-meldung";
-            await page.locator(cta + ":enabled").waitFor();
+            await page.locator(`${cta}:enabled`).waitFor();
             for (const selector of host === "Word"
               ? [cta, status, "#ask-caveat-line"]
               : [cta, status]) {
