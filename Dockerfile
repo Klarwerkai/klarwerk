@@ -37,6 +37,7 @@ COPY apps/web/package.json apps/web/package-lock.json apps/web/
 RUN cd apps/web && npm ci
 COPY apps/web apps/web
 COPY services/app/src/klara-erinnerung-zeit.ts services/app/src/
+COPY services/knowledge-object/src/herkunft.ts services/knowledge-object/src/
 RUN cd apps/web && npx vite build
 
 # ---- Stufe 2: Laufzeit ---------------------------------------------------------------------
