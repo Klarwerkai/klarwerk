@@ -97,6 +97,42 @@ describe("PowerPoint · korrekt gebundener Bildtext", () => {
     expect(bildpassagen(result, 600, Number.POSITIVE_INFINITY)).toEqual([]);
   });
 
+  it.each(["The staff network", "The Staff Network"])(
+    "markiert nur die vollständige Aussage; auch %s kann ein Satzanfang sein",
+    (start) => {
+      const withMargin = (words: OcrWort[], offset: number) =>
+        words.map((w) => {
+          const box = w.bbox;
+          if (!box) throw Error("missing fixture geometry");
+          return { ...w, bbox: { ...box, x0: box.x0 + offset, x1: box.x1 + offset } };
+        });
+      const body = [...line(start, 329, 51), ...line("Is reserved for staff.", 490, 31)];
+      const label = [
+        ...withMargin(line("Cedar Quay", 99, 46), 115),
+        ...withMargin(line("Guest Wi-Fi", 155, 43), 118),
+      ];
+      const read = (words: OcrWort[]) =>
+        bildpassagen(
+          {
+            status: "success",
+            text: words.map((w) => w.text).join(" "),
+            woerter: words,
+          },
+          1200,
+          900,
+        );
+      const headed = read([...label, ...body]);
+      expect(headed.map((p) => p.text)).toEqual([
+        "Cedar Quay Guest Wi-Fi",
+        `${start} Is reserved for staff.`,
+      ]);
+      expect(headed[1]?.zeilen.map((z) => z.y0)).toEqual([329, 490]);
+      const unheaded = read(body);
+      expect(unheaded.map((p) => p.text)).toEqual([`${start} Is reserved for staff.`]);
+      expect(unheaded[0]?.zeilen.map((z) => z.y0)).toEqual([329, 490]);
+    },
+  );
+
   it("verwirft fehlende Wörter und Koordinaten und macht eine instabile Negation unlesbar", () => {
     const text = "Visitors must not enter.";
     const words = line(text, 20);

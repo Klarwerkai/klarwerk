@@ -199,6 +199,9 @@ function titelgruppe(text: string): boolean {
   return (
     words.length <= 6 &&
     words.every((word) => /^\p{Lu}[\p{L}\p{M}\p{N}-]*$/u.test(word)) &&
+    !/^(?:the|a|an|this|that|these|those|it|we|you|they|der|die|das|ein|eine|dies\w*|wir|sie|de|het|een|dit|dat|deze|wij|zij)\b/iu.test(
+      text,
+    ) &&
     !/\b(?:if|unless|except|not|never|only|may|must|can|without|wenn|falls|ausser|außer|nur|nicht|kein\w*|darf|dürfen|ohne|als|tenzij|behalve|enkel|alleen|niet|geen|mag|mogen|zonder)\b/iu.test(
       text,
     )
@@ -259,13 +262,20 @@ export function bildpassagen(result: OcrResult, width: number, height: number): 
         // Spacing alone never detaches a continuation or a negation from its sentence.
         const last = rahmen(line.length ? line : [previous]);
         const heights = [last.y1 - last.y0, b.y1 - b.y0];
+        const scale = Math.max(...heights);
+        // A multi-line label can have the same measured glyph height as the body;
+        // its shared left margin and the outdent into the body also distinguish it.
+        const labelMargin =
+          passage.zeilen.length > 0 &&
+          passage.zeilen.every((l) => Math.abs(l.x0 - last.x0) <= scale / 2) &&
+          last.x0 - b.x0 > 1.5 * scale;
         const heading =
           passages.length === 0 &&
           passage.lesbar &&
           sicher &&
           /^\p{Lu}/u.test(word.text) &&
-          b.y0 - last.y1 > 1.65 * Math.max(...heights) &&
-          Math.max(...heights) >= 1.35 * Math.min(...heights) &&
+          b.y0 - last.y1 > 1.65 * scale &&
+          (scale >= 1.35 * Math.min(...heights) || labelMargin) &&
           titelgruppe(passage.text);
         if (satzende || heading) finish();
         else endLine();
