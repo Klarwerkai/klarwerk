@@ -680,9 +680,9 @@
       zeitgeber = setTimeout(function () { abgelaufen = true; weiter(false); }, 4000);
     });
     try {
-      for (var i = 0; i < 6 && !abgelaufen && aktuell(); i++) {
-        if (i) await new Promise(function (weiter) { setTimeout(weiter, LESE_RUHE_MS / 2); });
-        if (!aktuell()) return;
+      for (var i = 0; !abgelaufen && aktuell(); i++) {
+        if (i) await Promise.race([lesefrist, new Promise(function (weiter) { setTimeout(weiter, LESE_RUHE_MS); })]);
+        if (abgelaufen || !aktuell()) break;
         if (!(await Promise.race([kontextLesen(), lesefrist])) || !aktuell() || !z.lage) {
           letzte = null;
           continue;

@@ -585,10 +585,15 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
               window.notifySameSelection = () => { for(const fn of listeners)fn(); };
               window.switchToText = () => { mode='text' };
               window.selectSlideOnly = () => { mode='slide' };
+              window.selectPictureLate = () => { mode='late' };
               window.selectTitle = () => { mode='title' };
               window.selectImageAndTitle = () => { mode='mixed' };
               PowerPoint.run = callback => {
                 const snapshot = mode, idx=snapshot==='text'?0:1, old=holdOld; holdOld=null;
+                if(mode==='late'){
+                  mode='slide';
+                  setTimeout(()=>{mode='picture';for(const fn of listeners)fn()},840);
+                }
                 let first=true;
                 return callback({presentation:{
                   slides:items(slides),getSelectedSlides:()=>items([slides[idx]]),
@@ -766,10 +771,22 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
           expect(calls).toHaveLength(8);
         }
       }
+      // PowerPoint first exposes the whole mixed slide, then its selected picture.
+      await page.evaluate("window.kwOfficeUi.setLanguage('en'); window.selectPictureLate()");
+      await input.fill(question);
+      const lateSelection = Promise.race([
+        result.waitFor().then(() => "picture"),
+        notice.waitFor().then(() => "retry"),
+      ]);
+      await send.click();
+      expect(await lateSelection).toBe("picture");
+      expect(calls).toHaveLength(9);
+      expect(calls[8]?.selection).toBe(sentence);
+      expect(calls[8]?.question).toContain(question);
     } finally {
       await page.close();
     }
-  }, 25000);
+  });
   it.each(["Word", "Excel", "PowerPoint"])(
     "Firmenfarbwelt · %s folgt Fokus und Kontowechsel",
     async (host) => {
