@@ -505,6 +505,9 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
       expect(source.searchParams.get("fassung")).toBe("1");
       expect(new URLSearchParams(source.hash.slice(1)).get("zitat")).toBe(rule);
       const useQuestions = [
+        "Können wir dieses Bild in Cedar Quay verwenden?",
+        "Can we use this picture in Cedar Quay?",
+        "Kunnen we deze afbeelding in Cedar Quay gebruiken?",
         "Können wir das in Cedar Quay so verwenden?",
         "Ist das in Cedar Quay erlaubt?",
         "Can we use this in Cedar Quay?",
@@ -568,7 +571,9 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
               const canvas = document.createElement('canvas'); canvas.width=12; canvas.height=12;
               const text = {id:'2',type:'TextBox',name:'Old text field',textFrame:{textRange:{text:'Previous text',load:noop}}};
               const picture = {id:'2',type:'Image',name:'New notice',getImageAsBase64:()=>({value:canvas.toDataURL().split(',')[1]})};
-              const slides = [{id:'256',shapes:items([text])},{id:'257',shapes:items([picture])}];
+              const title = {id:'3',type:'Placeholder',name:'Title',textFrame:{textRange:{text:'Visitor services summary',load:noop}}};
+              const body = {id:'4',type:'TextBox',name:'Staff notes',textFrame:{textRange:{text:'Separate internal staff memo',load:noop}}};
+              const slides = [{id:'256',shapes:items([text])},{id:'257',shapes:items([picture,title,body])}];
               let mode='text', holdOld;
               window.beginDelayedChange = () => new Promise(ready => {
                 holdOld = ready;
@@ -578,12 +583,14 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
               window.notifySameSelection = () => { for(const fn of listeners)fn(); };
               window.switchToText = () => { mode='text' };
               window.selectSlideOnly = () => { mode='slide' };
+              window.selectTitle = () => { mode='title' };
+              window.selectImageAndTitle = () => { mode='mixed' };
               PowerPoint.run = callback => {
                 const snapshot = mode, idx=snapshot==='text'?0:1, old=holdOld; holdOld=null;
                 let first=true;
                 return callback({presentation:{
                   slides:items(slides),getSelectedSlides:()=>items([slides[idx]]),
-                  getSelectedShapes:()=>items(snapshot==='text'?[text]:snapshot==='picture'?[picture]:[]),
+                  getSelectedShapes:()=>items(({text:[text],picture:[picture],title:[title],mixed:[picture,title]})[snapshot] || []),
                 },sync:async()=>{
                   if(!first)return;
                   first=false;
@@ -685,15 +692,62 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
       expect(await pane.isVisible()).toBe(false);
       expect(await page.locator("#antwort-grenze").isVisible()).toBe(false);
       await page.evaluate("window.selectSlideOnly()");
+      const notice = page.getByText(
+        "Select the part of the slide you want to check and ask again.",
+        { exact: true },
+      );
+      const routeWithTitleOnSlide = Promise.race([
+        notice.waitFor().then(() => "select"),
+        page.waitForRequest((req) => req.url().endsWith("/execute")).then(() => "execute"),
+      ]);
       await send.click();
-      await page
-        .getByText("Select the part of the slide you want to check and ask again.", { exact: true })
-        .waitFor();
+      expect(await routeWithTitleOnSlide).toBe("select");
       expect(calls).toHaveLength(4);
+      // An independent question about the whole slide can still use its textual contents.
+      await input.fill("Summarize the text on this slide.");
+      await send.click();
+      await page.getByText(normal, { exact: true }).waitFor();
+      expect(calls[4]?.selection).toContain("Visitor services summary");
+      expect(calls[4]?.selection).toContain("Separate internal staff memo");
+      // A deliberately selected title is usable by itself; the adjacent text is outside its scope.
+      await page.evaluate("window.selectTitle()");
+      await input.fill(question);
+      const titleRequest = page.waitForRequest((req) => req.url().endsWith("/execute"));
+      await send.click();
+      const checkedTitle = (await titleRequest).postDataJSON().selection;
+      expect(checkedTitle).toContain("Visitor services summary");
+      expect(checkedTitle).not.toContain("Separate internal staff memo");
+      await page.getByText(normal, { exact: true }).waitFor();
+      for (const select of ["window.selectTitle()", "window.selectImageAndTitle()"]) {
+        await page.evaluate(select);
+        for (const [lang, ask, hint] of [
+          [
+            "de",
+            "Können wir dieses Bild in Cedar Quay verwenden?",
+            "Markiere das Bild auf der Folie und frage erneut.",
+          ],
+          [
+            "en",
+            "Can we use this picture in Cedar Quay?",
+            "Select the picture on the slide and ask again.",
+          ],
+          [
+            "nl",
+            "Kunnen we deze afbeelding in Cedar Quay gebruiken?",
+            "Selecteer de afbeelding op de dia en stel de vraag opnieuw.",
+          ],
+        ] as const) {
+          await page.evaluate(`window.kwOfficeUi.setLanguage(${JSON.stringify(lang)})`);
+          await input.fill(ask);
+          await send.click();
+          await page.getByText(hint, { exact: true }).waitFor();
+          expect(calls).toHaveLength(6);
+        }
+      }
     } finally {
       await page.close();
     }
-  }, 15000);
+  }, 25000);
   it.each(["Word", "Excel", "PowerPoint"])(
     "Firmenfarbwelt · %s folgt Fokus und Kontowechsel",
     async (host) => {

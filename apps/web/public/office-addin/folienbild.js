@@ -442,6 +442,10 @@
       paint();
     }
   }
+  const nenntBild = (question) =>
+    /\b(?:bild|folienbild|abbildung|foto|aushang|schild|image|picture|photo|photograph|notice|sign|afbeelding|plaatje|bord|screenshot)\b/iu.test(
+      question,
+    );
   function pruefauftrag(question) {
     if (!question.trim()) return false;
     if (window.KlarwerkArtikelThema && window.KlarwerkArtikelThema(question) !== null) return false;
@@ -452,10 +456,6 @@
       /\b[Dd]as\b(?!\s+\p{Lu})/u.test(question);
     const fragtNachGeltung =
       /\b(?:darf|dürfen|duerfen|kann|können|koennen|erlaubt|zulässig|zulaessig|verwenden|benutzen|gilt|gelten|entspricht|passt|can|could|may|allowed|permitted|complies|comply|follows?|use|consistent|mag|mogen|kan|kunnen|toegestaan|gebruiken|voldoet|geldt)\b/iu.test(
-        question,
-      );
-    const bild =
-      /\b(?:bild|foto|aushang|schild|image|picture|photo|notice|sign|afbeelding|bord)\b/iu.test(
         question,
       );
     const anzeigen =
@@ -473,7 +473,7 @@
     return (
       askPrueftAussage(question) ||
       (verweist && (fragtNachGeltung || anzeigen)) ||
-      (bild && (pruefen || ausgewaehlt))
+      (nenntBild(question) && (pruefen || ausgewaehlt))
     );
   }
   button.addEventListener(
@@ -485,6 +485,7 @@
     reset,
     paint,
     hatAuswahl: () => !!chosen(),
+    nenntBild,
     pruefauftrag,
     frageZumBild: (question) => !!chosen() && pruefauftrag(question),
   };

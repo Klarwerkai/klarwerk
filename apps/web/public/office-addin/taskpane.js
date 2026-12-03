@@ -623,18 +623,21 @@
     de: {
       lesen: "PowerPoint-Auswahl wird gelesen …",
       auswahl: "Markiere die gewünschte Stelle auf der Folie und frage erneut.",
+      bildAuswahl: "Markiere das Bild auf der Folie und frage erneut.",
       keinWissen: "Klara hat dazu kein geprüftes Wissen gefunden.",
       ohneQuelle: "Ohne geprüfte Quelle.", quellen: "Quellen"
     },
     en: {
       lesen: "Reading the PowerPoint selection …",
       auswahl: "Select the part of the slide you want to check and ask again.",
+      bildAuswahl: "Select the picture on the slide and ask again.",
       keinWissen: "Klara found no approved knowledge for this question.",
       ohneQuelle: "No approved source.", quellen: "Sources"
     },
     nl: {
       lesen: "De selectie in PowerPoint wordt gelezen …",
       auswahl: "Selecteer het deel van de dia dat je wilt controleren en stel de vraag opnieuw.",
+      bildAuswahl: "Selecteer de afbeelding op de dia en stel de vraag opnieuw.",
       keinWissen: "Klara heeft hiervoor geen goedgekeurde kennis gevonden.",
       ohneQuelle: "Geen goedgekeurde bron.", quellen: "Bronnen"
     }
@@ -690,9 +693,10 @@
           z.lage.formen.map(function (f) { return [f.id, f.typ, f.name]; })
         ]);
         bild = window.KlaraFolienbild.hatAuswahl();
-        var textLesbar = !!z.lage.textAuswahl || z.kontext.formen.some(function (f) {
-          return typeof f.text === "string" && f.text.trim();
-        });
+        var gewaehlt = z.lage.formen;
+        var textLesbar = !!z.lage.textAuswahl.trim() || (gewaehlt.length > 0 && gewaehlt.every(function (f) {
+          return K.istTextform(f.typ) && typeof f.text === "string" && f.text.trim();
+        }));
         if (schluessel === letzte && (bild || (!nurBild && textLesbar && i >= 2))) {
           stabil = true;
           break;
@@ -708,7 +712,7 @@
       }
     }
     if (!aktuell()) return;
-    if (!stabil) { meldung("frage-meldung", fragenText("auswahl")); return; }
+    if (!stabil) { meldung("frage-meldung", fragenText(nurBild ? "bildAuswahl" : "auswahl")); return; }
     meldung("frage-meldung", "");
     if (bild) {
       var artikelsuche = nurBild && window.KlarwerkArtikelThema && window.KlarwerkArtikelThema(frage) !== null;
@@ -734,7 +738,9 @@
       meldung("frage-meldung", "Das Dokument hat gewechselt (zum Beispiel durch Speichern unter). Klara beginnt eine neue Sitzung; bitte erneut fragen.");
       return sitzungStarten().then(kontextLesen);
     }
-    if (z.host === "powerpoint" && window.KlaraFolienbild?.pruefauftrag(frage)) return folienfrage(frage, false);
+    if (z.host === "powerpoint" && window.KlaraFolienbild?.pruefauftrag(frage)) {
+      return folienfrage(frage, window.KlaraFolienbild.nenntBild(frage));
+    }
     // Ben-Befund (Nacharbeit 2): gefragt wird nur zu einer frisch gelesenen Lage. Steht nach einer
     // Auswahländerung das Neulesen noch aus, wird zuerst gelesen.
     if (!z.kontextGueltig) {
