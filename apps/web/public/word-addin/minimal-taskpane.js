@@ -5,6 +5,7 @@
   const companion = el("mini-begleiter");
   let rueckruf = null;
   const toolRoots = ["section-capture", "kw-einstellungen", "kw-hilfe"];
+  let auswahlPlanen = null;
   window.kwWordUi = window.KlarwerkWordMinimal.create({
     header: "kw-kopf",
     home: "section-ask",
@@ -101,6 +102,7 @@
       preview.hidden = !showPreview;
       el("ask-ruhe-satz").hidden = Boolean(showPreview);
       rueckruf?.paint(page === "home");
+      auswahlPlanen?.();
     },
     onAccountChange: () => askMinimalAbbrechen(),
     setLanguage: (value) => wordSpracheWaehlen(value),
@@ -118,6 +120,85 @@
     ],
   });
   const ui = window.kwWordUi;
+  // Word on macOS generally reports a selection change, but sometimes keeps the task pane
+  // visible without sending an event. Read only the selection, on this device, while permitted.
+  let timer = null;
+  let bindung = null;
+  let laufendeProbe = null;
+  let verlassen = false;
+  function erlaubtesDokument() {
+    if (
+      verlassen ||
+      !ui.account ||
+      !signedIn ||
+      !askMitlesen ||
+      document.hidden ||
+      !window.innerWidth ||
+      !window.innerHeight ||
+      el("section-ask").hidden ||
+      String(window.Office?.context?.host).toLowerCase() !== "word"
+    )
+      return null;
+    return officeUsable() || null;
+  }
+  function passt(stand) {
+    return (
+      stand &&
+      bindung === stand &&
+      erlaubtesDokument() === stand.dokument &&
+      ui.generation === stand.generation &&
+      stand.dokument.url === stand.url
+    );
+  }
+  auswahlPlanen = (sofort = false) => {
+    const dokument = erlaubtesDokument();
+    if (!dokument) {
+      clearTimeout(timer);
+      timer = null;
+      bindung = null;
+      return;
+    }
+    const neueBindung = !passt(bindung);
+    if (neueBindung) {
+      bindung = { dokument, generation: ui.generation, url: dokument.url, wartezeit: 1500 };
+    }
+    if (
+      (laufendeProbe?.dokument === dokument && captureLesungAusstehend) ||
+      (timer !== null && !sofort && !neueBindung)
+    )
+      return;
+    if (timer !== null) clearTimeout(timer);
+    const stand = bindung;
+    timer = setTimeout(
+      () => {
+        timer = null;
+        if (!passt(stand)) return auswahlPlanen();
+        laufendeProbe = stand;
+        captureMarkierungLesen(
+          (erfolgreich) => {
+            if (laufendeProbe !== stand) return;
+            laufendeProbe = null;
+            stand.wartezeit = erfolgreich ? 1500 : Math.min(stand.wartezeit * 2, 30000);
+            auswahlPlanen();
+          },
+          () => passt(stand),
+        );
+      },
+      sofort || neueBindung ? 0 : stand.wartezeit,
+    );
+  };
+  const aufwecken = () => auswahlPlanen(true);
+  window.addEventListener("focus", aufwecken);
+  document.addEventListener("visibilitychange", aufwecken);
+  window.addEventListener("resize", () => auswahlPlanen());
+  window.addEventListener("pagehide", () => {
+    verlassen = true;
+    auswahlPlanen();
+  });
+  window.addEventListener("pageshow", () => {
+    verlassen = false;
+    aufwecken();
+  });
   rueckruf = window.KlaraWordRueckruf?.create(el("word-rueckruf"), {
     context: () => {
       if (!ui.account || !captureAuswahlImFragefeld()) return null;

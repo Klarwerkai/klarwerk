@@ -2868,6 +2868,8 @@
     var captureGesendet = null;
     var captureTitelVonHand = false;
     var captureLeseLauf = 0;
+    var captureLesungAusstehend = false;
+    var captureNurLokal = false;
     var captureDokument = null;
     var captureLetzterUmfang = "selection";
     // Nur bis zur geklärten Antwort: ein weiterer Word-Export kann neue ZIP-Zeitstempel haben.
@@ -4550,6 +4552,7 @@
     }
 
     function captureDublettenPruefen() {
+      if (captureNurLokal) return;
       var text = captureMarkierung.join("\n");
       if (captureErgebnis || text.length === 0 || !signedIn) {
         captureDubletten = null;
@@ -4665,30 +4668,52 @@
 
     // Die Markierung aus Word lesen (nur Text — die Karte zeigt Absaetze, der Sendeweg holt sich
     // das HTML selbst). Ein spaeter Rueckruf eines aelteren Lesens wird verworfen (Laufnummer).
-    function captureMarkierungLesen(nachLesen) {
+    function captureMarkierungLesen(nachLesen, pruefung) {
+      // Eine Hintergrundprobe darf eine laufende ausdrückliche Lesung nie verdrängen.
+      var passiv = typeof pruefung === "function";
+      if (passiv && captureLesungAusstehend) { nachLesen(true); return; }
       captureLeseLauf += 1;
       var lauf = captureLeseLauf;
+      captureLesungAusstehend = true;
+      var abgeschlossen = false, frist;
       var setzen = function (text) {
-        if (lauf !== captureLeseLauf) { return; }
-        var absaetze = captureAbsaetze(text);
+        if (abgeschlossen) return;
+        abgeschlossen = true;
+        clearTimeout(frist);
+        if (lauf !== captureLeseLauf) { if (passiv) nachLesen(true); return; }
+        captureLesungAusstehend = false;
+        if (passiv && (text === null || !pruefung())) { nachLesen(text !== null); return; }
+        var absaetze = captureAbsaetze(text || "");
+        if (passiv && absaetze.join("\n") === captureMarkierung.join("\n")) { nachLesen(true); return; }
         // Eine ANDERE Markierung loest die Ergebniszeile ab; dieselbe laesst sie stehen.
         if (captureErgebnis && absaetze.join("\n") !== captureGesendet) { captureErgebnis = null; }
         captureMarkierung = absaetze;
+        captureNurLokal = passiv;
+        if (passiv) {
+          captureDublettenLauf += 1;
+          captureDublettenText = "";
+          captureDubletten = null;
+          document.getElementById("ask-capture-selection").hidden = !captureDirektMoeglich();
+          window.kwWordUi.paint();
+          nachLesen(true);
+          return;
+        }
         // JOB 3092 Runde 2 (BEN, Pruefluecke 6): ein Fehler der Dublettenpruefung ist kein
         // Endzustand. Jede NEUE Lesung der Markierung (Auswahlwechsel, Reiterwechsel) darf denselben
         // Text erneut pruefen; ein erfolgreicher Lauf wird dagegen nicht wiederholt.
         if (captureDubletten && captureDubletten.lage === "fehler") { captureDublettenText = ""; }
         renderCapture();
         updateSendState();
-        if (typeof nachLesen === "function") nachLesen();
+        if (typeof nachLesen === "function") nachLesen(true);
       };
-      if (!officeUsable()) { setzen(""); return; }
+      frist = setTimeout(function () { setzen(null); }, 4000);
+      if (!officeUsable()) { setzen(null); return; }
       try {
         Office.context.document.getSelectedDataAsync(Office.CoercionType.Text, function (r) {
-          setzen(r && r.status === Office.AsyncResultStatus.Succeeded ? String(r.value || "") : "");
+          setzen(r && r.status === Office.AsyncResultStatus.Succeeded ? String(r.value || "") : null);
         });
       } catch (err) {
-        setzen("");
+        setzen(null);
       }
     }
 

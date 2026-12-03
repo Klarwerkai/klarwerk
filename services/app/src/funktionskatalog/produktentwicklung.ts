@@ -346,21 +346,21 @@ export const produktentwicklung = [
     "personliche-arbeit",
     ["office"],
     "available",
-    ".1179",
+    ".1179–.1180",
     text(
       "Rückrufe in Word vormachen und wiederverwenden",
       "Teach and reuse a call-back in Word",
       "Terugbelacties in Word voordoen en hergebruiken",
     ),
     text(
-      "Eine Rückrufbitte in Word markieren, die persönliche Aufgabe anlegen und den Ablauf für das nächste Mal merken.",
-      "Select a call-back request in Word, create the personal task and remember the action for next time.",
-      "Selecteer een terugbelverzoek in Word, maak de persoonlijke taak en onthoud de actie voor de volgende keer.",
+      "Den ersten Rückruf anlegen und merken. Bei geöffneter Klara-Seitenleiste einen anderen Rückrufsatz in Word markieren.",
+      "Create the first call-back and remember the action. With the Klara pane open in Word, select a different call-back request.",
+      "Maak de eerste terugbeltaak en onthoud de actie. Selecteer een ander terugbelverzoek terwijl het Klara-venster in Word open is.",
     ),
     text(
-      "Bei einer neuen Formulierung übernimmt Klara Person und Fälligkeit aus der aktuellen Markierung. Fehlt der Tag, fragt sie vor dem Anlegen nach.",
-      "For a new phrasing, Klara takes the person and due date from the current selection. If the day is missing, it asks before creating the task.",
-      "Bij een andere formulering haalt Klara de persoon en de vervaldatum uit de huidige selectie. Ontbreekt de dag, dan vraagt Klara ernaar voordat de taak wordt aangemaakt.",
+      "Klara liest die aktuelle Markierung auch bei ausbleibendem Auswahlsignal von Word. Die Vorschau zeigt den neuen Kontakt und fragt bei fehlendem Tag vor dem Anlegen nach.",
+      "Klara reads the current selection even if Word skips a selection-change event. The preview shows the new contact and asks for a missing date before creating the task.",
+      "Klara leest de huidige selectie ook als Word een selectiewijziging niet meldt. Het voorbeeld toont de nieuwe contactpersoon. Ontbreekt de dag, dan vraagt Klara ernaar voordat de taak wordt aangemaakt.",
     ),
   ),
 ];

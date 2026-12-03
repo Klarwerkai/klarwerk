@@ -2645,7 +2645,7 @@ describe("Word-Rückruf in der ausgelieferten Seitenleiste", () => {
         {
           paragraphs: [first, second, missing],
           index: 0,
-          selected: first,
+          selected: "",
         },
         async (page) => {
           await page.clock.setFixedTime(new Date("2026-12-03T12:00:00Z"));
@@ -2691,10 +2691,12 @@ describe("Word-Rückruf in der ausgelieferten Seitenleiste", () => {
         },
       );
       try {
-        const select = (sentence: string, notify = true) =>
+        const select = (sentence: string, notify = false) =>
           page.evaluate(`window.__wordSelect(${JSON.stringify(sentence)}, ${notify})`);
         const card = page.locator("#word-rueckruf");
         const save = card.locator("#word-rueckruf-anlegen");
+        await page.locator(".mini-name").filter({ hasText: "Mira" }).waitFor();
+        await select(first);
         await card.locator("#word-rueckruf-vorbereiten").click();
         expect(tasks).toHaveLength(0);
         // Dispatch a genuine double activation synchronously, including on the detached old control.
@@ -2709,8 +2711,6 @@ describe("Word-Rückruf in der ausgelieferten Seitenleiste", () => {
         expect(learned).toBe(false);
         await card.locator("#word-rueckruf-merken").click();
         await expect.poll(() => learned).toBe(true);
-        await page.reload();
-        await page.locator(".mini-name").filter({ hasText: "Mira" }).waitFor();
         await select(second);
         await card.getByText(/Tom/).first().waitFor();
         await save.click();
@@ -2727,9 +2727,18 @@ describe("Word-Rückruf in der ausgelieferten Seitenleiste", () => {
         expect(await due.inputValue()).toBe("");
         expect(await save.isDisabled()).toBe(true);
         await due.fill("2027-01-08");
+        const editedField = await due.elementHandle();
+        await page.waitForTimeout(1700);
+        expect(await editedField?.evaluate((input) => input.isConnected)).toBe(true);
+        expect(await due.inputValue()).toBe("2027-01-08");
         // Word can change the selection without raising its change event.
-        await select("Unrelated", false);
-        await save.click();
+        await save.evaluate((button) => {
+          const word = window as unknown as Window & {
+            __wordSelect: (text: string, signal: boolean) => void;
+          };
+          word.__wordSelect("Unrelated", false);
+          (button as HTMLButtonElement).click();
+        });
         await card.waitFor({ state: "hidden" });
         expect(tasks).toHaveLength(2);
         await select(missing);
@@ -2745,6 +2754,46 @@ describe("Word-Rückruf in der ausgelieferten Seitenleiste", () => {
         expect(await card.getByRole("link").getAttribute("href")).toBe(
           "/aufgaben?persoenlich=test-3",
         );
+        const textChecks: string[] = [];
+        page.on("request", (req) => {
+          if (new URL(req.url()).pathname === "/api/check-text")
+            textChecks.push(req.postData() || "");
+        });
+        const longText = "Local selection".repeat(12);
+        await select(longText);
+        await page
+          .locator("#ask-auswahlvorschau blockquote")
+          .filter({ hasText: longText })
+          .waitFor();
+        expect(textChecks).toEqual([]);
+        if (locale === "de") {
+          await page.locator("#ask-capture-selection").click();
+          await expect.poll(() => textChecks.some((check) => check.includes(longText))).toBe(true);
+          await page.keyboard.press("Escape");
+        }
+        await select("");
+        await card.waitFor({ state: "hidden" });
+        await page.locator("#ask-auswahlvorschau").waitFor({ state: "hidden" });
+        expect(await page.locator("#ask-auswahlvorschau blockquote").textContent()).toBe("");
+        await choose(page, "settings");
+        await page.locator("#einst-mitlesen").click();
+        await page.keyboard.press("Escape");
+        await page.evaluate(`
+          const doc = Office.context.document, read = doc.getSelectedDataAsync.bind(doc);
+          window.__selectionReads = 0;
+          doc.getSelectedDataAsync = (...args) => { window.__selectionReads++; return read(...args); };
+        `);
+        await select(second);
+        await page.waitForTimeout(1750);
+        expect(await page.evaluate("window.__selectionReads")).toBe(0);
+        expect(await card.isVisible()).toBe(false);
+        await choose(page, "settings");
+        await page.locator("#einst-mitlesen").click();
+        await page.keyboard.press("Escape");
+        await card.getByText(/Tom/).first().waitFor();
+        await page.reload();
+        await select(missing);
+        await due.waitFor();
         await choose(page, "functions");
         await page.locator('#mini-page-functions [data-mini-text="tasks"]').click();
         await page.locator('#mini-page-tasks time[datetime="2027-01-08"]').waitFor();
