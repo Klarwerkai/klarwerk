@@ -121,6 +121,7 @@
     for (var k in alt) { if (Object.prototype.hasOwnProperty.call(alt, k)) { koepfe[k] = alt[k]; } }
     if (z.schluessel) { koepfe.authorization = "Bearer " + z.schluessel; }
     return fetch(pfad, {
+      cache: init && init.cache,
       method: (init && init.method) || "GET",
       headers: koepfe,
       body: init && init.body,
@@ -231,6 +232,7 @@
    * sperrt die Antwort für Rückgaben, bis neu gelesen ist und die Lage wieder zur Antwort passt.
    */
   function auswahlGeaendert() {
+    window.KlaraFolienbild?.reset();
     z.kontextGueltig = false;
     kontrollen();
     if (z.plan) {
@@ -612,6 +614,7 @@
     if (z.angemeldet && window.kwOfficeUi?.searchArticles && window.KlarwerkArtikelThema) {
       var thema = window.KlarwerkArtikelThema(frage);
       if (thema !== null) {
+        window.KlaraFolienbild?.reset();
         z.antwort = null;
         zeigen("antwort", false);
         meldung("frage-meldung", "");
@@ -646,6 +649,8 @@
   function antwortNutzbar() { return antwortPruefung().ok; }
 
   function frageSenden(frage) {
+    if (window.KlaraFolienbild?.frageZumBild(frage)) return window.KlaraFolienbild.start(frage);
+    window.KlaraFolienbild?.reset();
     z.frageLauf += 1;
     var lauf = z.frageLauf;
     frageController = new AbortController();

@@ -3629,6 +3629,7 @@ const nl: typeof de = {
   "lib.liste.eintraege_one": "{{count}} item",
   "lib.liste.eintraege_other": "{{count}} items",
   "lib.liste.eintraegeUnbekannt": "–",
+  "lib.liste.mitBildern": "Met afbeeldingen",
   "lib.liste.leer": "Nog geen items.",
   "lib.liste.leerSuche": "Niets gevonden.",
   "lib.liste.fehler": "De lijst kon niet worden geladen.",

@@ -297,4 +297,48 @@ export const produktentwicklung = [
       "Koppen, tabellen en afgeschermde schermafbeeldingen leggen de stappen uit. De afbeeldingen tonen de toepassing in Fjord.",
     ),
   ),
+  eintrag(
+    "V21",
+    "powerpoint",
+    ["office"],
+    "available",
+    ".1177",
+    text(
+      "Einen Aushang auf der Folie prüfen",
+      "Check a notice in a slide image",
+      "Een mededeling op een dia controleren",
+    ),
+    text(
+      "Ein einzelnes Bild auf einer PowerPoint-Folie auswählen und „Bild prüfen“ öffnen.",
+      "Select a single picture on a PowerPoint slide and choose ‘Check image’.",
+      "Selecteer één afbeelding op een PowerPoint-dia en kies ‘Afbeelding controleren’.",
+    ),
+    text(
+      "Klara liest den Satz im Bild und prüft seine Bedeutung an freigegebenen Quellen. In der Vorschau sind die Fundstelle, das Urteil und der Weg zur Quelle sichtbar.",
+      "Klara reads the sentence in the image and checks its meaning against approved sources. The preview shows the passage, the verdict and a link to the source.",
+      "Klara leest de zin in de afbeelding en toetst de betekenis aan goedgekeurde bronnen. Het voorbeeld toont de passage, het oordeel en een link naar de bron.",
+    ),
+  ),
+  eintrag(
+    "V22",
+    "bibliothek-und-suche",
+    ["klarwerk"],
+    "available",
+    ".1177",
+    text(
+      "Bebilderte Einträge in der Bibliothek erkennen",
+      "Find illustrated entries in the library",
+      "Artikelen met afbeeldingen herkennen",
+    ),
+    text(
+      "Die Bibliothek öffnen oder nach einem Artikel suchen.",
+      "Open the library or search for an article.",
+      "Open de bibliotheek of zoek naar een artikel.",
+    ),
+    text(
+      "Das Bildsymbol mit „Mit Bildern“ kennzeichnet Einträge mit eingebetteten Bildern, Bildanhängen oder zugänglichen Handbuchaufnahmen. Ein Klick auf den Titel öffnet den Eintrag.",
+      "An image icon labelled ‘With images’ identifies entries with embedded pictures, image attachments or accessible handbook screenshots. Select the title to open the entry.",
+      "Het pictogram ‘Met afbeeldingen’ markeert artikelen met ingesloten afbeeldingen, afbeeldingsbijlagen of toegankelijke schermafbeeldingen uit het handboek. Open het artikel via de titel.",
+    ),
+  ),
 ];

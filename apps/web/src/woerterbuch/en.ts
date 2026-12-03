@@ -3639,6 +3639,7 @@ const en: typeof de = {
   "lib.liste.eintraege_one": "{{count}} entry",
   "lib.liste.eintraege_other": "{{count}} entries",
   "lib.liste.eintraegeUnbekannt": "–",
+  "lib.liste.mitBildern": "With images",
   "lib.liste.leer": "No entries yet.",
   "lib.liste.leerSuche": "Nothing found.",
   "lib.liste.fehler": "The list could not be loaded.",

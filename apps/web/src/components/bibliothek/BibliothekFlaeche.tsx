@@ -23,6 +23,7 @@ import {
   kontextAusParams,
   passtZumKontext,
 } from "../../lib/anlagenzugang";
+import { altbestandMitBildern, hatBibliotheksbilder } from "../../lib/bibliotheksbilder";
 import { vertraulichkeitsAuskunft } from "../../lib/confidentiality";
 import { conflictImpact } from "../../lib/conflictImpact";
 import {
@@ -120,6 +121,7 @@ import {
   serializeFacetSelection,
   writeFacetSelectionToParams,
 } from "../../lib/libraryUrlFilters";
+import { PRODUKTWISSEN_SPACE, useProduktwissenArtikel } from "../../lib/produktwissen";
 import { useAuthorName } from "../../lib/useAuthorName";
 import { LIBRARY_SEARCH_DEBOUNCE_MS, useDebouncedValue } from "../../lib/useDebouncedValue";
 import { useFacetRailGroups } from "../../lib/useFacetRailGroups";
@@ -642,6 +644,16 @@ export function BibliothekFlaeche({
     }
   }, [sucheBeantwortet]);
   const all = useKos(undefined, bestandFreigegeben || sucheBeantwortet || keimBrauchtBestand);
+  const alteBilder = useMemo(() => altbestandMitBildern(all.data ?? []), [all.data]);
+  const hatHandbuchtreffer = query.data?.some((k) => k.spaceId === PRODUKTWISSEN_SPACE);
+  const handbuchArtikel = useProduktwissenArtikel(
+    Boolean(user?.id && hatHandbuchtreffer),
+    user?.id,
+  );
+  const handbuchBilder = useMemo(
+    () => new Set(handbuchArtikel?.filter((a) => a.lesebilder).map((a) => a.id)),
+    [handbuchArtikel],
+  );
   // ================================================================================================
   // JOB 3115 · UX-02b — DIE WERTPRÜFUNG WARTET AUF EINEN BESTÄTIGTEN BESTAND, NICHT AUF IRGENDEINEN.
   // ================================================================================================
@@ -1245,6 +1257,7 @@ export function BibliothekFlaeche({
       art: "eintrag",
       id: ko.id,
       titel: ko.title,
+      mitBildern: hatBibliotheksbilder(ko, alteBilder, handbuchBilder),
       bereich: ko.category,
       zustandWort: t(statusSchluessel(zustand)),
       ton: zustandsTon(zustand),

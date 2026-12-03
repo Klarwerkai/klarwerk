@@ -681,6 +681,7 @@
 
   window.KlaraFolienHerkunft = {
     regeln: regeln,
+    dateiLesen: dateiLesen,
     zustand: h,
     verbinden: verbinden,
     abgleichen: abgleichen,

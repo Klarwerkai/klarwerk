@@ -1,4 +1,4 @@
-import { Languages, Search, Trash2 } from "lucide-react";
+import { Images, Languages, Search, Trash2 } from "lucide-react";
 import { type ReactNode, type UIEvent, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { CONF_TONE_CLASS, type ConfidentialityTone } from "../../lib/confidentiality";
@@ -55,6 +55,7 @@ export interface BibZeile {
   // an der einen vorhandenen Stelle (`lib/koPreview.ts`, `koPreviewText`), nicht hier. Das Feld ist
   // optional, weil eine Zeile ohne Kernaussage schlicht keinen Aufklapper bekommt — kein leerer
   // Kasten, kein erfundener Text (`KoSummaryDisclosure.tsx:50-53` gibt dann `null` zurück).
+  mitBildern?: boolean;
   vorschau?: KoPreviewSource;
 }
 
@@ -676,8 +677,17 @@ export function BibliothekListe({
                   {/* JOB 3362: der Titel in der Lesesprache, wenn es eine Übersetzung gibt — samt
                     Kennzeichnung. Die Begründung steht am Bauteil selbst. */}
                   <ZeilenTitel zeile={p} gewaehlt={p.id === gewaehlt} />
-                  <span data-bib-text="zeile-meta" className="block text-[12px] text-muted">
-                    {`${p.bereich} · ${p.zustandWort}`}
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-muted">
+                    <span data-bib-text="zeile-meta">{`${p.bereich} · ${p.zustandWort}`}</span>
+                    {p.mitBildern && (
+                      <span
+                        data-testid="bib-zeile-mit-bildern"
+                        className="inline-flex items-center gap-1"
+                      >
+                        <Images size={13} aria-hidden="true" />
+                        {t("lib.liste.mitBildern")}
+                      </span>
+                    )}
                   </span>
                   {/* JOB 3034 · JOB 3063 R6: die Vertraulichkeitsstufe im Klartext — JEDE Zeile trägt
                     genau EINE, und die fehlende sagt „Nicht eingestuft" statt zu schweigen. Sie

@@ -43,11 +43,15 @@ describe("F1 · die einzige fremde Quelle ist office.js", () => {
     expect(alle(SEITE, /<script\s+src="([^"]+)"/g)).toEqual([
       "https://appsforoffice.microsoft.com/lib/1/hosted/office.js",
       "hostkern.js?v=__KW_FASSUNG__",
+      "../word-addin/artikelthema.js?v=__KW_FASSUNG__",
       "taskpane.js?v=__KW_FASSUNG__",
       "folien-herkunft.js?v=__KW_FASSUNG__",
       "../word-addin/marke.js?v=__KW_FASSUNG__",
       "../word-addin/minimal-funktionen.js?v=__KW_FASSUNG__",
       "../word-addin/minimal.js?v=__KW_FASSUNG__",
+      "../word-addin/dokumentvergleich.js?v=__KW_FASSUNG__",
+      "../word-addin/quellenfenster.js?v=__KW_FASSUNG__",
+      "folienbild.js?v=__KW_FASSUNG__",
       "minimal-office.js?v=__KW_FASSUNG__",
     ]);
     expect(alle(SEITE, /<link\s+rel="stylesheet"\s+href="([^"]+)"/g)).toEqual([

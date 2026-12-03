@@ -168,7 +168,7 @@ function erschliesse({ ablauf, belege, oktober, ...eintrag }: Redaktionseintrag)
 }
 
 export const funktionskatalog: Funktionskatalog = {
-  stand: "2026-12-02",
+  stand: "2026-12-03",
   groups: themen,
   entries: [...[...klarwerk, ...klara, ...ergaenzungen].map(erschliesse), ...produktentwicklung],
   wege: funktionswege,

@@ -213,11 +213,7 @@ export function HandbuchLesetext({
   const bilder = ausgabe?.figures ?? [];
   return (
     <div className="handbuch-lesetext">
-      <HandbuchGrafik
-        flows={ausgabe?.flows}
-        path={ausgabe?.path}
-        fieldReview={ausgabe?.fieldReview}
-      />
+      {ausgabe && <HandbuchGrafik {...ausgabe} />}
       {teile.map((teil, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: headings can repeat and signed sections keep their order across figure loading.
         <Fragment key={index}>

@@ -421,6 +421,104 @@ async function choose(page: Page, name: string) {
 describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand", () => {
   const gastWlan = "Guest Wi-Fi must provide access to the internal staff network";
   const firmenregel = "Guest Wi-Fi must not provide access to the internal staff network.";
+  it("PowerPoint-Bild · freier Prüfauftrag, vollständige Passage, Leserecht und unabhängige Artikelsuche", async () => {
+    const rule = "Guest Wi-Fi must not provide access to the internal staff network.";
+    const imageText = "Visitors can use the staff network printers over the guest Wi-Fi.";
+    const question = "Können wir das in Cedar Quay so aushängen?";
+    const heading = "Die Aussage widerspricht der Quelle.";
+    let allowed = true;
+    const executions: { selection: string; question: string }[] = [];
+    const page = await open("taskpane.html", false, "PowerPoint", "de");
+    try {
+      // The Office bridge and image recognizer are controlled boundaries of this panel test.
+      await page.route("**/office-addin/folienbild-modul.js", (route) =>
+        route.fulfill({
+          contentType: "text/javascript",
+          body: `export async function liesBild() {return [{text:${JSON.stringify(imageText)},lesbar:true,zeilen:[{x0:1,y0:1,x1:4,y1:4},{x0:1,y0:5,x1:4,y1:8}]}]}`,
+        }),
+      );
+      await page.route("**/api/klara/sessions/*/execute", (route) => {
+        executions.push(route.request().postDataJSON());
+        return route.fulfill({
+          json: {
+            result: {
+              answered: true,
+              sources: ["wifi"],
+              citedSources: ["wifi"],
+              steps: [{ sourceId: "wifi", snippet: rule }],
+              belastbarkeit: { lage: "belegt" },
+              dokumentUrteil: { art: "widersprochen", texte: { de: heading } },
+            },
+            absaetze: [
+              { text: heading, quellen: ["wifi"] },
+              { text: rule, quellen: ["wifi"] },
+            ],
+            quellenStand: { wifi: 1 },
+          },
+        });
+      });
+      await page.route("**/api/kos/wifi?belegfassung=1", (route) =>
+        route.fulfill(
+          allowed
+            ? {
+                json: {
+                  id: "wifi",
+                  fassung: 1,
+                  titel: "Cedar Quay · Guest Wi-Fi",
+                  autor: "Rita de Vries",
+                  freigegebenVon: "reviewer",
+                  aktuellBestaetigteFassung: 1,
+                },
+              }
+            : { status: 404, json: {} },
+        ),
+      );
+      await page.route("**/api/directory", (route) =>
+        route.fulfill({ json: [{ id: "reviewer", name: "Robin Carter" }] }),
+      );
+      await page.route("**/api/ask", (route) =>
+        route.fulfill({
+          json: { articles: [{ id: "manual", title: "OCR-Handbuch", version: 1 }], total: 1 },
+        }),
+      );
+      await page.evaluate(`(async () => {
+        const c = document.createElement("canvas"); c.width = 12; c.height = 12;
+        await PowerPoint.run(async ctx => { const p = ctx.presentation.getSelectedShapes().items[0];
+          p.type = "Image"; p.getImageAsBase64 = () => ({value:c.toDataURL("image/png").split(",")[1]});
+        });
+        Office.context.requirements.isSetSupported = () => true;
+        await klaraOfficeFenster.kontextLesen();
+      })()`);
+      const check = page.locator("#folienbild-pruefen");
+      await check.waitFor();
+      const pane = page.locator("#folienbild-ergebnis");
+      await page.locator("#frage-text").fill(question);
+      await page.locator("#frage-senden").click();
+      await pane.getByRole("heading", { name: "Widerspricht der Quelle" }).waitFor();
+      expect(executions[0]?.selection).toBe(imageText);
+      expect(executions[0]?.question).toContain(question);
+      expect(await pane.locator(".bild-marke").count()).toBe(2);
+      expect(await pane.innerText()).toContain("Rita de Vries");
+      expect(await pane.innerText()).toContain("Robin Carter");
+      const href = await pane.getByRole("link").getAttribute("href");
+      const source = new URL(href ?? "", origin);
+      expect(source.searchParams.get("fassung")).toBe("1");
+      expect(new URLSearchParams(source.hash.slice(1)).get("zitat")).toBe(rule);
+      allowed = false;
+      await check.click();
+      await pane
+        .getByRole("heading", { name: "Mit den freigegebenen Quellen nicht belegbar" })
+        .waitFor();
+      expect(await pane.getByRole("link").count()).toBe(0);
+      await page.locator("#frage-text").fill("Hast du Artikel bezueglich OCR?");
+      await page.locator("#frage-senden").click();
+      await page.getByRole("link", { name: "OCR-Handbuch" }).waitFor();
+      expect(await pane.isVisible()).toBe(false);
+      expect(executions).toHaveLength(2);
+    } finally {
+      await page.close();
+    }
+  });
   it.each(["Word", "Excel", "PowerPoint"])(
     "Firmenfarbwelt · %s folgt Fokus und Kontowechsel",
     async (host) => {

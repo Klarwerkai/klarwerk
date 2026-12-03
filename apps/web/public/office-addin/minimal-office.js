@@ -7,7 +7,7 @@
   home.id = "office-conversation";
   const composer = el("frage-block");
   composer.before(home);
-  for (const id of ["antwort", "frage-meldung"]) home.append(el(id));
+  for (const id of ["antwort", "frage-meldung", "folienbild-ergebnis"]) home.append(el(id));
   const ui = window.KlarwerkWordMinimal.create({
     header: "klara-figur",
     home: "office-conversation",
@@ -50,8 +50,28 @@
           json: await res.json().catch(() => null),
           version: res.headers.get("x-kw-available-version"),
         })),
-    contextText: () => panel.zustand.kontext && el("kontext-zeile").textContent,
+    contextText: () => {
+      const z = panel.zustand;
+      if (!z.kontext) return null;
+      const lang = document.documentElement.lang;
+      if (z.host !== "powerpoint" || (lang !== "en" && lang !== "nl"))
+        return el("kontext-zeile").textContent;
+      const slides = z.kontext.folien.map((f) =>
+        `${lang === "en" ? "Slide" : "Dia"} ${f.nummer || ""}`.trim(),
+      );
+      const forms = z.kontext.formen;
+      const shape =
+        forms.length === 1
+          ? forms[0].name
+          : forms.length
+            ? `${forms.length} ${lang === "en" ? "shapes" : "vormen"}`
+            : "";
+      return ["PowerPoint", z.kontext.praesentation, slides.join(", "), shape]
+        .filter(Boolean)
+        .join(" · ");
+    },
     paint: () => {
+      window.KlaraFolienbild?.paint();
       const account = el("anmeldung-block");
       const destination = panel.zustand.angemeldet ? el("mini-page-settings") : home.parentNode;
       if (destination && account.parentNode !== destination) destination.append(account);
@@ -61,9 +81,17 @@
         source.title = source.disabled ? "PowerPoint" : "";
       }
     },
-    reset: () => {},
-    onAccountChange: () => panel.frageAbbrechen(),
-    onPageHide: [() => panel.frageAbbrechen()],
+    reset: () => window.KlaraFolienbild?.reset(),
+    onAccountChange: () => {
+      window.KlaraFolienbild?.reset();
+      panel.frageAbbrechen();
+    },
+    onPageHide: [
+      () => {
+        window.KlaraFolienbild?.reset();
+        panel.frageAbbrechen();
+      },
+    ],
   });
   window.kwOfficeUi = ui;
   panel.anmeldungPruefen();

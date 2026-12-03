@@ -4729,6 +4729,7 @@ const de = {
   "lib.liste.eintraege_one": "{{count}} Eintrag",
   "lib.liste.eintraege_other": "{{count}} Einträge",
   "lib.liste.eintraegeUnbekannt": "–",
+  "lib.liste.mitBildern": "Mit Bildern",
   "lib.liste.leer": "Noch keine Einträge.",
   "lib.liste.leerSuche": "Nichts gefunden.",
   "lib.liste.fehler": "Die Liste ließ sich nicht laden.",

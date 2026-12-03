@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { klaraStand } from "./src/lib/klaraStand";
@@ -56,7 +57,31 @@ export default defineConfig({
   // Aufnahme `gesamt-ocr` (Nacharbeit 13): `ocr-engine-dateien` legt Arbeiter und Kern der
   // Bild-Texterkennung unter /ocr/engine/ ab — gleiche Herkunft statt CDN (Begründung in
   // `src/lib/ocrEngineDateien.ts`).
-  plugins: [react(), klaraStand(), textmodulVertrag(), sprachpaketeNachladen(), ocrEngineDateien()],
+  plugins: [
+    react(),
+    klaraStand(),
+    textmodulVertrag(),
+    sprachpaketeNachladen(),
+    ocrEngineDateien(),
+    {
+      name: "office-folienbild-modul",
+      configureServer(server) {
+        server.middlewares.use((request, _response, next) => {
+          if (request.url?.split("?")[0] === "/office-addin/folienbild-modul.js")
+            request.url = "/src/lib/folienbild.ts";
+          next();
+        });
+      },
+      buildStart() {
+        this.emitFile({
+          type: "chunk",
+          id: fileURLToPath(new URL("./src/lib/folienbild.ts", import.meta.url)),
+          fileName: "office-addin/folienbild-modul.js",
+          preserveSignature: "strict",
+        });
+      },
+    },
+  ],
   resolve: { alias: { "@": "/src" } },
   // Kein Inline-Modulepreload-Polyfill → strikte CSP (script-src 'self') ohne 'unsafe-inline'.
   build: { modulePreload: { polyfill: false } },

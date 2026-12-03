@@ -140,3 +140,17 @@ label.haken {
 /* Hostlauf H01 (17.10.): `button { display: block }` oben überstimmt das hidden-Attribut — „Zurück“
    stand ohne Wirkung da. Für die Knöpfe dieses Abschnitts gilt hidden wieder. */
 #herkunft-block button[hidden] { display: none; }
+
+#folienbild-pruefen[hidden], #folienbild-ergebnis[hidden] { display: none; }
+#folienbild-pruefen { margin: 0 0 .45rem; color: var(--accent, #075e69); }
+#folienbild-ergebnis { margin: .5rem 0 1rem; padding: 1rem; border: 1px solid var(--hairline, #cbd9dc); background: var(--surface, white); border-radius: 12px; }
+#folienbild-ergebnis h3 { margin: 0 0 .8rem; font-size: 1.05rem; line-height: 1.3; }
+#folienbild-ergebnis .bild-vorschau { position: relative; border-radius: 6px; overflow: hidden; }
+#folienbild-ergebnis img { display: block; width: 100%; height: auto; }
+#folienbild-ergebnis .bild-marke { position: absolute; box-sizing: border-box; border: 2px solid #16626d; background: rgba(15, 128, 142, .12); outline: 1px solid white; }
+#folienbild-ergebnis[data-urteil="no"] .bild-marke { border-color: #b34129; background: rgba(203, 93, 62, .13); }
+#folienbild-ergebnis .bild-label { margin: .8rem 0 .15rem; color: var(--muted, #485d63); font-size: .79rem; }
+#folienbild-ergebnis .bild-zitat, #folienbild-ergebnis .bild-status { margin: .25rem 0; }
+#folienbild-ergebnis .bild-meta { color: var(--muted, #485d63); font-size: .82rem; }
+#folienbild-ergebnis .bild-beleg { border-top: 1px solid var(--hairline, #cbd9dc); margin-top: .7rem; }
+#folienbild-ergebnis .bild-passage { display: block; margin-top: .5rem; text-align: start; white-space: normal; }

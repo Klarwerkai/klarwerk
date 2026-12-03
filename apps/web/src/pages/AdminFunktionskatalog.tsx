@@ -28,6 +28,7 @@ import {
 import { HandbuchFrage } from "../components/HandbuchFrage";
 import { Modal } from "../components/Modal";
 import { HandbuchPruefstand, useHandbuchAusgabe } from "../components/bibliothek/HandbuchLesetext";
+import { useProduktwissenArtikel } from "../lib/produktwissen";
 import texte from "../texte/funktionskatalog";
 import { AdminFunktionskarte } from "./AdminFunktionskarte";
 import { KatalogVergleich } from "./KatalogVergleich";
@@ -77,20 +78,8 @@ function KatalogDetail({
   gruppe,
 }: { eintrag: KatalogEintrag; sprache: KatalogSprache; gruppe: string }): JSX.Element {
   const { t } = useTranslation();
-  const artikel = useQuery({
-    queryKey: ["produktwissen", "artikel"],
-    queryFn: () =>
-      api.get<{ articles: { id: string; featureIds: string[]; lesebilder?: true }[] }>(
-        "/produktwissen/artikel",
-      ),
-    retry: false,
-    gcTime: 0,
-    refetchOnMount: "always",
-  });
-  const ziel =
-    artikel.isSuccess && artikel.isFetchedAfterMount && !artikel.isFetching
-      ? artikel.data.articles?.find((a) => a.featureIds.includes(e.id))
-      : undefined;
+  const artikel = useProduktwissenArtikel(true);
+  const ziel = artikel?.find((a) => a.featureIds.includes(e.id));
   const ausgabe = useHandbuchAusgabe(ziel?.id ?? "", ziel ? 1 : 0);
   const bild = ausgabe?.figures?.[0];
   return (
