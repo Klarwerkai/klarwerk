@@ -83,6 +83,7 @@ describe("A · das Office-Fenster wird wie das Word-Fenster ausgeliefert", () =>
     expect(res.headers["cache-control"]).toBe("no-cache");
     expect(res.headers.etag).toMatch(/^"[0-9a-f]{32}"$/);
     expect(res.body).toContain(`hostkern.js?v=${KLARA_OFFICE_TASKPANE_FASSUNG}`);
+    expect(res.body).toContain(`folienbild.js?v=${KLARA_OFFICE_TASKPANE_FASSUNG}`);
     expect(res.body).not.toContain("__KW_FASSUNG__");
   });
 

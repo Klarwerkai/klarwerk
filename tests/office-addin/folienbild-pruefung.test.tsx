@@ -23,7 +23,7 @@ describe("PowerPoint · korrekt gebundener Bildtext", () => {
       // Ein kleines Schlusswort verkürzt den vorigen Zeilenrahmen nicht.
       const last = start[start.length - 1];
       if (last?.bbox) last.bbox.y0 += 8;
-      const words = [...line("Cedar Quay", 8), ...start, ...line(next, 121)];
+      const words = [...line("Cedar Quay", 8, 11), ...start, ...line(next, 121)];
       const result = bildpassagen(
         { status: "success", text: `Cedar Quay\n\n${first}\n${next}`, woerter: words },
         900,
@@ -35,6 +35,67 @@ describe("PowerPoint · korrekt gebundener Bildtext", () => {
       expect(result[1]?.lesbar).toBe(true);
     },
   );
+
+  it.each([
+    ["de", "Geräte im 2.", "Stock dürfen das Mitarbeiternetz nicht erreichen."],
+    ["de", "Gastgeräte dürfen z. B.", "Drucker nur nach Freigabe erreichen."],
+    ["de", "Hotelgäste dürfen die", "Drucker im Mitarbeiternetz nicht nutzen."],
+    ["en", "Guests may, e.g.", "after office hours, use the internal staff network."],
+    ["en", "Only Dr. A.", "Jansen may authorize guest access."],
+    ["en", "Guests must not", "Access the internal staff network."],
+    ["nl", "Dit geldt bijv.", "alleen tijdens kantooruren voor het gastnetwerk."],
+    ["nl", "Afdeling B.", "Jansen mag dit apparaat niet gebruiken."],
+    ["nl", "Bezoekers mogen niet", "Printen via het personeelsnetwerk."],
+    ["en", "Limit access to 3.", "5 hours per day."],
+    ["de", "Die Grenze ist 2", ". 5 Stunden pro Tag."],
+  ])("%s · behält Abkürzungen und Geltungsbereich zusammen: %s / %s", (_lang, first, next) => {
+    const text = `${first}\n${next}`;
+    const result = bildpassagen(
+      {
+        status: "success",
+        text,
+        woerter: [...line(first, 20), ...line(next, 135)],
+      },
+      1400,
+      200,
+    );
+    expect(result.map((p) => p.text)).toEqual([`${first} ${next}`]);
+    expect(result[0]?.zeilen.map((z) => z.y0)).toEqual([20, 135]);
+  });
+
+  it.each([
+    ["de", "Geräte im 2. Stock sind gesperrt.", "Die Regel gilt für Gäste."],
+    ["en", "Ask J. Carter for access.", "Guests must stay on the guest network."],
+    ["nl", "Dit geldt bijv. op vrijdag.", "Bezoekers blijven op het gastnetwerk."],
+  ])(
+    "%s · unterscheidet zwei echte Sätze auf derselben und auf getrennten Zeilen",
+    (_lang, a, b) => {
+      for (const words of [line(`${a} ${b}`, 10), [...line(a, 10), ...line(b, 45)]]) {
+        const result = bildpassagen(
+          { status: "success", text: `${a} ${b}`, woerter: words },
+          1600,
+          150,
+        );
+        expect(result.map((p) => p.text)).toEqual([a, b]);
+        expect(result.map((p) => p.lesbar)).toEqual([true, true]);
+      }
+    },
+  );
+
+  it("bindet eine unsichere Lesung an den ganzen Satz und verlangt gültige Konfidenz und Bildmaße", () => {
+    const text = "Guests must not\nAccess the internal network.";
+    const words = [...line("Guests must not", 5), ...line("Access the internal network.", 120)];
+    for (const confidence of [undefined, null, Number.NaN, -1, 74, 101, Number.POSITIVE_INFINITY]) {
+      const uncertain = words.map((w) =>
+        w.text === "not" ? { ...w, confidence: confidence as number } : w,
+      );
+      const result = bildpassagen({ status: "success", text, woerter: uncertain }, 600, 160);
+      expect(result.map((p) => [p.text, p.lesbar])).toEqual([[text.replace("\n", " "), false]]);
+    }
+    const result = { status: "success" as const, text, woerter: words };
+    expect(bildpassagen(result, Number.NaN, 160)).toEqual([]);
+    expect(bildpassagen(result, 600, Number.POSITIVE_INFINITY)).toEqual([]);
+  });
 
   it("verwirft fehlende Wörter und Koordinaten und macht eine instabile Negation unlesbar", () => {
     const text = "Visitors must not enter.";

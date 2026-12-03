@@ -177,9 +177,46 @@ function rahmen(boxes: Box[]): Box {
   };
 }
 
+function sicheresSatzende(links: string, rechts: string): boolean {
+  const ende = links.replace(/["'”’»«)\]]+$/u, "");
+  const anfang = rechts.replace(/^["'“‘„«»(\[]+/u, "");
+  if (!/^\p{Lu}/u.test(anfang)) return false;
+  if (/[!?]$/u.test(ende)) return true;
+  if (!ende.endsWith(".") || /(?:\.{2,}|…)\.?$/u.test(ende)) return false;
+  const wort = ende.match(/[\p{L}\p{M}\p{N}.]+$/u)?.[0];
+  // A number with a dot can be an ordinal or part of a decimal. Initials, dotted
+  // abbreviations and a detached full stop are equally ambiguous, even before a name.
+  if (!wort || wort === "." || /\d|\..+\.|^\p{L}\.$/u.test(wort)) return false;
+  return !/^(?:bzw|bspw|ca|usw|ggf|inkl|exkl|vgl|nr|abb|abs|kap|dr|prof|hr|fr|str|mr|mrs|ms|sr|jr|st|etc|vs|approx|fig|vol|no|incl|excl|bijv|bv|enz|evt|resp|blz|afd)\.$/iu.test(
+    wort,
+  );
+}
+
+// Only an initial group of name-like labels with distinct typography can be a
+// heading. Wrapping a clause in a text box (even across a large gap) keeps its scope.
+function titelgruppe(text: string): boolean {
+  const words = text.split(/\s+/u);
+  return (
+    words.length <= 6 &&
+    words.every((word) => /^\p{Lu}[\p{L}\p{M}\p{N}-]*$/u.test(word)) &&
+    !/\b(?:if|unless|except|not|never|only|may|must|can|without|wenn|falls|ausser|außer|nur|nicht|kein\w*|darf|dürfen|ohne|als|tenzij|behalve|enkel|alleen|niet|geen|mag|mogen|zonder)\b/iu.test(
+      text,
+    )
+  );
+}
+
 export function bildpassagen(result: OcrResult, width: number, height: number): Bildpassage[] {
   const words = (result.woerter ?? []).filter((w) => w.text.trim());
-  if (result.status !== "success" || !words.length || words.length > 700) return [];
+  if (
+    result.status !== "success" ||
+    !words.length ||
+    words.length > 700 ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  )
+    return [];
   // Bind the layout to the engine's full text. Dropped words (including a negation) invalidate the reading.
   const norm = (s: string) => s.replace(/\s/gu, "");
   if (norm(words.map((w) => w.text).join("")) !== norm(result.text)) return [];
@@ -187,7 +224,6 @@ export function bildpassagen(result: OcrResult, width: number, height: number): 
   let passage: Bildpassage = { text: "", zeilen: [], lesbar: true };
   let line: Box[] = [];
   let previous: Box | null = null;
-  let previousLineEnded = false;
   function endLine() {
     if (line.length) passage.zeilen.push(rahmen(line));
     line = [];
@@ -210,27 +246,35 @@ export function bildpassagen(result: OcrResult, width: number, height: number): 
       b.y1 <= b.y0
     )
       return [];
+    const sicher =
+      Number.isFinite(word.confidence) &&
+      word.confidence >= 75 &&
+      word.confidence <= 100 &&
+      !word.abweichend;
     if (previous) {
+      const satzende = passage.lesbar && sicher && sicheresSatzende(passage.text, word.text);
       const overlap = Math.min(previous.y1, b.y1) - Math.max(previous.y0, b.y0);
       if (overlap < 0.22 * Math.min(previous.y1 - previous.y0, b.y1 - b.y0) || b.x1 < previous.x0) {
         // Use the entire previous line (the final glyph may be a short "s" or a dot).
         // Spacing alone never detaches a continuation or a negation from its sentence.
         const last = rahmen(line.length ? line : [previous]);
-        const headingGap = b.y0 - last.y1 > 1.65 * Math.max(last.y1 - last.y0, b.y1 - b.y0);
-        const startsNew =
+        const heights = [last.y1 - last.y0, b.y1 - b.y0];
+        const heading =
+          passages.length === 0 &&
+          passage.lesbar &&
+          sicher &&
           /^\p{Lu}/u.test(word.text) &&
-          !/^(?:not|never|nicht|kein|nie|niet|geen)\b/i.test(word.text);
-        const shortHeading = passage.text.trim().split(/\s+/u).length <= 6;
-        if (previousLineEnded || (headingGap && startsNew && shortHeading)) finish();
+          b.y0 - last.y1 > 1.65 * Math.max(...heights) &&
+          Math.max(...heights) >= 1.35 * Math.min(...heights) &&
+          titelgruppe(passage.text);
+        if (satzende || heading) finish();
         else endLine();
-      } else if (previousLineEnded) finish();
+      } else if (satzende) finish();
     }
     passage.text += (passage.text ? " " : "") + word.text.trim();
-    passage.lesbar &&=
-      Number.isFinite(word.confidence) && word.confidence >= 75 && !word.abweichend;
+    passage.lesbar &&= sicher;
     line.push(b);
     previous = b;
-    previousLineEnded = /[.!?]["'”’)]?$/.test(word.text);
   }
   finish();
   return passages;

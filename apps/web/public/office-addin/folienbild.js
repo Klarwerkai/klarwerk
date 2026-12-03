@@ -401,7 +401,10 @@
     message(job, "reading");
     let phase = "offline";
     try {
-      const module = await import("/office-addin/folienbild-modul.js");
+      const version = document.querySelector('meta[name="kw-office-fassung"]')?.content;
+      const moduleUrl = new URL("/office-addin/folienbild-modul.js", location.origin);
+      if (/^\d+(?:\.\d+){3}$/.test(version)) moduleUrl.searchParams.set("v", version);
+      const module = await import(moduleUrl.href);
       phase = "noImage";
       await readPicture(job, module);
       phase = "offline";
@@ -434,9 +437,20 @@
     }
   }
   function frageZumBild(question) {
-    if (!chosen()) return false;
+    if (!chosen() || !question.trim()) return false;
+    if (window.KlarwerkArtikelThema && window.KlarwerkArtikelThema(question) !== null) return false;
+    // A selected picture supplies the referent in ordinary permission and policy questions.
+    // A self-contained question about a different subject stays on the general question path.
+    const verweist = /\b(?:das|dies(?:e[snrm]?)?|so|this|that|it|dit|dat|deze|zo)\b/iu.test(
+      question,
+    );
+    const fragtNachGeltung =
+      /\b(?:darf|dürfen|duerfen|kann|können|koennen|erlaubt|zulässig|zulaessig|verwenden|benutzen|gilt|gelten|entspricht|passt|can|could|may|allowed|permitted|complies|comply|follows?|use|consistent|mag|mogen|kan|kunnen|toegestaan|gebruiken|voldoet|geldt)\b/iu.test(
+        question,
+      );
     return (
       askPrueftAussage(question) ||
+      (verweist && fragtNachGeltung) ||
       /\b(?:bild|foto|aushang|schild|aufhängen|aushängen|aufhaengen|aushaengen|zeigen|hängen|image|picture|photo|sign|display|hang|post|put up|put (?:this|that|it|this notice|this sign) up|afbeelding|bord|ophangen|uithangen|tonen|plaatsen)\b/i.test(
         question,
       )

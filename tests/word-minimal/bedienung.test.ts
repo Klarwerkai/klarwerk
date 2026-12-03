@@ -431,10 +431,10 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
     const page = await open("taskpane.html", false, "PowerPoint", "de");
     try {
       // The Office bridge and image recognizer are controlled boundaries of this panel test.
-      await page.route("**/office-addin/folienbild-modul.js", (route) =>
+      await page.route("**/office-addin/folienbild-modul.js*", (route) =>
         route.fulfill({
           contentType: "text/javascript",
-          body: `export async function liesBild() {return [{text:${JSON.stringify(imageText)},lesbar:true,zeilen:[{x0:1,y0:1,x1:4,y1:4},{x0:1,y0:5,x1:4,y1:8}]}]}`,
+          body: `export async function liesBild() {return [{text:${JSON.stringify(imageText)},lesbar:window.passageLesbar!==false,zeilen:[{x0:1,y0:1,x1:4,y1:4},{x0:1,y0:5,x1:4,y1:8}]}]}`,
         }),
       );
       await page.route("**/api/klara/sessions/*/execute", (route) => {
@@ -504,6 +504,36 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
       const source = new URL(href ?? "", origin);
       expect(source.searchParams.get("fassung")).toBe("1");
       expect(new URLSearchParams(source.hash.slice(1)).get("zitat")).toBe(rule);
+      const useQuestions = [
+        "Können wir das in Cedar Quay so verwenden?",
+        "Ist das in Cedar Quay erlaubt?",
+        "Can we use this in Cedar Quay?",
+        "Does this follow the policy at Cedar Quay?",
+        "Kunnen we dit zo gebruiken in Cedar Quay?",
+        "Is dit toegestaan in Cedar Quay?",
+      ];
+      for (const useQuestion of useQuestions) {
+        await page.locator("#frage-text").fill(useQuestion);
+        const sent = page.waitForRequest((request) => request.url().endsWith("/execute"));
+        await page.locator("#frage-senden").click();
+        const payload = (await sent).postDataJSON();
+        expect(payload.selection).toBe(imageText);
+        expect(payload.question).toContain(useQuestion);
+        await pane.getByRole("heading", { name: "Widerspricht der Quelle" }).waitFor();
+      }
+      expect(
+        await page.evaluate("KlaraFolienbild.frageZumBild('Who approved the guest Wi-Fi policy?')"),
+      ).toBe(false);
+      expect(
+        await page.evaluate("KlaraFolienbild.frageZumBild('Zeige mir Artikel zum Bild')"),
+      ).toBe(false);
+      await page.evaluate("window.passageLesbar = false");
+      await check.click();
+      await pane
+        .getByRole("heading", { name: "Diese Stelle lässt sich nicht sicher lesen." })
+        .waitFor();
+      expect(executions).toHaveLength(1 + useQuestions.length);
+      await page.evaluate("window.passageLesbar = true");
       allowed = false;
       await check.click();
       await pane
@@ -514,7 +544,7 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
       await page.locator("#frage-senden").click();
       await page.getByRole("link", { name: "OCR-Handbuch" }).waitFor();
       expect(await pane.isVisible()).toBe(false);
-      expect(executions).toHaveLength(2);
+      expect(executions).toHaveLength(2 + useQuestions.length);
     } finally {
       await page.close();
     }
