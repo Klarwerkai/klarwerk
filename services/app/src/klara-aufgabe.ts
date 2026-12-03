@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
+import { istDatum } from "./klara-erinnerung-zeit";
 import type { KlaraGespraechRepo, KlaraObjektbezug } from "./klara-gespraech";
 import {
   type KlaraNotiz,
@@ -24,7 +25,7 @@ import {
 //     Lücke, Rückgabe, Übergabe — „Meine Aufgaben") bleiben in ihren Quellen mit ihren Rechten; diese
 //     Ablage liest, kopiert und ändert sie nicht, und ihre Einträge erscheinen in keiner dieser
 //     Quellen und in keinem gemeinsamen Zähler. Wer einen anderen Bereich verlangt, bekommt 400.
-//   · ZWEI WEGE, beide mit belegtem BEZUG, den der SERVER liest:
+//   · QUELLENGEBUNDENE WEGE mit belegtem BEZUG, den der SERVER liest:
 //       `notiz`   — aus einer EIGENEN Notiz (`klara_notizen`): Notizkennung und -titel, der Rücklink
 //                   der Notiz wird der Ort der Aufgabe; Titel und Inhalt der Notiz sind Vorgabe.
 //       `auftrag` — aus einem Klara-Auftrag im EIGENEN Gespräch, dessen gebundener Plan genau diesen
@@ -32,20 +33,22 @@ import {
 //                   und die Art (getippt/gesprochen) des Auftrags stehen am Bezug, der Ort ist der
 //                   des Gesprächs. Angelegt wird so nur über den gemeinsamen Aktionsweg
 //                   (`klara-ausfuehrung.ts`), nie als freie Behauptung des Browsers.
+//   · Ein Word-Rückruf ist eine ausdrücklich bestätigte persönliche Eingabe. Er speichert nur
+//     Kontakt und Fälligkeitstag, weder den Dokumenttext noch einen Link zum Dokument.
 //   · KEINE DOPPELAUFGABE: Jedes Anlegen trägt einen Vorgangsschlüssel; derselbe Vorgang antwortet
 //     mit der schon gespeicherten Aufgabe (`wiederholt: true`). Ein eindeutiger Index
 //     (konto_id, vorgang) sichert das auch gegen gleichzeitige Versuche.
 //   · KEIN STILLES ÜBERSCHREIBEN: Bearbeiten, Priorisieren und Erledigen nennen die gesehene Fassung;
 //     dieselbe Änderung ein zweites Mal (Antwort verloren) erkennt der Server am Inhalt.
 //
-// BEWUSST NICHT HIER: Fälligkeit/Erinnerung (Klara 10/11), Weitergabe an andere Personen und
+// BEWUSST NICHT HIER: Terminbenachrichtigungen (Klara 10/11), Weitergabe an andere Personen und
 // Übernahme in gemeinsames Wissen (Klara 08). Der Server ruft keine KI.
 
-export type KlaraAufgabeWeg = "notiz" | "auftrag";
+export type KlaraAufgabeWeg = "notiz" | "auftrag" | "word_rueckruf";
 export type KlaraAufgabePrioritaet = "hoch" | "mittel" | "niedrig";
 export type KlaraAufgabeStatus = "offen" | "erledigt";
 
-const WEGE: readonly KlaraAufgabeWeg[] = ["notiz", "auftrag"];
+const WEGE: readonly KlaraAufgabeWeg[] = ["notiz", "auftrag", "word_rueckruf"];
 /** Dieselben drei Stufen und Wörter wie die Priorität einer Lücke (`klara-auftrag.ts`). */
 export const KLARA_AUFGABE_PRIORITAETEN: readonly KlaraAufgabePrioritaet[] = [
   "hoch",
@@ -61,6 +64,7 @@ export const KLARA_AUFGABE_BEREICH = "persoenlich" as const;
 export const KLARA_AUFGABE_AKTION = "persoenliche_aufgabe_anlegen" as const;
 
 export type KlaraAufgabeBezug =
+  | { readonly art: "word_rueckruf"; readonly kontakt: string }
   | { readonly art: "notiz"; readonly notizId: string; readonly notizTitel: string }
   | {
       readonly art: "auftrag";
@@ -93,6 +97,7 @@ export interface KlaraAufgabe {
   readonly geaendertAm: string;
   readonly erledigtAm: string | null;
   readonly fassung: number;
+  readonly faelligAm?: string;
 }
 
 export const KLARA_AUFGABE_TITEL_MAX = 200;
@@ -332,6 +337,10 @@ export class KlaraAufgabeFehler extends Error {
 }
 
 export interface KlaraAufgabeEingabe {
+  kontoId?: unknown;
+  kontakt?: unknown;
+  sprache?: unknown;
+  faelligAm?: unknown;
   vorgang?: unknown;
   weg?: unknown;
   bereich?: unknown;
@@ -372,6 +381,20 @@ export interface KlaraAufgabeDienstDeps {
 
 function eingabeFehler(message: string): KlaraAufgabeFehler {
   return new KlaraAufgabeFehler(400, "eingabe", message);
+}
+
+function wordRueckruf(eingabe: KlaraAufgabeEingabe) {
+  const name = typeof eingabe.kontakt === "string" ? eingabe.kontakt.trim().normalize("NFC") : "";
+  if (!name || name.length > 120 || /[\p{C}\p{Zl}\p{Zp}]/u.test(name)) {
+    throw eingabeFehler("Bitte den Namen für den Rückruf angeben.");
+  }
+  if (!istDatum(eingabe.faelligAm)) {
+    throw eingabeFehler("Ein gültiger Fälligkeitstag (JJJJ-MM-TT) ist erforderlich.");
+  }
+  const sprache = wahl(eingabe.sprache, ["de", "en", "nl"] as const, "sprache");
+  if (!sprache) throw eingabeFehler("sprache ist Pflicht.");
+  const titel = { de: `${name} zurückrufen`, en: `Call ${name} back`, nl: `${name} terugbellen` };
+  return { kontakt: name, titel: titel[sprache], faelligAm: eingabe.faelligAm };
 }
 
 function wahl<T extends string>(wert: unknown, erlaubt: readonly T[], feld: string): T | null {
@@ -561,8 +584,16 @@ export class KlaraAufgabeDienst {
     let inhalt: string;
     let bezug: KlaraAufgabeBezug;
     let objektbezug: KlaraObjektbezug;
+    let faelligAm: string | undefined;
     let quellengebunden = privatNotizGebunden === true;
-    if (weg === "notiz") {
+    if (weg === "word_rueckruf") {
+      const rueckruf = wordRueckruf(eingabe);
+      titel = rueckruf.titel;
+      inhalt = "";
+      faelligAm = rueckruf.faelligAm;
+      bezug = { art: weg, kontakt: rueckruf.kontakt };
+      objektbezug = { pfad: "/aufgaben", seitenName: "Klara 365", objekt: "Word" };
+    } else if (weg === "notiz") {
       const q = quelleAus(eingabe.quelle, ["notizId"]);
       const notiz = this.notizen ? await this.notizen.hole(kontoId, q.notizId as string) : null;
       if (!notiz) {
@@ -632,7 +663,7 @@ export class KlaraAufgabeDienst {
 
     const vorher = await this.repo.zuVorgang(kontoId, vorgang);
     if (vorher) {
-      return this.wiederholung(vorher, gewollt, gebundeneNotiz);
+      return this.wiederholung(vorher, gewollt, gebundeneNotiz, faelligAm, bezug);
     }
     if ((await this.repo.anzahl(kontoId)) >= KLARA_AUFGABE_MAX_JE_KONTO) {
       throw new KlaraAufgabeFehler(
@@ -649,6 +680,7 @@ export class KlaraAufgabeDienst {
       bereich: KLARA_AUFGABE_BEREICH,
       weg,
       ...gewollt,
+      ...(faelligAm ? { faelligAm } : {}),
       bezug,
       objektbezug,
       angelegtAm: jetzt,
@@ -666,14 +698,27 @@ export class KlaraAufgabeDienst {
     if (!parallel) {
       throw new KlaraAufgabeFehler(409, "konflikt", "Die Aufgabe konnte nicht angelegt werden.");
     }
-    return this.wiederholung(parallel, gewollt, gebundeneNotiz);
+    return this.wiederholung(parallel, gewollt, gebundeneNotiz, faelligAm, bezug);
   }
 
   private wiederholung(
     gespeichert: KlaraAufgabe,
     gewollt: Felder,
-    gebundeneNotiz?: string,
+    gebundeneNotiz: string | undefined,
+    faelligAm: string | undefined,
+    bezug: KlaraAufgabeBezug,
   ): { aufgabe: KlaraAufgabe; wiederholt: boolean } {
+    if (
+      gespeichert.faelligAm !== faelligAm ||
+      (bezug.art === "word_rueckruf" &&
+        (gespeichert.bezug.art !== "word_rueckruf" || gespeichert.bezug.kontakt !== bezug.kontakt))
+    ) {
+      throw new KlaraAufgabeFehler(
+        409,
+        "vorgang_belegt",
+        "Der Vorgang gehört zu einer anderen Aufgabe.",
+      );
+    }
     if (
       (gebundeneNotiz || gespeichert.privatNotizGebunden) &&
       (!gebundeneNotiz ||

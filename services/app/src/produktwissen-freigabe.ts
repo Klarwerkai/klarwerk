@@ -1,3 +1,3 @@
 // The release attests the exact confidential file without publishing its contents.
 export const ATLAS_PAKET_SHA256 =
-  "96b637f2e6dc50467516377994bdb1a90a4110408fb613d303c51e41afd4ede2";
+  "68c02adb2baec2a1ed7c00344cbaec8e4dee486aba2c615bc6b98bd6b94a19b7";

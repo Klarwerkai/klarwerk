@@ -82,6 +82,7 @@ function sicht(a: KlaraAufgabe) {
     angelegtAm: a.angelegtAm,
     geaendertAm: a.geaendertAm,
     erledigtAm: a.erledigtAm,
+    ...(a.faelligAm ? { faelligAm: a.faelligAm } : {}),
     fassung: a.fassung,
   };
 }
@@ -119,10 +120,16 @@ export function klaraAufgabeRoutes(
         return;
       }
       try {
+        const eingabe = rumpf<KlaraAufgabeEingabe>(request.body);
+        if (eingabe.weg === "word_rueckruf" && eingabe.kontoId !== user.id) {
+          return reply
+            .code(403)
+            .send({ error: "FORBIDDEN", message: "Das angemeldete Konto hat gewechselt." });
+        }
         const freigabe = deps.schreibfreigabe?.(request);
         const { aufgabe, wiederholt } = await dienst.lege(
           user.id,
-          rumpf<KlaraAufgabeEingabe>(request.body),
+          eingabe,
           freigabe ? true : undefined,
           freigabe,
         );

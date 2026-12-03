@@ -242,9 +242,12 @@ describe("AUFTRAG-JOB507-D4: CSP und Panelverhalten sind konsistent", () => {
       "dokumentvergleich.js?v=__KW_FASSUNG__",
       "quellenfenster.js?v=__KW_FASSUNG__",
       "rueckweg.js?v=__KW_FASSUNG__",
+      "artikelthema.js?v=__KW_FASSUNG__",
       "taskpane.js?v=__KW_FASSUNG__",
       "wortvergleich.js?v=__KW_FASSUNG__",
       "marke.js?v=__KW_FASSUNG__",
+      "rueckruf-erkennung.js?v=__KW_FASSUNG__",
+      "rueckruf.js?v=__KW_FASSUNG__",
       "minimal-funktionen.js?v=__KW_FASSUNG__",
       "minimal.js?v=__KW_FASSUNG__",
       "minimal-taskpane.js?v=__KW_FASSUNG__",
@@ -252,7 +255,11 @@ describe("AUFTRAG-JOB507-D4: CSP und Panelverhalten sind konsistent", () => {
     const stilblaetter = [...seite.matchAll(/<link\s+rel="stylesheet"\s+href="([^"]+)"/g)].map(
       (m) => m[1] ?? "",
     );
-    expect(stilblaetter).toEqual(["taskpane.css?v=__KW_FASSUNG__", "minimal.css?v=__KW_FASSUNG__"]);
+    expect(stilblaetter).toEqual([
+      "/farbwelten.css?v=__KW_FASSUNG__",
+      "taskpane.css?v=__KW_FASSUNG__",
+      "minimal.css?v=__KW_FASSUNG__",
+    ]);
     const fremde = [...externeScripts, ...stilblaetter].filter((s) => /^[a-z]+:|^\/\//.test(s));
     expect(fremde).toEqual(["https://appsforoffice.microsoft.com/lib/1/hosted/office.js"]);
     expect(WORD_ADDIN_CSP).toContain(

@@ -2608,3 +2608,150 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
     }
   });
 });
+
+describe("Word-Rückruf in der ausgelieferten Seitenleiste", () => {
+  it.each([
+    [
+      "de",
+      "Bitte ruf Lea am Dienstag zurück.",
+      "Tom wartet am Freitag auf meinen Anruf.",
+      "Nora bittet um einen Rückruf.",
+      "Wann möchtest du Nora zurückrufen?",
+    ],
+    [
+      "en",
+      "Please call Lea back on Tuesday.",
+      "Tom is expecting my call on Friday.",
+      "Nora is waiting for my call.",
+      "When would you like to call Nora back?",
+    ],
+    [
+      "nl",
+      "Bel Lea dinsdag terug.",
+      "Tom verwacht mijn telefoontje op vrijdag.",
+      "Nora wacht op mijn telefoontje.",
+      "Wanneer wil je Nora terugbellen?",
+    ],
+  ])(
+    "%s · vormachen, merken, umschreiben und nachfragen",
+    async (locale, first, second, missing, prompt) => {
+      const tasks: Record<string, unknown>[] = [];
+      let learned = false;
+      const page = await open(
+        "taskpane.html",
+        false,
+        "",
+        locale,
+        {
+          paragraphs: [first, second, missing],
+          index: 0,
+          selected: first,
+        },
+        async (page) => {
+          await page.clock.setFixedTime(new Date("2026-12-03T12:00:00Z"));
+          await page.route("**/api/me/assistenz", async (route) => {
+            if (route.request().method() === "PUT") {
+              expect(route.request().postDataJSON()).toEqual({
+                kontoId: account,
+                wordRueckrufBeispiel: "test-1",
+              });
+              learned = true;
+            }
+            await route.fulfill({
+              json: { profil: { name: "Mira", avatar: "original", wordRueckrufGemerkt: learned } },
+            });
+          });
+          await page.route("**/api/me/klara/aufgaben", async (route) => {
+            if (route.request().method() !== "POST")
+              return route.fulfill({
+                json: {
+                  aufgaben: tasks.map((task, i) => ({
+                    id: `test-${i + 1}`,
+                    titel: task.kontakt,
+                    faelligAm: task.faelligAm,
+                    fassung: 1,
+                    status: "offen",
+                    prioritaet: "normal",
+                  })),
+                },
+              });
+            const body = route.request().postDataJSON();
+            tasks.push(body);
+            await route.fulfill({
+              status: 201,
+              json: {
+                aufgabe: {
+                  id: `test-${tasks.length}`,
+                  titel: body.kontakt,
+                  faelligAm: body.faelligAm,
+                },
+              },
+            });
+          });
+        },
+      );
+      try {
+        const select = (sentence: string, notify = true) =>
+          page.evaluate(`window.__wordSelect(${JSON.stringify(sentence)}, ${notify})`);
+        const card = page.locator("#word-rueckruf");
+        const save = card.locator("#word-rueckruf-anlegen");
+        await card.locator("#word-rueckruf-vorbereiten").click();
+        expect(tasks).toHaveLength(0);
+        // Dispatch a genuine double activation synchronously, including on the detached old control.
+        await save.evaluate((button) => {
+          if (!("click" in button) || typeof button.click !== "function")
+            throw new Error("Missing callback button");
+          button.click();
+          button.click();
+        });
+        await card.getByRole("link").waitFor();
+        expect(tasks).toHaveLength(1);
+        expect(learned).toBe(false);
+        await card.locator("#word-rueckruf-merken").click();
+        await expect.poll(() => learned).toBe(true);
+        await page.reload();
+        await page.locator(".mini-name").filter({ hasText: "Mira" }).waitFor();
+        await select(second);
+        await card.getByText(/Tom/).first().waitFor();
+        await save.click();
+        await card.getByRole("link").waitFor();
+        expect(tasks.map((task) => task.kontakt)).toEqual(["Lea", "Tom"]);
+        expect(tasks.every((task) => task.sprache === locale && task.kontoId === account)).toBe(
+          true,
+        );
+        expect(new Date(`${tasks[0]?.faelligAm}T12:00:00`).getDay()).toBe(2);
+        expect(new Date(`${tasks[1]?.faelligAm}T12:00:00`).getDay()).toBe(5);
+        await select(missing);
+        const due = card.getByLabel(prompt, { exact: true });
+        await due.waitFor();
+        expect(await due.inputValue()).toBe("");
+        expect(await save.isDisabled()).toBe(true);
+        await due.fill("2027-01-08");
+        // Word can change the selection without raising its change event.
+        await select("Unrelated", false);
+        await save.click();
+        await card.waitFor({ state: "hidden" });
+        expect(tasks).toHaveLength(2);
+        await select(missing);
+        await due.fill("2027-01-08");
+        await save.click();
+        await card.getByRole("link").waitFor();
+        expect(tasks).toHaveLength(3);
+        expect(tasks[2]).toMatchObject({
+          kontakt: "Nora",
+          weg: "word_rueckruf",
+          faelligAm: "2027-01-08",
+        });
+        expect(await card.getByRole("link").getAttribute("href")).toBe(
+          "/aufgaben?persoenlich=test-3",
+        );
+        await choose(page, "functions");
+        await page.locator('#mini-page-functions [data-mini-text="tasks"]').click();
+        await page.locator('#mini-page-tasks time[datetime="2027-01-08"]').waitFor();
+      } finally {
+        await page.context().close();
+      }
+    },
+    30000,
+  );
+});

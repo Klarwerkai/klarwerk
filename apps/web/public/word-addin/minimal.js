@@ -83,6 +83,7 @@
       noEntries: "Noch keine Einträge.",
       confirm: "Bewusst übernehmen",
       date: "Datum",
+      dueDay: "Fällig am",
       time: "Uhrzeit",
       zone: "Zeitzone",
       preview: "Vorschau",
@@ -192,6 +193,7 @@
       noEntries: "No entries yet.",
       confirm: "Confirm",
       date: "Date",
+      dueDay: "Due date",
       time: "Time",
       zone: "Time zone",
       preview: "Preview",
@@ -301,6 +303,7 @@
       noEntries: "Nog geen items.",
       confirm: "Bevestigen",
       date: "Datum",
+      dueDay: "Vervaldatum",
       time: "Tijd",
       zone: "Tijdzone",
       preview: "Voorbeeld",
@@ -1138,6 +1141,9 @@
       isToolPage: () => page.startsWith("tool-"),
       get account() {
         return account;
+      },
+      get wordRueckrufGemerkt() {
+        return profile?.wordRueckrufGemerkt === true;
       },
       get generation() {
         return generation;

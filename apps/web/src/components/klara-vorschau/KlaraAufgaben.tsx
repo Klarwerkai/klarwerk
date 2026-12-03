@@ -45,6 +45,7 @@ type T = ReturnType<typeof useAssistenzT>["t"];
 
 /** Woraus die Aufgabe entstand — in den Worten der Person. */
 function bezugText(a: KlaraAufgabe, t: T): string {
+  if (a.bezug.art === "word_rueckruf") return t("klaraaufgabe.bezug.word_rueckruf");
   if (a.bezug.art === "notiz") {
     return t("klaraaufgabe.bezug.notiz", { titel: a.bezug.notizTitel });
   }
@@ -127,6 +128,19 @@ function AufgabeZeile({
       </div>
       <p data-testid="klara-aufgabe-zustaendig" className="mt-0.5 text-[11px] text-muted">
         {t("klaraaufgabe.zustaendig")} · {t("klaraaufgabe.bereich.persoenlich")}
+        {a.faelligAm && (
+          <>
+            {" · "}
+            <time dateTime={a.faelligAm}>
+              {t("klaraaufgabe.faelligAm", {
+                datum: new Intl.DateTimeFormat(i18n.language, {
+                  dateStyle: "long",
+                  timeZone: "UTC",
+                }).format(new Date(`${a.faelligAm}T00:00:00Z`)),
+              })}
+            </time>
+          </>
+        )}
         {erledigt && a.erledigtAm
           ? ` · ${t("klaraaufgabe.erledigtAm", {
               zeit: formatKoTimestamp(a.erledigtAm, i18n.language) ?? "—",
@@ -186,13 +200,15 @@ function AufgabeZeile({
 
       {offen ? (
         <div data-testid="klara-aufgabe-offen" className="mt-1.5 border-t border-hairline pt-1.5">
-          <Link
-            to={ruecklinkZiel(a.objektbezug)}
-            data-testid="klara-aufgabe-ruecklink"
-            className="inline-flex text-[12px] font-semibold text-brand-text hover:underline"
-          >
-            {t("klaraaufgabe.ruecklink", { ort })}
-          </Link>
+          {a.bezug.art !== "word_rueckruf" && (
+            <Link
+              to={ruecklinkZiel(a.objektbezug)}
+              data-testid="klara-aufgabe-ruecklink"
+              className="inline-flex text-[12px] font-semibold text-brand-text hover:underline"
+            >
+              {t("klaraaufgabe.ruecklink", { ort })}
+            </Link>
+          )}
           <p className="text-[11px] text-muted">
             {t("klaraaufgabe.angelegt", {
               zeit: formatKoTimestamp(a.angelegtAm, i18n.language) ?? "—",

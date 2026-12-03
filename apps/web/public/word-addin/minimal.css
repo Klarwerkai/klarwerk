@@ -851,3 +851,34 @@ html[data-word-scheme="dark"] #kw-marke-logo {
   background: var(--pos-bg);
   color: var(--pos-text);
 }
+
+.kw-minimal #word-rueckruf {
+  display: grid;
+  gap: 7px;
+  margin: 8px 0 16px;
+  padding: 14px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--surface);
+  text-align: start;
+}
+.kw-minimal #word-rueckruf p {
+  margin: 0;
+}
+.kw-minimal #word-rueckruf input {
+  min-width: 0;
+  width: 100%;
+}
+.kw-minimal #word-rueckruf label {
+  color: var(--muted);
+  font-size: 13px;
+}
+.kw-minimal .word-rueckruf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.kw-minimal #word-rueckruf button {
+  width: auto;
+  justify-self: start;
+}

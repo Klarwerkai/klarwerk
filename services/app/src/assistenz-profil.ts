@@ -62,6 +62,7 @@ export interface BildKorrekturStand {
 
 export interface AssistenzProfil {
   kontoId: string;
+  wordRueckrufGemerkt?: true;
   einfuehrung?: KlaraEinfuehrungStand;
   /** Der persönliche Anzeigename — `null`, solange keiner gespeichert ist (neutral „Assistenz"). */
   name: string | null;
@@ -473,6 +474,7 @@ export class PgAssistenzProfilRepo implements AssistenzProfilRepo {
 // ------------------------------------------------------------------------------------------------
 
 export type AssistenzProfilGrund =
+  | "wordRueckrufBeispiel"
   | "name"
   | "avatar"
   | "bewegung"
@@ -494,6 +496,7 @@ export class AssistenzProfilFehler extends Error {
 }
 
 export interface AssistenzProfilEingabe {
+  wordRueckrufBeispiel?: unknown;
   einfuehrung?: unknown;
   name?: unknown;
   avatar?: unknown;
@@ -561,15 +564,18 @@ export function istAssistenzAvatar(wert: unknown): wert is AssistenzAvatar {
 }
 
 export interface AssistenzProfilDienstDeps {
+  readonly istEigenerWordRueckruf?: (kontoId: string, id: string) => Promise<boolean>;
   readonly repo: AssistenzProfilRepo;
   readonly jetzt?: () => number;
 }
 
 export class AssistenzProfilDienst {
+  private readonly istEigenerWordRueckruf: AssistenzProfilDienstDeps["istEigenerWordRueckruf"];
   private readonly repo: AssistenzProfilRepo;
   private readonly jetzt: () => number;
 
   constructor(deps: AssistenzProfilDienstDeps) {
+    this.istEigenerWordRueckruf = deps.istEigenerWordRueckruf;
     this.repo = deps.repo;
     this.jetzt = deps.jetzt ?? Date.now;
   }
@@ -604,6 +610,23 @@ export class AssistenzProfilDienst {
       }
     }
 
+    let wordRueckrufGemerkt = alt?.wordRueckrufGemerkt;
+    if (eingabe.wordRueckrufBeispiel !== undefined) {
+      const id = eingabe.wordRueckrufBeispiel;
+      if (
+        typeof id !== "string" ||
+        !id ||
+        id.length > 200 ||
+        !(await this.istEigenerWordRueckruf?.(kontoId, id))
+      ) {
+        throw new AssistenzProfilFehler(
+          400,
+          "wordRueckrufBeispiel",
+          "Der eigene Rückruf aus Word fehlt.",
+        );
+      }
+      wordRueckrufGemerkt = true;
+    }
     const name =
       eingabe.name === undefined ? (alt?.name ?? null) : pruefeAssistenzName(eingabe.name);
     let avatar = alt?.avatar ?? null;
@@ -682,6 +705,7 @@ export class AssistenzProfilDienst {
       fassung: (alt?.fassung ?? 0) + 1,
       geaendertAm: stempel,
       ...(einfuehrung ? { einfuehrung } : {}),
+      ...(wordRueckrufGemerkt ? { wordRueckrufGemerkt } : {}),
       ...(alt?.faehigkeiten ? { faehigkeiten: alt.faehigkeiten } : {}),
       ...(bildAutomatik !== undefined ? { bildAutomatik } : {}),
       ...(datenkontrolleOffenePunkte !== undefined ? { datenkontrolleOffenePunkte } : {}),

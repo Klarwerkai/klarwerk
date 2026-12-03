@@ -253,6 +253,14 @@
       empty(room, data.aufgaben);
       for (const task of data.aufgaben) {
         const item = card(room, task.titel, task.inhalt);
+        if (task.faelligAm) {
+          const day = new Date(`${task.faelligAm}T12:00:00`).toLocaleDateString(ui.locale, {
+            dateStyle: "long",
+          });
+          const due = node("time", "mini-meta", `${t("dueDay")}: ${day}`);
+          due.dateTime = task.faelligAm;
+          item.append(due);
+        }
         item.append(
           node(
             "p",

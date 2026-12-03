@@ -8,6 +8,7 @@ export type KlaraAufgabePrioritaet = "hoch" | "mittel" | "niedrig";
 export type KlaraAufgabeStatus = "offen" | "erledigt";
 
 export type KlaraAufgabeBezug =
+  | { art: "word_rueckruf"; kontakt: string }
   | { art: "notiz"; notizId: string; notizTitel: string }
   | {
       art: "auftrag";
@@ -24,7 +25,7 @@ export interface KlaraAufgabe {
   bereich: "persoenlich";
   /** Die fragende Person ist die zuständige. */
   zustaendig: "selbst";
-  weg: "notiz" | "auftrag";
+  weg: "notiz" | "auftrag" | "word_rueckruf";
   titel: string;
   inhalt: string;
   prioritaet: KlaraAufgabePrioritaet;
@@ -36,6 +37,7 @@ export interface KlaraAufgabe {
   geaendertAm: string;
   erledigtAm: string | null;
   fassung: number;
+  faelligAm?: string;
 }
 
 /** Eine Aufgabe aus einer eigenen Notiz. Aus einem Auftrag legt nur die Ausführung am Server an. */

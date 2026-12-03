@@ -146,10 +146,14 @@ describe("JOB 3014 · B — die Grobstruktur der ausgelieferten Seite", () => {
       `lernziel.js?v=${FASSUNG}`,
       `vormachen.js?v=${FASSUNG}`,
       `dokumentvergleich.js?v=${FASSUNG}`,
+      `quellenfenster.js?v=${FASSUNG}`,
       `${RUECKWEG_DATEI}?v=${FASSUNG}`,
+      `artikelthema.js?v=${FASSUNG}`,
       `${JS_DATEI}?v=${FASSUNG}`,
       `${WV_DATEI}?v=${FASSUNG}`,
       `${MARKE_DATEI}?v=${FASSUNG}`,
+      `rueckruf-erkennung.js?v=${FASSUNG}`,
+      `rueckruf.js?v=${FASSUNG}`,
       `minimal-funktionen.js?v=${FASSUNG}`,
       `minimal.js?v=${FASSUNG}`,
       `minimal-taskpane.js?v=${FASSUNG}`,
@@ -157,7 +161,11 @@ describe("JOB 3014 · B — die Grobstruktur der ausgelieferten Seite", () => {
     const stilblaetter = [
       ...lieferung.seite.matchAll(/<link\s+rel="stylesheet"\s+href="([^"]+)"/g),
     ].map((m) => m[1]);
-    expect(stilblaetter).toEqual([`${CSS_DATEI}?v=${FASSUNG}`, `minimal.css?v=${FASSUNG}`]);
+    expect(stilblaetter).toEqual([
+      `/farbwelten.css?v=${FASSUNG}`,
+      `${CSS_DATEI}?v=${FASSUNG}`,
+      `minimal.css?v=${FASSUNG}`,
+    ]);
   });
 
   it("B2 · die Verteilung: das Skript trägt den weit überwiegenden Teil des Fensters", () => {

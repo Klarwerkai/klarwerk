@@ -617,3 +617,32 @@ describe("U6 · K1/K4 — Nacharbeit 2 (Ben): Ergebnislink bei schon offener Sei
     expect(text(abschnitt(), "klara-aufgabe-meldung")).toContain("ließ sich nicht öffnen");
   });
 });
+
+it("öffnet den Rückruf aus Word über seinen Ergebnislink mit Fälligkeitstag", async () => {
+  const { a, ich } = await vorrichtung();
+  const me = await a.app.inject({ method: "GET", url: "/api/auth/me", headers: ich.kopf });
+  const result = await a.app.inject({
+    method: "POST",
+    url: "/api/me/klara/aufgaben",
+    headers: ich.kopf,
+    payload: {
+      weg: "word_rueckruf",
+      vorgang: "word-rueckruf-tom",
+      kontoId: me.json().id,
+      sprache: "de",
+      kontakt: "Tom",
+      faelligAm: "2026-12-11",
+    },
+  });
+  expect(result.statusCode).toBe(201);
+  const { id } = result.json().aufgabe;
+  await montiere(`/aufgaben?persoenlich=${id}`);
+  const abschnitt = () => q(document, "aufgaben-persoenlich");
+  await bis(() => eintraege(abschnitt()).length === 1, 200);
+  const eintrag = eintraege(abschnitt())[0] as HTMLElement;
+  expect(eintrag.textContent).toContain("Tom zurückrufen");
+  expect(eintrag.textContent).toContain("Fällig am 11. Dezember 2026");
+  expect(eintrag.textContent).toContain("Aus einer Word-Markierung");
+  expect(eintrag.querySelector("time")?.dateTime).toBe("2026-12-11");
+  expect(q(eintrag, "klara-aufgabe-offen")).not.toBeNull();
+});

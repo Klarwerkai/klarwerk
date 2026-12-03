@@ -341,4 +341,26 @@ export const produktentwicklung = [
       "Het pictogram ‘Met afbeeldingen’ markeert artikelen met ingesloten afbeeldingen, afbeeldingsbijlagen of toegankelijke schermafbeeldingen uit het handboek. Open het artikel via de titel.",
     ),
   ),
+  eintrag(
+    "V23",
+    "personliche-arbeit",
+    ["office"],
+    "available",
+    ".1179",
+    text(
+      "Rückrufe in Word vormachen und wiederverwenden",
+      "Teach and reuse a call-back in Word",
+      "Terugbelacties in Word voordoen en hergebruiken",
+    ),
+    text(
+      "Eine Rückrufbitte in Word markieren, die persönliche Aufgabe anlegen und den Ablauf für das nächste Mal merken.",
+      "Select a call-back request in Word, create the personal task and remember the action for next time.",
+      "Selecteer een terugbelverzoek in Word, maak de persoonlijke taak en onthoud de actie voor de volgende keer.",
+    ),
+    text(
+      "Bei einer neuen Formulierung übernimmt Klara Person und Fälligkeit aus der aktuellen Markierung. Fehlt der Tag, fragt sie vor dem Anlegen nach.",
+      "For a new phrasing, Klara takes the person and due date from the current selection. If the day is missing, it asks before creating the task.",
+      "Bij een andere formulering haalt Klara de persoon en de vervaldatum uit de huidige selectie. Ontbreekt de dag, dan vraagt Klara ernaar voordat de taak wordt aangemaakt.",
+    ),
+  ),
 ];

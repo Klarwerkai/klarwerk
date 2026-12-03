@@ -6539,7 +6539,11 @@ export function buildApp(
   app.register(
     assistenzProfilRoutes(
       {
-        dienst: new AssistenzProfilDienst({ repo: services.assistenzProfile }),
+        dienst: new AssistenzProfilDienst({
+          repo: services.assistenzProfile,
+          istEigenerWordRueckruf: async (kontoId, id) =>
+            (await services.klaraAufgaben.hole(kontoId, id))?.weg === "word_rueckruf",
+        }),
         // produkt:20261008:klara-eigeninitiative: der Unterstützungsmodus liegt im selben Profil.
         eigeninitiative: new EigeninitiativeDienst({ repo: services.assistenzProfile }),
         // produkt:20261012:klara-setup-shortcuts-umsetzung: die Klara-Kürzel im selben Profil.

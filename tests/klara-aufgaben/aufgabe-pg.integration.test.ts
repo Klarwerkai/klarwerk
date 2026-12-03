@@ -14,6 +14,10 @@
 import type { Pool } from "pg";
 import { GenericContainer, type StartedTestContainer, Wait } from "testcontainers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  AssistenzProfilDienst,
+  PgAssistenzProfilRepo,
+} from "../../services/app/src/assistenz-profil";
 import { createPool, migrate } from "../../services/app/src/db";
 import { KlaraAufgabeDienst, PgKlaraAufgabeRepo } from "../../services/app/src/klara-aufgabe";
 import { KlaraNotizDienst, PgKlaraNotizRepo } from "../../services/app/src/klara-notiz";
@@ -255,5 +259,39 @@ describe("Klara 07 · persönliche Aufgaben gegen echtes PostgreSQL", () => {
       "Erledigt, aber hoch",
     ]);
     expect((await neuerDienst().liste(CARL, undefined))[0]?.id).toBe(alt.id);
+  });
+
+  it("liest Word-Fälligkeit und gelernte Aktion über frische PostgreSQL-Verbindungen zurück", async () => {
+    const konto = "u-pg-word-rueckruf";
+    const key = vorgang();
+    const pool = neuePool();
+    await pool.query("DELETE FROM klara_aufgaben WHERE konto_id=$1", [konto]);
+    await pool.query("DELETE FROM assistenz_profile WHERE konto_id=$1", [konto]);
+    const repo = new PgKlaraAufgabeRepo(pool);
+    const profil = new AssistenzProfilDienst({
+      repo: new PgAssistenzProfilRepo(pool),
+      istEigenerWordRueckruf: async (id, aufgabe) =>
+        (await repo.hole(id, aufgabe))?.weg === "word_rueckruf",
+    });
+    const body = {
+      weg: "word_rueckruf",
+      vorgang: key,
+      kontakt: "Tom",
+      sprache: "en",
+      faelligAm: "2026-12-11",
+    };
+    const [a, b] = await Promise.all([
+      neuerDienst().lege(konto, body),
+      neuerDienst().lege(konto, body),
+    ]);
+    expect(a.aufgabe.id).toBe(b.aufgabe.id);
+    expect(await neuerDienst().hole(konto, a.aufgabe.id)).toMatchObject({
+      titel: "Call Tom back",
+      faelligAm: "2026-12-11",
+    });
+    await profil.aendere(konto, { wordRueckrufBeispiel: a.aufgabe.id });
+    const frisch = new AssistenzProfilDienst({ repo: new PgAssistenzProfilRepo(neuePool()) });
+    expect((await frisch.hole(konto))?.wordRueckrufGemerkt).toBe(true);
+    expect(await zeilen(konto)).toBe(1);
   });
 });

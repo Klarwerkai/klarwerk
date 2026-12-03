@@ -143,6 +143,7 @@ function sicht(p: AssistenzProfil | null) {
   return {
     profil: p
       ? {
+          ...(p.wordRueckrufGemerkt ? { wordRueckrufGemerkt: true } : {}),
           ...(p.einfuehrung ? { einfuehrung: p.einfuehrung } : {}),
           name: p.name,
           avatar: p.avatar,

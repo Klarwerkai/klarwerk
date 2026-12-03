@@ -3,6 +3,7 @@
   if (!window.KlarwerkWordMinimal) return;
   const el = (id) => document.getElementById(id);
   const companion = el("mini-begleiter");
+  let rueckruf = null;
   const toolRoots = ["section-capture", "kw-einstellungen", "kw-hilfe"];
   window.kwWordUi = window.KlarwerkWordMinimal.create({
     header: "kw-kopf",
@@ -99,6 +100,7 @@
       if (quote.textContent !== excerpt) quote.textContent = excerpt;
       preview.hidden = !showPreview;
       el("ask-ruhe-satz").hidden = Boolean(showPreview);
+      rueckruf?.paint(page === "home");
     },
     onAccountChange: () => askMinimalAbbrechen(),
     setLanguage: (value) => wordSpracheWaehlen(value),
@@ -116,6 +118,40 @@
     ],
   });
   const ui = window.kwWordUi;
+  rueckruf = window.KlaraWordRueckruf?.create(el("word-rueckruf"), {
+    context: () => {
+      if (!ui.account || !captureAuswahlImFragefeld()) return null;
+      const doc = Office.context.document;
+      return {
+        account: ui.account,
+        document: doc,
+        documentUrl: doc.url,
+        text: captureMarkierung.join("\n"),
+        locale: ui.locale,
+        learned: ui.wordRueckrufGemerkt,
+      };
+    },
+    selection: (doc) =>
+      new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(null), 4000);
+        try {
+          doc.getSelectedDataAsync(Office.CoercionType.Text, (result) => {
+            clearTimeout(timer);
+            resolve(
+              result?.status === Office.AsyncResultStatus.Succeeded
+                ? captureAbsaetze(result.value).join("\n")
+                : null,
+            );
+          });
+        } catch {
+          clearTimeout(timer);
+          resolve(null);
+        }
+      }),
+    reread: () => captureMarkierungLesen(),
+    request: ui.request,
+    refreshProfile: ui.refreshProfile,
+  });
   el("ask-input").addEventListener("input", ui.paint);
   const draft = el("ask-capture-selection");
   draft.addEventListener("click", () => {

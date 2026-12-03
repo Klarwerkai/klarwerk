@@ -679,25 +679,26 @@ describe("A4 · K4 — Fehler und doppelte Wiederholung, tatsächlicher Status i
     expect(r.schritt.ergebnis?.id).toBe((await liste(erik.token))[0]?.id);
   });
 
-  it("Aktionsweg: die Ablage ist weg — der Schritt meldet „fehlgeschlagen“, keine Aufgabe", async () => {
+  it("Aktionsweg: unklare Schreibwirkung bleibt offen, Wiederholung nach Erholung legt genau eine Aufgabe an", async () => {
     const gid = await gespraech(erik.token);
     const auftrag = await aufgabenAuftrag(erik.token, gid, "Ablage weg");
     aufgabenRepo.stoerung = "immer";
     const r = await fuehreAus(erik.token, gid, auftrag.id, "schritt-weg-1");
-    expect(r.schritt.stand).toBe("fehlgeschlagen");
-    expect(r.schritt.fehlerCode).toBe("server");
-    expect(r.schritt.ergebnis).toBeNull();
-    expect(r.auftrag.stand).toBe("fehlgeschlagen");
+    expect(r.schritt).toMatchObject({ stand: "begonnen", ausgangUnklar: true, ergebnis: null });
+    expect(r.auftrag.stand).toBe("laeuft");
     aufgabenRepo.stoerung = "keine";
     expect(await aufgabenRepo.anzahl(erik.id)).toBe(0);
     // Der Vertrag sagt, warum Klara diese Anlage nicht zurücknimmt — und wo korrigiert wird.
-    const gut = await aufgabenAuftrag(erik.token, gid, "Nach der Störung");
-    const ok = await fuehreAus(erik.token, gid, gut.id, "schritt-gut-1");
-    expect(ok.schritt.vertrag).toBe("persoenliche_aufgabe_anlegen");
+    const ok = await fuehreAus(erik.token, gid, auftrag.id, "schritt-weg-1");
+    expect(ok.schritt).toMatchObject({
+      stand: "gespeichert",
+      vertrag: "persoenliche_aufgabe_anlegen",
+    });
+    expect(ok.schritt.ergebnis?.id).toBe((await liste(erik.token))[0]?.id);
     const zurueck = await auf(
       erik.token,
       "POST",
-      `${KLARA}/gespraeche/${gid}/auftraege/${gut.id}/schritte/schritt-gut-1/ruecknahme`,
+      `${KLARA}/gespraeche/${gid}/auftraege/${auftrag.id}/schritte/schritt-weg-1/ruecknahme`,
     );
     expect(zurueck.statusCode, zurueck.body).toBe(409);
     expect(zurueck.body).toContain("persoenliche_aufgabe");
@@ -715,5 +716,97 @@ describe("A4 · K4 — Fehler und doppelte Wiederholung, tatsächlicher Status i
       status: "erledigt",
       prioritaet: "hoch",
     });
+  });
+});
+
+describe("Word-Rückruf im persönlichen Konto", () => {
+  const profil = "/api/me/assistenz";
+  const faelligAm = "2026-12-11";
+  const kontakt = "Léa O’Neil";
+
+  it.each([
+    ["de", "Léa O’Neil zurückrufen"],
+    ["en", "Call Léa O’Neil back"],
+    ["nl", "Léa O’Neil terugbellen"],
+  ])(
+    "speichert die Aufgabe und erst nach Merken die persönliche Vorlage (%s)",
+    async (sprache, titel) => {
+      const body = {
+        weg: "word_rueckruf",
+        kontoId: vera.id,
+        vorgang: vorgang(),
+        sprache,
+        kontakt,
+        faelligAm,
+      };
+      const [a, b] = await Promise.all([
+        auf(vera.token, "POST", BASIS, body),
+        auf(vera.token, "POST", BASIS, body),
+      ]);
+      expect([a.statusCode, b.statusCode].sort()).toEqual([200, 201]);
+      const id = a.json().aufgabe.id;
+      expect(b.json().aufgabe.id).toBe(id);
+      expect(await liste(vera.token)).toHaveLength(1);
+      expect(await oeffne(vera.token, id)).toMatchObject({
+        titel,
+        faelligAm,
+        inhalt: "",
+        bezug: { art: "word_rueckruf", kontakt },
+      });
+      expect(
+        (await auf(vera.token, "GET", profil)).json().profil?.wordRueckrufGemerkt,
+      ).toBeUndefined();
+      expect(
+        (await auf(vera.token, "POST", BASIS, { ...body, faelligAm: "2026-12-12" })).statusCode,
+      ).toBe(409);
+      expect((await auf(ada.token, "GET", `${BASIS}/${id}`)).statusCode).toBe(404);
+      expect((await auf(ada.token, "PUT", profil, { wordRueckrufBeispiel: id })).statusCode).toBe(
+        400,
+      );
+      const gelernt = await auf(vera.token, "PUT", profil, {
+        kontoId: vera.id,
+        wordRueckrufBeispiel: id,
+      });
+      expect(gelernt.statusCode).toBe(200);
+      expect(gelernt.json().profil.wordRueckrufGemerkt).toBe(true);
+      await auf(vera.token, "PUT", profil, { name: "Neue Assistenz" });
+      expect(
+        (await auf(await anmelden(vera.email), "GET", profil)).json().profil.wordRueckrufGemerkt,
+      ).toBe(true);
+      expect(
+        (await auf(ada.token, "GET", profil)).json().profil?.wordRueckrufGemerkt,
+      ).toBeUndefined();
+    },
+  );
+
+  it("verlangt ein echtes Datum, eine Person und das angemeldete Konto", async () => {
+    const body = {
+      weg: "word_rueckruf",
+      kontoId: vera.id,
+      vorgang: vorgang(),
+      sprache: "de",
+      kontakt,
+      faelligAm,
+    };
+    for (const fehler of [
+      { faelligAm: undefined },
+      { faelligAm: "2026-02-31" },
+      { kontakt: "" },
+      { kontakt: "Mia\nBob" },
+      { sprache: "xx" },
+    ]) {
+      expect((await auf(vera.token, "POST", BASIS, { ...body, ...fehler })).statusCode).toBe(400);
+    }
+    expect((await auf(vera.token, "POST", BASIS, { ...body, kontoId: ada.id })).statusCode).toBe(
+      403,
+    );
+    expect(await liste(vera.token)).toHaveLength(0);
+    expect((await auf("", "POST", BASIS, body)).statusCode).toBe(401);
+    const n = await notiz(vera.token, "Einkaufen");
+    const a = await ausNotiz(vera.token, n.id);
+    expect(
+      (await auf(vera.token, "PUT", profil, { wordRueckrufBeispiel: a.json().aufgabe.id }))
+        .statusCode,
+    ).toBe(400);
   });
 });
