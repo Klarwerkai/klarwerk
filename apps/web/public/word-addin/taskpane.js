@@ -4707,7 +4707,7 @@
         if (typeof nachLesen === "function") nachLesen(true);
       };
       frist = setTimeout(function () { setzen(null); }, 4000);
-      if (!officeUsable()) { setzen(null); return; }
+      if (!officeUsable()) { setzen(""); return; }
       try {
         Office.context.document.getSelectedDataAsync(Office.CoercionType.Text, function (r) {
           setzen(r && r.status === Office.AsyncResultStatus.Succeeded ? String(r.value || "") : null);

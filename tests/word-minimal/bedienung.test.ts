@@ -1284,8 +1284,11 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
       await page.locator("#einst-mitlesen").click();
       await page.keyboard.press("Escape");
       await shortcut.waitFor();
-      await page.evaluate("window.__wordSelect('', false)");
-      await shortcut.click();
+      // Click in the same turn as a silent selection loss, before an automatic check can hide it.
+      await page.evaluate(`
+        window.__wordSelect("", false);
+        document.getElementById("ask-capture-selection").click();
+      `);
       await shortcut.waitFor({ state: "hidden" });
       expect(await page.locator("#mini-page-tool-capture").isVisible()).toBe(false);
       expect(await preview.isVisible()).toBe(false);
