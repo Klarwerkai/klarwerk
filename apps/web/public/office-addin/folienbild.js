@@ -79,13 +79,13 @@
     return n;
   };
   let active = null;
-  const chosen = () => {
+  const chosen = (duringSelectionRead = false) => {
     const z = panel.zustand;
     if (
       z.host !== "powerpoint" ||
       !z.angemeldet ||
       !z.sitzung ||
-      !z.kontextGueltig ||
+      (!z.kontextGueltig && !duringSelectionRead) ||
       z.lage?.folien?.length !== 1 ||
       z.lage.formen?.length !== 1
     )
@@ -101,13 +101,14 @@
     };
   };
   const current = (job) => {
-    const pick = chosen();
+    const pick = chosen(true);
     return (
       active === job &&
       pick &&
       job.locale === locale() &&
       pick.slide === job.slide &&
       pick.shape === job.shape &&
+      pick.name === job.name &&
       pick.session === job.session &&
       pick.doc === job.doc &&
       (window.Office?.context?.document?.url || "") === job.doc
@@ -116,12 +117,16 @@
   function reset() {
     active?.controller.abort();
     active = null;
+    card.removeAttribute("data-urteil");
     card.replaceChildren();
     card.hidden = true;
     button.disabled = false;
   }
   function paint() {
     if (active && !current(active)) reset();
+    // Office can notify twice for the same selection. Hide while it is being
+    // reread; retain the result only if the confirmed slide and shape still match.
+    if (active) card.hidden = !panel.zustand.kontextGueltig || !card.childElementCount;
     button.textContent = t().action;
     button.hidden = !chosen();
     button.disabled = !!active?.busy || panel.zustand.beschaeftigt;
@@ -188,7 +193,8 @@
   }
   function message(job, key) {
     if (!current(job)) return;
-    card.hidden = false;
+    card.removeAttribute("data-urteil");
+    card.hidden = !panel.zustand.kontextGueltig;
     card.replaceChildren(node("p", t()[key], "bild-status"));
   }
   function preview(job, passage) {
@@ -436,30 +442,51 @@
       paint();
     }
   }
-  function frageZumBild(question) {
-    if (!chosen() || !question.trim()) return false;
+  function pruefauftrag(question) {
+    if (!question.trim()) return false;
     if (window.KlarwerkArtikelThema && window.KlarwerkArtikelThema(question) !== null) return false;
     // A selected picture supplies the referent in ordinary permission and policy questions.
     // A self-contained question about a different subject stays on the general question path.
-    const verweist = /\b(?:das|dies(?:e[snrm]?)?|so|this|that|it|dit|dat|deze|zo)\b/iu.test(
-      question,
-    );
+    const verweist =
+      /\b(?:dies(?:e[snrm]?)?|so|this|that|it|dit|dat|deze|zo)\b/iu.test(question) ||
+      /\b[Dd]as\b(?!\s+\p{Lu})/u.test(question);
     const fragtNachGeltung =
       /\b(?:darf|dürfen|duerfen|kann|können|koennen|erlaubt|zulässig|zulaessig|verwenden|benutzen|gilt|gelten|entspricht|passt|can|could|may|allowed|permitted|complies|comply|follows?|use|consistent|mag|mogen|kan|kunnen|toegestaan|gebruiken|voldoet|geldt)\b/iu.test(
         question,
       );
+    const bild =
+      /\b(?:bild|foto|aushang|schild|image|picture|photo|notice|sign|afbeelding|bord)\b/iu.test(
+        question,
+      );
+    const anzeigen =
+      /\b(?:aufhängen|aushängen|aufhaengen|aushaengen|zeigen|hängen|display|hang|post|put (?:up|(?:this|that|it|this notice|this sign) up)|ophangen|uithangen|tonen|plaatsen)\b/iu.test(
+        question,
+      );
+    const pruefen =
+      /\b(?:prüfe[n]?|pruefe[n]?|stimmt|korrekt|richtig|check|verify|correct|accurate|controleer|klopt|juist)\b/iu.test(
+        question,
+      );
+    const ausgewaehlt =
+      /\b(?:im|auf dem|das|dieses|auf diesem|in the|on the|this|that|op de|deze|dit)\s+(?:bild|foto|aushang|schild|image|picture|photo|notice|sign|afbeelding|bord)\b/iu.test(
+        question,
+      );
     return (
       askPrueftAussage(question) ||
-      (verweist && fragtNachGeltung) ||
-      /\b(?:bild|foto|aushang|schild|aufhängen|aushängen|aufhaengen|aushaengen|zeigen|hängen|image|picture|photo|sign|display|hang|post|put up|put (?:this|that|it|this notice|this sign) up|afbeelding|bord|ophangen|uithangen|tonen|plaatsen)\b/i.test(
-        question,
-      )
+      (verweist && (fragtNachGeltung || anzeigen)) ||
+      (bild && (pruefen || ausgewaehlt))
     );
   }
   button.addEventListener(
     "click",
-    () => void start(document.getElementById("frage-text").value.trim()),
+    () => void panel.folienfrage(document.getElementById("frage-text").value.trim(), true),
   );
-  window.KlaraFolienbild = { start, reset, paint, frageZumBild };
+  window.KlaraFolienbild = {
+    start,
+    reset,
+    paint,
+    hatAuswahl: () => !!chosen(),
+    pruefauftrag,
+    frageZumBild: (question) => !!chosen() && pruefauftrag(question),
+  };
   paint();
 })();

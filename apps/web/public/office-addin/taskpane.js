@@ -77,6 +77,8 @@
     kontrollen();
   }
   var leseTimer = null;
+  var leseLauf = 0;
+  var auswahlStand = 0;
 
   function neueKennung() {
     try {
@@ -232,7 +234,8 @@
    * sperrt die Antwort für Rückgaben, bis neu gelesen ist und die Lage wieder zur Antwort passt.
    */
   function auswahlGeaendert() {
-    window.KlaraFolienbild?.reset();
+    auswahlStand += 1;
+    leseLauf += 1;
     z.kontextGueltig = false;
     kontrollen();
     if (z.plan) {
@@ -404,15 +407,22 @@
   // ----------------------------------------------------------------------------------------------
 
   function kontextLesen() {
-    if (!z.officeBereit) { return Promise.resolve(); }
+    if (!z.officeBereit) { return Promise.resolve(false); }
+    var lauf = ++leseLauf;
     var weg;
     // Ein Host, der beim Aufruf selbst wirft (Fenster wird gerade geschlossen), wird wie ein
     // gescheitertes Lesen behandelt — nie als unbehandelter Fehler im Zeitgeber.
     try { weg = z.host === "excel" ? excelLesen() : pptLesen(); } catch (e) { weg = Promise.reject(e); }
     return weg.then(
-      function (ergebnis) { kontextUebernehmen(ergebnis); },
+      function (ergebnis) {
+        if (lauf !== leseLauf) return false;
+        kontextUebernehmen(ergebnis);
+        return true;
+      },
       function (fehler) {
+        if (lauf !== leseLauf) return false;
         z.kontext = null;
+        z.lage = null;
         z.kontextText = "";
         z.kontextBindung = null;
         z.kontextGueltig = false;
@@ -421,6 +431,7 @@
           : "Die Auswahl konnte nicht gelesen werden" + (fehler && fehler.code ? " (" + fehler.code + ")" : "") + ".";
         text("kontext-zustand", satz);
         kontrollen();
+        return false;
       }
     );
   }
@@ -608,6 +619,104 @@
   // FRAGEN — der vorhandene Klara-Ausführungsweg
   // ----------------------------------------------------------------------------------------------
 
+  var FRAGENTEXTE = {
+    de: {
+      lesen: "PowerPoint-Auswahl wird gelesen …",
+      auswahl: "Markiere die gewünschte Stelle auf der Folie und frage erneut.",
+      keinWissen: "Klara hat dazu kein geprüftes Wissen gefunden.",
+      ohneQuelle: "Ohne geprüfte Quelle.", quellen: "Quellen"
+    },
+    en: {
+      lesen: "Reading the PowerPoint selection …",
+      auswahl: "Select the part of the slide you want to check and ask again.",
+      keinWissen: "Klara found no approved knowledge for this question.",
+      ohneQuelle: "No approved source.", quellen: "Sources"
+    },
+    nl: {
+      lesen: "De selectie in PowerPoint wordt gelezen …",
+      auswahl: "Selecteer het deel van de dia dat je wilt controleren en stel de vraag opnieuw.",
+      keinWissen: "Klara heeft hiervoor geen goedgekeurde kennis gevonden.",
+      ohneQuelle: "Geen goedgekeurde bron.", quellen: "Bronnen"
+    }
+  };
+  function fragenText(key) {
+    var lang = window.kwOfficeUi?.locale || document.documentElement.lang;
+    return (FRAGENTEXTE[lang] || FRAGENTEXTE.de)[key];
+  }
+  function antwortVerwerfen() {
+    z.antwort = null;
+    zeigen("antwort", false);
+    text("antwort-text", "");
+    text("antwort-quellen", "");
+    meldung("frage-meldung", "");
+    window.kwOfficeUi?.clearArticles();
+  }
+
+  // Office can deliver SelectionChanged after the user has already submitted, or
+  // briefly report only the slide while its selected picture is becoming available.
+  async function folienfrage(frage, nurBild) {
+    if (z.beschaeftigt || !z.sitzung) return;
+    var lauf = ++z.frageLauf;
+    var sitzung = z.sitzung;
+    var url = dokumentUrl();
+    function aktuell() {
+      return lauf === z.frageLauf && z.angemeldet && z.sitzung === sitzung &&
+        z.sitzungsDokument === url && dokumentUrl() === url;
+    }
+    var letzte = null;
+    var stabil = false;
+    var bild = false;
+    window.KlaraFolienbild.reset();
+    antwortVerwerfen();
+    z.beschaeftigt = true;
+    kontrollen();
+    meldung("frage-meldung", fragenText("lesen"));
+    var zeitgeber;
+    var abgelaufen = false;
+    var lesefrist = new Promise(function (weiter) {
+      zeitgeber = setTimeout(function () { abgelaufen = true; weiter(false); }, 4000);
+    });
+    try {
+      for (var i = 0; i < 6 && !abgelaufen && aktuell(); i++) {
+        if (i) await new Promise(function (weiter) { setTimeout(weiter, LESE_RUHE_MS / 2); });
+        if (!aktuell()) return;
+        if (!(await Promise.race([kontextLesen(), lesefrist])) || !aktuell() || !z.lage) {
+          letzte = null;
+          continue;
+        }
+        // The slide fallback also contains its shapes. Bind the actual selected shapes separately.
+        var schluessel = JSON.stringify([
+          auswahlStand, z.kontextBindung, z.lage.ansicht,
+          z.lage.formen.map(function (f) { return [f.id, f.typ, f.name]; })
+        ]);
+        bild = window.KlaraFolienbild.hatAuswahl();
+        var textLesbar = !!z.lage.textAuswahl || z.kontext.formen.some(function (f) {
+          return typeof f.text === "string" && f.text.trim();
+        });
+        if (schluessel === letzte && (bild || (!nurBild && textLesbar && i >= 2))) {
+          stabil = true;
+          break;
+        }
+        letzte = schluessel;
+      }
+    } finally {
+      clearTimeout(zeitgeber);
+      if (lauf === z.frageLauf) {
+        z.beschaeftigt = false;
+        if (!aktuell()) meldung("frage-meldung", "");
+        kontrollen();
+      }
+    }
+    if (!aktuell()) return;
+    if (!stabil) { meldung("frage-meldung", fragenText("auswahl")); return; }
+    meldung("frage-meldung", "");
+    if (bild) {
+      var artikelsuche = nurBild && window.KlarwerkArtikelThema && window.KlarwerkArtikelThema(frage) !== null;
+      return window.KlaraFolienbild.start(artikelsuche ? "" : frage);
+    }
+    return frageSenden(frage);
+  }
+
   function fragen() {
     var frage = (el("frage-text").value || "").trim();
     if (frage.length === 0) { meldung("frage-meldung", "Bitte eine Frage eingeben."); return Promise.resolve(); }
@@ -615,9 +724,7 @@
       var thema = window.KlarwerkArtikelThema(frage);
       if (thema !== null) {
         window.KlaraFolienbild?.reset();
-        z.antwort = null;
-        zeigen("antwort", false);
-        meldung("frage-meldung", "");
+        antwortVerwerfen();
         kontrollen();
         return window.kwOfficeUi.searchArticles(thema);
       }
@@ -627,6 +734,7 @@
       meldung("frage-meldung", "Das Dokument hat gewechselt (zum Beispiel durch Speichern unter). Klara beginnt eine neue Sitzung; bitte erneut fragen.");
       return sitzungStarten().then(kontextLesen);
     }
+    if (z.host === "powerpoint" && window.KlaraFolienbild?.pruefauftrag(frage)) return folienfrage(frage, false);
     // Ben-Befund (Nacharbeit 2): gefragt wird nur zu einer frisch gelesenen Lage. Steht nach einer
     // Auswahländerung das Neulesen noch aus, wird zuerst gelesen.
     if (!z.kontextGueltig) {
@@ -649,7 +757,6 @@
   function antwortNutzbar() { return antwortPruefung().ok; }
 
   function frageSenden(frage) {
-    if (window.KlaraFolienbild?.frageZumBild(frage)) return window.KlaraFolienbild.start(frage);
     window.KlaraFolienbild?.reset();
     z.frageLauf += 1;
     var lauf = z.frageLauf;
@@ -702,10 +809,11 @@
           meldung("frage-meldung", "Die Antwort kam nach einem Auswahlwechsel an. Sie bleibt sichtbar, wird aber nicht zurückgegeben – bitte zur aktuellen Auswahl erneut fragen.");
         }
         zeigen("antwort", true);
-        text("antwort-text", antwort.length > 0 ? antwort : "Klara hat dazu kein geprüftes Wissen gefunden.");
+        text("antwort-text", antwort.length > 0 ? antwort : fragenText("keinWissen"));
+        zeigen("antwort-grenze", z.host === "excel" && !!antwort);
         text("antwort-quellen", quellen.length > 0
-          ? "Quellen: " + quellen.map(function (q) { return window.location.origin + "/wissen/" + encodeURIComponent(q); }).join(", ")
-          : "Ohne geprüfte Quelle.");
+          ? fragenText("quellen") + ": " + quellen.map(function (q) { return window.location.origin + "/wissen/" + encodeURIComponent(q); }).join(", ")
+          : fragenText("ohneQuelle"));
       }, function (fehler) {
         if (lauf !== z.frageLauf) { return; }
         meldung("frage-meldung", fehler && fehler.name === "AbortError" ? "Keine Antwort in der Frist." : (fehler && fehler.message) || "Fehler.");
@@ -1106,6 +1214,7 @@
     abruf: abruf,
     sitzungsKoepfe: sitzungsKoepfe,
     kontextLesen: kontextLesen,
+    folienfrage: folienfrage,
     fragen: fragen,
     summeVorbereiten: summeVorbereiten,
     zelltextVorbereiten: zelltextVorbereiten,

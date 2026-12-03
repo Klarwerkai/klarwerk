@@ -549,6 +549,151 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
       await page.close();
     }
   });
+  it("PowerPoint-Bild · liest beim schnellen Folienwechsel frisch und zeigt ausschließlich das zugehörige Ergebnis", async () => {
+    const sentence = "The staff network is off limits to devices using the guest Wi-Fi.";
+    const question = "Can we use this in Cedar Quay?";
+    const verdict = "The statement is supported by a company source.";
+    const normal = "Previous text-field answer";
+    const calls: { question: string; selection?: string }[] = [];
+    const page = await open("taskpane.html", false, "PowerPoint", "en", undefined, async (page) => {
+      await page.route("https://appsforoffice.microsoft.com/**", (route) =>
+        route.fulfill({
+          contentType: "text/javascript",
+          body: `${wordOfficeScript("en")}${officeExtra.replaceAll("__HOST__", "PowerPoint")}
+            (() => {
+              const noop = () => {}, items = values => ({items:values,load:noop});
+              const listeners = new Set();
+              Office.context.document.addHandlerAsync = (event, fn) => {if (event === 'selection') listeners.add(fn)};
+              Office.context.requirements.isSetSupported = () => true;
+              const canvas = document.createElement('canvas'); canvas.width=12; canvas.height=12;
+              const text = {id:'2',type:'TextBox',name:'Old text field',textFrame:{textRange:{text:'Previous text',load:noop}}};
+              const picture = {id:'2',type:'Image',name:'New notice',getImageAsBase64:()=>({value:canvas.toDataURL().split(',')[1]})};
+              const slides = [{id:'256',shapes:items([text])},{id:'257',shapes:items([picture])}];
+              let mode='text', holdOld;
+              window.beginDelayedChange = () => new Promise(ready => {
+                holdOld = ready;
+                window.oldRead = klaraOfficeFenster.kontextLesen();
+              });
+              window.finishSelecting = () => {mode='picture'; for(const fn of listeners)fn(); window.finishTransition()};
+              window.notifySameSelection = () => { for(const fn of listeners)fn(); };
+              window.switchToText = () => { mode='text' };
+              window.selectSlideOnly = () => { mode='slide' };
+              PowerPoint.run = callback => {
+                const snapshot = mode, idx=snapshot==='text'?0:1, old=holdOld; holdOld=null;
+                let first=true;
+                return callback({presentation:{
+                  slides:items(slides),getSelectedSlides:()=>items([slides[idx]]),
+                  getSelectedShapes:()=>items(snapshot==='text'?[text]:snapshot==='picture'?[picture]:[]),
+                },sync:async()=>{
+                  if(!first)return;
+                  first=false;
+                  if(old)await new Promise(resolve=>{window.finishOld=resolve;mode='transition';old()});
+                  else if(snapshot==='transition')await new Promise(resolve=>{window.finishTransition=resolve});
+                }});
+              };
+            })();`,
+        }),
+      );
+      await page.route("**/office-addin/folienbild-modul.js*", (route) =>
+        route.fulfill({
+          contentType: "text/javascript",
+          body: `export async function liesBild(){return [{text:${JSON.stringify(sentence)},lesbar:true,zeilen:[{x0:1,y0:1,x1:10,y1:10}]}]}`,
+        }),
+      );
+      await page.route("**/api/klara/sessions/*/execute", (route) => {
+        const request = route.request().postDataJSON();
+        calls.push(request);
+        if (request.selection !== sentence)
+          return route.fulfill({ json: { result: { answer: normal, sources: ["old"] } } });
+        return route.fulfill({
+          json: {
+            result: {
+              answered: true,
+              sources: ["wifi"],
+              citedSources: ["wifi"],
+              steps: [{ sourceId: "wifi", snippet: firmenregel }],
+              belastbarkeit: { lage: "belegt" },
+              dokumentUrteil: { art: "bestaetigt", texte: { en: verdict } },
+            },
+            absaetze: [
+              { text: verdict, quellen: ["wifi"] },
+              { text: firmenregel, quellen: ["wifi"] },
+            ],
+            quellenStand: { wifi: 1 },
+          },
+        });
+      });
+      await page.route("**/api/kos/wifi?belegfassung=1", (route) =>
+        route.fulfill({
+          json: { id: "wifi", titel: "Cedar Quay", fassung: 1, aktuellBestaetigteFassung: 1 },
+        }),
+      );
+      await page.route("**/api/ask", (route) =>
+        route.fulfill({
+          json: { articles: [{ id: "manual", title: "OCR manual", version: 1 }], total: 1 },
+        }),
+      );
+    });
+    try {
+      const input = page.locator("#frage-text");
+      const send = page.locator("#frage-senden");
+      const pane = page.locator("#folienbild-ergebnis");
+      const check = page.locator("#folienbild-pruefen");
+      await input.fill("Who owns the equipment list?");
+      await send.click();
+      await page.getByText(normal, { exact: true }).waitFor();
+      await page.evaluate("window.beginDelayedChange()");
+      expect(await check.isVisible()).toBe(false);
+      await input.fill(question);
+      const firstAction = Promise.race([
+        page.waitForFunction("typeof window.finishTransition === 'function'").then(() => "host"),
+        page.waitForRequest((req) => req.url().endsWith("/execute")).then(() => "execute"),
+      ]);
+      await send.click();
+      expect(await firstAction).toBe("host");
+      expect(await page.locator("#antwort").isVisible()).toBe(false);
+      await page.evaluate("window.finishSelecting()");
+      const result = pane.getByRole("heading", { name: "Supported by the source" });
+      await result.waitFor();
+      expect(calls.map((c) => c.selection)).toEqual([
+        expect.stringContaining("Previous text"),
+        sentence,
+      ]);
+      expect(calls[1]?.question).toContain(question);
+      expect(await page.locator("#antwort-quellen").textContent()).toBe("");
+      await page.evaluate("window.finishOld(); window.oldRead");
+      expect(await page.locator("#kontext-zeile").textContent()).toContain("New notice");
+      await page.evaluate("window.notifySameSelection()");
+      await result.waitFor();
+      expect(calls).toHaveLength(2);
+      await input.fill("Show me articles on OCR");
+      await send.click();
+      const article = page.getByRole("link", { name: "OCR manual" });
+      await article.waitFor();
+      expect(await pane.isVisible()).toBe(false);
+      await check.click();
+      await result.waitFor();
+      expect(await article.count()).toBe(0);
+      expect(calls[2]?.selection).toBe(sentence);
+      expect(calls[2]?.question).not.toContain("articles");
+      // Office also omits notifications. A real selected text box still uses the normal route.
+      await page.evaluate("window.switchToText()");
+      await input.fill(question);
+      await send.click();
+      await page.getByText(normal, { exact: true }).waitFor();
+      expect(calls[3]?.selection).toContain("Previous text");
+      expect(await pane.isVisible()).toBe(false);
+      expect(await page.locator("#antwort-grenze").isVisible()).toBe(false);
+      await page.evaluate("window.selectSlideOnly()");
+      await send.click();
+      await page
+        .getByText("Select the part of the slide you want to check and ask again.", { exact: true })
+        .waitFor();
+      expect(calls).toHaveLength(4);
+    } finally {
+      await page.close();
+    }
+  }, 15000);
   it.each(["Word", "Excel", "PowerPoint"])(
     "Firmenfarbwelt · %s folgt Fokus und Kontowechsel",
     async (host) => {

@@ -302,21 +302,21 @@ export const produktentwicklung = [
     "powerpoint",
     ["office"],
     "available",
-    ".1177",
+    ".1178",
     text(
       "Einen Aushang auf der Folie prüfen",
       "Check a notice in a slide image",
       "Een mededeling op een dia controleren",
     ),
     text(
-      "Ein einzelnes Bild auf einer PowerPoint-Folie auswählen und „Bild prüfen“ öffnen.",
-      "Select a single picture on a PowerPoint slide and choose ‘Check image’.",
-      "Selecteer één afbeelding op een PowerPoint-dia en kies ‘Afbeelding controleren’.",
+      "Ein Bild auf der Folie auswählen und direkt eine Frage dazu stellen oder „Bild prüfen“ wählen.",
+      "Select a picture on the slide and ask about it straight away, or choose ‘Check image’.",
+      "Selecteer een afbeelding op de dia en stel er meteen een vraag over, of kies ‘Afbeelding controleren’.",
     ),
     text(
-      "Klara liest den Satz im Bild und prüft seine Bedeutung an freigegebenen Quellen. In der Vorschau sind die Fundstelle, das Urteil und der Weg zur Quelle sichtbar.",
-      "Klara reads the sentence in the image and checks its meaning against approved sources. The preview shows the passage, the verdict and a link to the source.",
-      "Klara leest de zin in de afbeelding en toetst de betekenis aan goedgekeurde bronnen. Het voorbeeld toont de passage, het oordeel en een link naar de bron.",
+      "Klara liest den Satz im Bild und prüft seine Bedeutung an freigegebenen Quellen. Beim Bildwechsel gehören die markierte Stelle, das Urteil und der Quellenlink zur neuen Auswahl.",
+      "Klara reads the sentence in the image and checks its meaning against approved sources. After you switch pictures, the highlighted passage, verdict and source link refer to the new selection.",
+      "Klara leest de zin in de afbeelding en toetst de betekenis aan goedgekeurde bronnen. Na het wisselen van afbeelding horen de gemarkeerde passage, het oordeel en de bronlink bij de nieuwe selectie.",
     ),
   ),
   eintrag(

@@ -193,4 +193,4 @@ export async function registerWebStatic(
 export const KLARA_OFFICE_TASKPANE_PFAD = "/office-addin/taskpane.html";
 
 /** Die ausgelieferte Fassung des Excel-/PowerPoint-Fensters — dieselbe Zahl wie `<Version>`. */
-export const KLARA_OFFICE_TASKPANE_FASSUNG = "1.0.0.5";
+export const KLARA_OFFICE_TASKPANE_FASSUNG = "1.0.0.6";
