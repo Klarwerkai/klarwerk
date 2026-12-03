@@ -507,6 +507,8 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
       const useQuestions = [
         "Können wir dieses Bild in Cedar Quay verwenden?",
         "Can we use this picture in Cedar Quay?",
+        "Can we put this sign up in Cedar Quay?",
+        "Is this notice correct?",
         "Kunnen we deze afbeelding in Cedar Quay gebruiken?",
         "Können wir das in Cedar Quay so verwenden?",
         "Ist das in Cedar Quay erlaubt?",
@@ -718,6 +720,26 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
       expect(checkedTitle).toContain("Visitor services summary");
       expect(checkedTitle).not.toContain("Separate internal staff memo");
       await page.getByText(normal, { exact: true }).waitFor();
+      for (const verb of [
+        "Can we sign this contract?",
+        "Did you notice that we may use the staff network?",
+      ]) {
+        await input.fill(verb);
+        const answer = page.waitForRequest((req) => req.url().endsWith("/execute"));
+        await send.click();
+        const payload = (await answer).postDataJSON();
+        expect(payload.question).toBe(verb);
+        expect(payload.selection).toContain("Visitor services summary");
+        await page.getByText(normal, { exact: true }).waitFor();
+      }
+      for (const noun of ["Can we put this sign up?", "Is this notice correct?"]) {
+        await input.fill(noun);
+        await send.click();
+        await page
+          .getByText("Select the picture on the slide and ask again.", { exact: true })
+          .waitFor();
+        expect(calls).toHaveLength(8);
+      }
       for (const select of ["window.selectTitle()", "window.selectImageAndTitle()"]) {
         await page.evaluate(select);
         for (const [lang, ask, hint] of [
@@ -741,7 +763,7 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
           await input.fill(ask);
           await send.click();
           await page.getByText(hint, { exact: true }).waitFor();
-          expect(calls).toHaveLength(6);
+          expect(calls).toHaveLength(8);
         }
       }
     } finally {

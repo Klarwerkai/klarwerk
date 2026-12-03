@@ -443,7 +443,11 @@
     }
   }
   const nenntBild = (question) =>
-    /\b(?:bild|folienbild|abbildung|foto|aushang|schild|image|picture|photo|photograph|notice|sign|afbeelding|plaatje|bord|screenshot)\b/iu.test(
+    /\b(?:bild|folienbild|abbildung|foto|aushang|schild|image|picture|photo|photograph|afbeelding|plaatje|bord|screenshot)\b/iu.test(
+      question,
+    ) ||
+    // “Sign” and “notice” can also be verbs when the user asks about selected text.
+    /\b(?:this|that|the|a|my|your|our|their)\s+(?:(?:selected|posted|printed)\s+)?(?:sign|notice)\b/iu.test(
       question,
     );
   function pruefauftrag(question) {
