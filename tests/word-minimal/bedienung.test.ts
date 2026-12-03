@@ -2727,18 +2727,17 @@ describe("Word-Rückruf in der ausgelieferten Seitenleiste", () => {
         expect(await due.inputValue()).toBe("");
         expect(await save.isDisabled()).toBe(true);
         await due.fill("2027-01-08");
-        const editedField = await due.elementHandle();
+        await page.evaluate(
+          "window.__editedCallbackDay = document.getElementById('word-rueckruf-tag')",
+        );
         await page.waitForTimeout(1700);
-        expect(await editedField?.evaluate((input) => input.isConnected)).toBe(true);
+        expect(await page.evaluate("window.__editedCallbackDay.isConnected")).toBe(true);
         expect(await due.inputValue()).toBe("2027-01-08");
         // Word can change the selection without raising its change event.
-        await save.evaluate((button) => {
-          const word = window as unknown as Window & {
-            __wordSelect: (text: string, signal: boolean) => void;
-          };
-          word.__wordSelect("Unrelated", false);
-          (button as HTMLButtonElement).click();
-        });
+        await page.evaluate(`
+          window.__wordSelect("Unrelated", false);
+          document.getElementById("word-rueckruf-anlegen").click();
+        `);
         await card.waitFor({ state: "hidden" });
         expect(tasks).toHaveLength(2);
         await select(missing);
