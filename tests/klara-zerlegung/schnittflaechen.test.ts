@@ -149,6 +149,7 @@ describe("JOB 3014 · B — die Grobstruktur der ausgelieferten Seite", () => {
       `quellenfenster.js?v=${FASSUNG}`,
       `${RUECKWEG_DATEI}?v=${FASSUNG}`,
       `artikelthema.js?v=${FASSUNG}`,
+      `wortkorrektur.js?v=${FASSUNG}`,
       `${JS_DATEI}?v=${FASSUNG}`,
       `${WV_DATEI}?v=${FASSUNG}`,
       `${MARKE_DATEI}?v=${FASSUNG}`,

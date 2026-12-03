@@ -556,8 +556,16 @@ export function fuegePanelZusammen(teile: PanelTeile): string {
   );
   skript = einsetzen(skript, "    // KW-KA4: `bindungsKopf`", vergleich.slice(abschnitt, word));
   skript = einsetzen(skript, "    async function askVergleichInWordZeigen", vergleich.slice(word));
-  const html = setzeEin(
+  const korrekturPfad = "apps/web/public/word-addin/wortkorrektur.js";
+  const korrektur = abschnittNachKopf(readFileSync(repoPfad(korrekturPfad), "utf8"), korrekturPfad);
+  skript = einsetzen(skript, "    function renderAskDirektvergleich", korrektur);
+  const ohneKorrektur = setzeEin(
     teile.html,
+    '<script src="wortkorrektur.js?v=__KW_FASSUNG__"></script>',
+    "",
+  );
+  const html = setzeEin(
+    ohneKorrektur,
     '  <script src="dokumentvergleich.js?v=__KW_FASSUNG__"></script>\n',
     "",
   );

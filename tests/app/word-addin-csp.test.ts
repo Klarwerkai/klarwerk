@@ -243,6 +243,7 @@ describe("AUFTRAG-JOB507-D4: CSP und Panelverhalten sind konsistent", () => {
       "quellenfenster.js?v=__KW_FASSUNG__",
       "rueckweg.js?v=__KW_FASSUNG__",
       "artikelthema.js?v=__KW_FASSUNG__",
+      "wortkorrektur.js?v=__KW_FASSUNG__",
       "taskpane.js?v=__KW_FASSUNG__",
       "wortvergleich.js?v=__KW_FASSUNG__",
       "marke.js?v=__KW_FASSUNG__",
