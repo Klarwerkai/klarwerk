@@ -2806,3 +2806,110 @@ describe("Word-Rückruf in der ausgelieferten Seitenleiste", () => {
     30000,
   );
 });
+
+describe("Word-Auswahl bei stehenden Hintergrundtimern", () => {
+  it.each([
+    [
+      "de",
+      "Tom wartet am Freitag auf meinen Anruf.",
+      "Nora bittet um einen Rückruf.",
+      "Auswahl aktualisieren",
+    ],
+    [
+      "en",
+      "Tom is expecting my call on Friday.",
+      "Nora is waiting for my call.",
+      "Refresh selection",
+    ],
+    [
+      "nl",
+      "Tom verwacht mijn telefoontje op vrijdag.",
+      "Nora wacht op mijn telefoontje.",
+      "Selectie vernieuwen",
+    ],
+  ])(
+    "%s · Kontakt und Aktualisieren holen die aktuelle Auswahl direkt",
+    async (locale, tom, nora, label) => {
+      const page = await open(
+        "taskpane.html",
+        false,
+        "",
+        locale,
+        {
+          paragraphs: [tom, nora],
+          selected: tom,
+          index: 0,
+        },
+        async (p) => {
+          await p.clock.install({ time: new Date("2026-12-03T11:00:00Z") });
+          await p.route("**/api/me/assistenz", (r) =>
+            r.fulfill({
+              json: { profil: { name: "Mira", wordRueckrufGemerkt: true } },
+            }),
+          );
+          await p.route("**/api/me/klara/aufgaben", (r) =>
+            r.fulfill({
+              status: 201,
+              json: { aufgabe: { id: "nur-tom", titel: "Tom", faelligAm: "2026-12-04" } },
+            }),
+          );
+        },
+      );
+      try {
+        const refresh = page.getByRole("button", { name: label, exact: true });
+        const preview = page.locator("#ask-auswahlvorschau blockquote");
+        const card = page.locator("#word-rueckruf");
+        const due = card.locator("input[type=date]");
+        const sent: string[] = [];
+        await card.locator("#word-rueckruf-anlegen").click();
+        await card.getByRole("link", { name: "Tom" }).waitFor();
+        await page.clock.pauseAt(new Date("2026-12-03T11:01:00Z"));
+        page.on("request", (req) => {
+          if (req.postData()) sent.push(req.postData() || "");
+        });
+        const select = (s: string) =>
+          page.evaluate(`window.__wordSelect(${JSON.stringify(s)}, false)`);
+        await select(nora);
+        expect(await preview.textContent()).toBe(tom);
+        // A Mac task pane can see a stale host event and a suspended timer. Activate the actual
+        // button without a preceding pointer/focus event to verify its independent read.
+        await refresh.dispatchEvent("click");
+        await due.waitFor();
+        expect(await preview.textContent()).toBe(nora);
+        expect(await card.locator("#word-rueckruf-anlegen").isDisabled()).toBe(true);
+        await due.fill("2027-01-08");
+        await refresh.dispatchEvent("click");
+        expect(await due.inputValue()).toBe("2027-01-08");
+        await select("");
+        // Advance less than the regular 1.5 s background interval.
+        await page.clock.runFor(600);
+        await page.locator("html").dispatchEvent("pointerenter");
+        await card.waitFor({ state: "hidden" });
+        expect(await refresh.isVisible()).toBe(true);
+        expect(await preview.textContent()).toBe("");
+        await select(nora);
+        await refresh.dispatchEvent("click");
+        await due.waitFor();
+        expect(await preview.textContent()).toBe(nora);
+        expect(sent.some((body) => body.includes(nora))).toBe(false);
+        if (locale === "de") {
+          // A directly initiated capture owns its pending native read, even if a refresh is pressed.
+          await page.evaluate(`
+          const doc = Office.context.document, read = doc.getSelectedDataAsync.bind(doc);
+          const pending = [];
+          doc.getSelectedDataAsync = (...args) => pending.push(() => read(...args));
+          document.getElementById("ask-capture-selection").click();
+          document.getElementById("word-auswahl-aktualisieren").click();
+          window.__captureReads = pending.length;
+          doc.getSelectedDataAsync = read;
+          pending.forEach(deliver => deliver());
+        `);
+          expect(await page.evaluate("window.__captureReads")).toBe(1);
+          await page.locator("#mini-page-tool-capture").waitFor();
+        }
+      } finally {
+        await page.context().close();
+      }
+    },
+  );
+});

@@ -346,21 +346,21 @@ export const produktentwicklung = [
     "personliche-arbeit",
     ["office"],
     "available",
-    ".1179–.1180",
+    ".1179–.1181",
     text(
       "Rückrufe in Word vormachen und wiederverwenden",
       "Teach and reuse a call-back in Word",
       "Terugbelacties in Word voordoen en hergebruiken",
     ),
     text(
-      "Den ersten Rückruf anlegen und merken. Bei geöffneter Klara-Seitenleiste einen anderen Rückrufsatz in Word markieren.",
-      "Create the first call-back and remember the action. With the Klara pane open in Word, select a different call-back request.",
-      "Maak de eerste terugbeltaak en onthoud de actie. Selecteer een ander terugbelverzoek terwijl het Klara-venster in Word open is.",
+      "Den ersten Rückruf anlegen und merken. Dann einen anderen Rückrufsatz in Word markieren. Steht noch der vorige Name in der Seitenleiste, „Auswahl aktualisieren“ wählen.",
+      "Create the first call-back and remember the action. Select another call-back request in Word. If the pane still shows the previous name, choose “Refresh selection”.",
+      "Maak de eerste terugbeltaak en onthoud de actie. Selecteer een ander terugbelverzoek in Word. Staat de vorige naam nog in het deelvenster, kies dan ‘Selectie vernieuwen’.",
     ),
     text(
-      "Klara liest die aktuelle Markierung auch bei ausbleibendem Auswahlsignal von Word. Die Vorschau zeigt den neuen Kontakt und fragt bei fehlendem Tag vor dem Anlegen nach.",
-      "Klara reads the current selection even if Word skips a selection-change event. The preview shows the new contact and asks for a missing date before creating the task.",
-      "Klara leest de huidige selectie ook als Word een selectiewijziging niet meldt. Het voorbeeld toont de nieuwe contactpersoon. Ontbreekt de dag, dan vraagt Klara ernaar voordat de taak wordt aangemaakt.",
+      "Die Vorschau übernimmt den Kontakt aus dem neu markierten Satz. Fehlt der Tag, fragt Klara nach dem Rückrufdatum. Erst nach der Bestätigung erscheint die Aufgabe in der persönlichen Aufgabenliste.",
+      "The preview shows the contact from the new selection. If the day is missing, Klara asks when to call. Confirm the date and create the task to add it to your personal task list.",
+      "Het voorbeeld toont de contactpersoon uit de nieuwe selectie. Ontbreekt de dag, dan vraagt Klara wanneer je wilt terugbellen. Bevestig de datum en maak de taak aan om die op je persoonlijke takenlijst te zetten.",
     ),
   ),
 ];

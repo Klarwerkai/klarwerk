@@ -6,6 +6,7 @@
   let rueckruf = null;
   const toolRoots = ["section-capture", "kw-einstellungen", "kw-hilfe"];
   let auswahlPlanen = null;
+  let aktualisiererZeichnen = null;
   window.kwWordUi = window.KlarwerkWordMinimal.create({
     header: "kw-kopf",
     home: "section-ask",
@@ -102,6 +103,7 @@
       preview.hidden = !showPreview;
       el("ask-ruhe-satz").hidden = Boolean(showPreview);
       rueckruf?.paint(page === "home");
+      aktualisiererZeichnen?.();
       auswahlPlanen?.();
     },
     onAccountChange: () => askMinimalAbbrechen(),
@@ -126,20 +128,20 @@
   let bindung = null;
   let laufendeProbe = null;
   let verlassen = false;
+  function lesbaresWord() {
+    return (
+      ui.account &&
+      signedIn &&
+      askMitlesen &&
+      !el("section-ask").hidden &&
+      String(window.Office?.context?.host).toLowerCase() === "word" &&
+      officeUsable()
+    );
+  }
   function erlaubtesDokument() {
-    if (
-      verlassen ||
-      !ui.account ||
-      !signedIn ||
-      !askMitlesen ||
-      document.hidden ||
-      !window.innerWidth ||
-      !window.innerHeight ||
-      el("section-ask").hidden ||
-      String(window.Office?.context?.host).toLowerCase() !== "word"
-    )
-      return null;
-    return officeUsable() || null;
+    return (
+      !verlassen && !document.hidden && window.innerWidth && window.innerHeight && lesbaresWord()
+    );
   }
   function passt(stand) {
     return (
@@ -244,7 +246,84 @@
       }
     });
   });
-  if (companion) el("mini-context").after(companion);
+  const kontext = el("mini-context");
+  const kontextzeile = document.createElement("div");
+  kontextzeile.className = "word-kontextzeile";
+  kontext.before(kontextzeile);
+  const neuLesen = document.createElement("button");
+  neuLesen.type = "button";
+  neuLesen.id = "word-auswahl-aktualisieren";
+  neuLesen.setAttribute("aria-controls", "ask-auswahlvorschau word-rueckruf");
+  const symbol = document.createElement("span");
+  symbol.setAttribute("aria-hidden", "true");
+  symbol.textContent = "↻";
+  const label = document.createElement("span");
+  neuLesen.append(symbol, label);
+  const rueckmeldung = document.createElement("span");
+  rueckmeldung.className = "word-auswahl-status";
+  rueckmeldung.setAttribute("role", "status");
+  kontextzeile.append(kontext, neuLesen, rueckmeldung);
+  if (companion) kontextzeile.after(companion);
+  aktualisiererZeichnen = () => {
+    neuLesen.hidden = !lesbaresWord();
+    const titel = ui.t("refreshSelection");
+    if (label.textContent !== titel) {
+      label.textContent = titel;
+      neuLesen.title = titel;
+    }
+  };
+
+  let kontaktLauf = 0;
+  let meldetimer = null;
+  let letzterKontakt = Number.NEGATIVE_INFINITY;
+  function auswahlBeiKontakt(klick, event) {
+    if (verlassen && event.isTrusted) verlassen = false;
+    const dokument = lesbaresWord();
+    if (!dokument || verlassen) return;
+    const jetzt = performance.now();
+    // A single movement into the pane can deliver enter, focus and press together.
+    if (!klick && jetzt - letzterKontakt < 500) return;
+    letzterKontakt = jetzt;
+    const lauf = ++kontaktLauf;
+    const generation = ui.generation;
+    const url = dokument.url;
+    const gueltig = () =>
+      !verlassen &&
+      generation === ui.generation &&
+      lauf === kontaktLauf &&
+      lesbaresWord() === dokument &&
+      dokument.url === url;
+    if (klick) {
+      clearTimeout(meldetimer);
+      symbol.textContent = "↻";
+      rueckmeldung.textContent = "";
+    }
+    // Call the host in this gesture. An embedded Mac web view can suspend background timers
+    // while the actual selection is fully available to a foreground read.
+    captureMarkierungLesen(
+      (erfolg) => {
+        if (!klick || !gueltig()) return;
+        const meldung = ui.t(erfolg ? "selectionRefreshed" : "selectionRefreshFailed");
+        symbol.textContent = erfolg ? "✓" : "!";
+        neuLesen.title = meldung;
+        rueckmeldung.textContent = meldung;
+        meldetimer = setTimeout(() => {
+          symbol.textContent = "↻";
+          neuLesen.title = ui.t("refreshSelection");
+        }, 2000);
+      },
+      gueltig,
+      true,
+    );
+  }
+  neuLesen.addEventListener("click", (event) => auswahlBeiKontakt(true, event));
+  const kontakt = (event) => {
+    if (!neuLesen.contains(event.target)) auswahlBeiKontakt(false, event);
+  };
+  document.documentElement.addEventListener("pointerenter", kontakt);
+  document.addEventListener("pointerdown", kontakt, true);
+  document.addEventListener("focusin", kontakt);
+
   const compareStop = el("wv-abbrechen");
   if (compareStop) {
     const refresh = () =>

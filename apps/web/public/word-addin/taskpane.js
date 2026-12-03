@@ -4668,21 +4668,23 @@
 
     // Die Markierung aus Word lesen (nur Text — die Karte zeigt Absaetze, der Sendeweg holt sich
     // das HTML selbst). Ein spaeter Rueckruf eines aelteren Lesens wird verworfen (Laufnummer).
-    function captureMarkierungLesen(nachLesen, pruefung) {
+    function captureMarkierungLesen(nachLesen, pruefung, vorrang) {
       // Eine Hintergrundprobe darf eine laufende ausdrückliche Lesung nie verdrängen.
       var passiv = typeof pruefung === "function";
-      if (passiv && captureLesungAusstehend) { nachLesen(true); return; }
+      if (passiv && captureLesungAusstehend && (!vorrang || captureLesungAusstehend === "aktion")) {
+        nachLesen(!vorrang); return;
+      }
       captureLeseLauf += 1;
       var lauf = captureLeseLauf;
-      captureLesungAusstehend = true;
+      captureLesungAusstehend = passiv ? "abgleich" : "aktion";
       var abgeschlossen = false, frist;
       var setzen = function (text) {
         if (abgeschlossen) return;
         abgeschlossen = true;
         clearTimeout(frist);
-        if (lauf !== captureLeseLauf) { if (passiv) nachLesen(true); return; }
+        if (lauf !== captureLeseLauf) { if (passiv) nachLesen(false); return; }
         captureLesungAusstehend = false;
-        if (passiv && (text === null || !pruefung())) { nachLesen(text !== null); return; }
+        if (passiv && (text === null || !pruefung())) { nachLesen(false); return; }
         var absaetze = captureAbsaetze(text || "");
         if (passiv && absaetze.join("\n") === captureMarkierung.join("\n")) { nachLesen(true); return; }
         // Eine ANDERE Markierung loest die Ergebniszeile ab; dieselbe laesst sie stehen.
