@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { assembleServices, buildApp, inMemoryRepos } from "../../services/app/src/build-app";
+import { schluesselBetrachter, sichtbarkeitsfilterFuer } from "../../services/app/src/sichtbarkeit";
 import { mitKiFreigabe } from "../../services/reasoner/src/testhelfer-ki-freigabe";
 
 const transport = vi.hoisted(() => vi.fn(async (_system: string, _frage: string) => ""));
@@ -84,6 +85,14 @@ async function aufbau(modell: boolean, fuellbestand: number) {
   }
   const ids = new Map<string, string>();
   for (const [, titel, satz] of personal) ids.set(titel, await artikel(titel, satz));
+  // Im größeren Bestand teilen viele Freigaben nur den Standort oder nur das Thema.
+  for (let i = 0; i < fuellbestand / 2; i++) {
+    await artikel(
+      `Schutzbrille Ausgabe ${i}`,
+      `Im Lager ${i} liegt eine Ersatz-Schutzbrille bereit.`,
+    );
+    await artikel(`Nordkai – Aushang ${i}`, `Am Nordkai hängt der Aushang ${i} am Tor.`);
+  }
   ids.set(brille, await artikel(brille, vorschrift));
   ids.set("Fahrkarte", await artikel("Fahrkarte", bahn));
   await artikel(
@@ -125,7 +134,17 @@ async function aufbau(modell: boolean, fuellbestand: number) {
     expect(response.statusCode, response.body).toBe(200);
     return response.json();
   };
-  return { app, ids, fragen, artikel };
+  // Der Dienst direkt, mit dem engsten Betrachter: nur „intern“, nur offene Arbeitsräume.
+  const direkt = (question: string, locale: "de" | "en" | "nl", titelfrageMitModell: boolean) =>
+    s.ask.ask(
+      question,
+      angelegt.json().id,
+      locale,
+      { validatedOnly: true, titelfrageMitModell },
+      sichtbarkeitsfilterFuer(schluesselBetrachter(new Set())),
+    );
+  const rolle = (aus: Awaited<ReturnType<typeof direkt>>) => s.ask.antwortRolleVon(aus);
+  return { app, ids, fragen, artikel, direkt, rolle };
 }
 
 describe("Ask Klara – eindeutige Titel ohne Modell", () => {
@@ -167,6 +186,17 @@ describe("Ask Klara – eindeutige Titel ohne Modell", () => {
     }
     expect(transport).not.toHaveBeenCalled();
   });
+  it.each(personal)(
+    "bleibt ohne Modell auch mit Modellwunsch beim Wortlaut (%s)",
+    async (locale, titel, satz, allgemein) => {
+      const id = probe.ids.get(titel) ?? "";
+      const aus = await probe.direkt(allgemein, locale, true);
+      expect(aus.result).toMatchObject({ answered: true, answer: satz, citedSources: [id] });
+      expect(aus.quellenStand).toEqual({ [id]: 1 });
+      expect(probe.rolle(aus)?.stufe).toBe("deterministic");
+      expect(transport).not.toHaveBeenCalled();
+    },
+  );
   it("der genaue Titel öffnet keine Quelle aus einem fremden Arbeitsraum", async () => {
     for (const nurLesen of [false, true]) {
       const aus = await probe.fragen("Was ist die Schutzbrille PRIVAT?", "de", nurLesen);
@@ -199,28 +229,38 @@ describe.each([0, 20])(
       transport.mockReset();
     });
 
-    it.each(umschreibungen)("%s / %s", async (locale, frage) => {
+    // Das Modell wählt die Stelle, sobald sie vorliegt, und nennt wie bei einer gewöhnlichen
+    // Frage keine Sonderbedingung. Den Umstand muss der zitierte Satz selbst belegen.
+    const waehleVorschrift = (frage: string, terms: readonly string[]) =>
       transport.mockImplementation(async (_system, input) => {
-        if (input === frage)
-          return JSON.stringify({
-            terms: [
-              "goggles",
-              "Schutzbrille",
-              "veiligheidsbril",
-              "grinding",
-              "Schleiferei",
-              "slijperij",
-            ],
-          });
+        if (input === frage) return JSON.stringify({ terms });
         const quelle = input.split("\n").find((zeile) => zeile.endsWith(`| ${vorschrift}`));
         const stelle = quelle?.split(" | ")[0];
-        return JSON.stringify({
-          stellen: stelle ? [stelle] : [],
-          bedingungen: frage.includes("beim Schleifen")
-            ? [{ frage: "beim Schleifen", beleg: "beim Arbeiten an den Maschinen" }]
-            : [],
-        });
+        return JSON.stringify({ stellen: stelle ? [stelle] : [], bedingungen: [] });
       });
+    const thema = [
+      "goggles",
+      "Schutzbrille",
+      "veiligheidsbril",
+      "grinding",
+      "Schleiferei",
+      "slijperij",
+    ];
+    // Nennt die Frage den Standort, trifft hier nur ein Suchwort die Quelle – und ebenso
+    // viele andere Freigaben. Dann entscheidet der genannte Standort mit.
+    const umschrieben = [
+      "veiligheidsbril",
+      "oogbescherming",
+      "slijperij",
+      "goggles",
+      "eyewear",
+      "grinding",
+      "Schutzbrille",
+      "Augenschutz",
+    ];
+
+    it.each(umschreibungen)("%s / %s", async (locale, frage) => {
+      waehleVorschrift(frage, frage.includes("Nordkai") ? umschrieben : thema);
       const id = probe.ids.get(brille) ?? "";
       const aus = await probe.fragen(frage, locale);
       expect(aus.result).toMatchObject({ answered: true, citedSources: [id] });
@@ -232,6 +272,101 @@ describe.each([0, 20])(
           /Raumkennzeichen|VERTRAULICH|Vertraulichkeitsmerkmal|ENTWURF|Entwurfsmerkmal|PRIVAT/u,
         );
       }
+    });
+    it.each([
+      ["de", "Muss ich am Standort Oak Dock beim Schleifen meine Augen schützen?"],
+      ["en", "Is eye protection required in the grinding shop at Oak Dock?"],
+      ["nl", "Moet je in de slijperij bij Oak Dock oogbescherming dragen?"],
+      ["de", "Muss ich am Südkai beim Schleifen meine Augen schützen?"],
+      ["en", "Is eye protection required in the grinding shop at Southport?"],
+      ["nl", "Moet je in de slijperij van Zuidhaven oogbescherming dragen?"],
+    ] as const)(
+      "ein unbekannter Standort erhält nicht die Regel des Nordkais (%s)",
+      async (locale, frage) => {
+        waehleVorschrift(frage, thema);
+        const aus = await probe.fragen(frage, locale);
+        expect(aus.result).toMatchObject({ answered: false, answer: null, citedSources: [] });
+        expect(aus.quellenStand).toEqual({});
+      },
+    );
+    it.each([
+      [
+        "de",
+        "Gilt die Schutzbrille bei einem Austausch der Schleifscheibe unter Aufsicht eines Vorgesetzten?",
+      ],
+      ["de", "Muss ich beim Reinigen der Schleiferei meine Augen schützen?"],
+      ["de", "Muss ich beim Schleifen von Hand ohne Maschinen im Freien meine Augen schützen?"],
+      ["nl", "Mag de oogbescherming af tijdens onderhoud in de slijperij?"],
+    ] as const)(
+      "ein im Original nicht genannter Umstand bleibt offen (%s / %s)",
+      async (locale, frage) => {
+        waehleVorschrift(frage, thema);
+        const aus = await probe.fragen(frage, locale);
+        expect(transport.mock.calls.some(([, input]) => input.includes(vorschrift))).toBe(true);
+        expect(aus.result).toMatchObject({ answered: false, answer: null, citedSources: [] });
+        expect(aus.quellenStand).toEqual({});
+      },
+    );
+    it("sucht genau einmal nach, wenn die Wortauswahl die tragende Quelle verdeckt", async () => {
+      const frage = "Gilt am Nordkai neben den internen Regeln eine Pflicht zum Augenschutz?";
+      waehleVorschrift(frage, thema);
+      const id = probe.ids.get(brille) ?? "";
+      const aus = await probe.fragen(frage, "de");
+      expect(aus.result).toMatchObject({ answered: true, citedSources: [id] });
+      expect(aus.quellenStand[id]).toBe(1);
+      const vorgelegt = transport.mock.calls.filter(([, input]) => input.includes("S1.1 |"));
+      expect(vorgelegt).toHaveLength(2);
+      expect(vorgelegt[0]?.[1]).not.toContain(vorschrift);
+      expect(transport.mock.calls).toHaveLength(fuellbestand ? 3 : 2);
+      for (const [, eingabe] of transport.mock.calls) {
+        expect(eingabe).not.toMatch(
+          /Raumkennzeichen|VERTRAULICH|Vertraulichkeitsmerkmal|ENTWURF|Entwurfsmerkmal|PRIVAT/u,
+        );
+      }
+    });
+    it.each(personal)(
+      "der eindeutige Titel geht auf Wunsch zuerst an das Modell und bleibt belegt (%s)",
+      async (locale, titel, satz, allgemein, dauer) => {
+        const id = probe.ids.get(titel) ?? "";
+        for (const frage of [allgemein, dauer]) {
+          transport.mockReset();
+          transport.mockResolvedValue(JSON.stringify({ stellen: ["S1.1"], bedingungen: [] }));
+          const aus = await probe.direkt(frage, locale, true);
+          expect(transport).toHaveBeenCalledTimes(1);
+          expect(transport.mock.calls[0]?.[1]).toContain(`[1] ${titel}\nS1.1 | ${satz}`);
+          expect(transport.mock.calls[0]?.[1]).not.toContain("[2]");
+          expect(aus.result).toMatchObject({
+            answered: true,
+            answer: `${satz} [1]`,
+            citedSources: [id],
+          });
+          expect(aus.quellenStand).toEqual({ [id]: 1 });
+          expect(probe.rolle(aus)?.stufe).not.toBe("deterministic");
+        }
+      },
+    );
+    it("belegt das Modell die Titelquelle nicht, gilt ihr freigegebener Wortlaut", async () => {
+      const [locale, titel, satz, allgemein] = personal[0];
+      const id = probe.ids.get(titel) ?? "";
+      for (const antwort of [JSON.stringify({ stellen: [], bedingungen: [] }), "kein JSON"]) {
+        transport.mockReset();
+        transport.mockResolvedValue(antwort);
+        const aus = await probe.direkt(allgemein, locale, true);
+        expect(transport).toHaveBeenCalledTimes(1);
+        expect(aus.result).toMatchObject({ answered: true, answer: satz, citedSources: [id] });
+        expect(aus.quellenStand).toEqual({ [id]: 1 });
+        expect(probe.rolle(aus)?.stufe).toBe("deterministic");
+      }
+    });
+    it("ohne den Wunsch bleibt der Titelweg auch bei laufendem Modell wörtlich", async () => {
+      const [locale, titel, satz, allgemein] = personal[0];
+      const aus = await probe.direkt(allgemein, locale, false);
+      expect(aus.result).toMatchObject({
+        answered: true,
+        answer: satz,
+        citedSources: [probe.ids.get(titel)],
+      });
+      expect(transport).not.toHaveBeenCalled();
     });
     it("eine unbelegte Frage bleibt eine Wissenslücke", async () => {
       transport.mockImplementation(async (_system, input) =>
@@ -267,7 +402,9 @@ describe.each([0, 20])(
       const frage = "May we waive eye protection during maintenance in the grinding shop?";
       transport.mockImplementation(async (_system, input) => {
         if (input === frage)
-          return JSON.stringify({ terms: ["Schutzbrille", "grinding", "slijperij"] });
+          return JSON.stringify({
+            terms: ["Schutzbrille", "Schleiferei", "grinding", "slijperij"],
+          });
         const stelle = input
           .split("\n")
           .find((zeile) => zeile.endsWith(`| ${vorschrift}`))

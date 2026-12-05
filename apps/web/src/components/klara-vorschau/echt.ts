@@ -32,7 +32,7 @@ import {
   klaraGespraechApi,
 } from "../../api/klaraGespraech";
 import { kiBremsSatz } from "../../lib/kiBremse";
-import type { ReasonerLocale } from "../../lib/reasonerLocale";
+import { type ReasonerLocale, spracheDerFrage } from "../../lib/reasonerLocale";
 import { fehlendeGrundlage, quellenAngabenAus } from "./bezug";
 import type { Herkunft } from "./zustand";
 
@@ -544,6 +544,7 @@ function lokaleNachricht(e: KlaraNachrichtEingabe, gespeichert: Speicherstand): 
     von: e.von,
     modus: e.modus,
     text: e.text,
+    ...(e.lesesprache ? { lesesprache: e.lesesprache } : {}),
     objektbezug: e.objektbezug,
     antwortId: e.antwortId ?? null,
     quellen: e.quellen ?? [],
@@ -853,11 +854,12 @@ async function frageStellen(
     }
   };
   try {
+    const lesesprache = spracheDerFrage(frage, locale);
     let antwort: Awaited<ReturnType<typeof klaraGespraechApi.frage>>;
     try {
       antwort = await klaraGespraechApi.frage(
         frage,
-        locale,
+        lesesprache,
         fadenAus(zustand.nachrichten.filter((n) => faden.includes(n.id))),
         steuerung.signal,
         seitenbezug,
@@ -887,6 +889,7 @@ async function frageStellen(
       text,
       objektbezug: bezug,
       quellen,
+      lesesprache,
       ...(quellenAngaben.length > 0 ? { quellenAngaben } : {}),
       ...(typeof r.knowledgeClass === "string" ? { wissensklasse: r.knowledgeClass } : {}),
     };

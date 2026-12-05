@@ -285,6 +285,7 @@ export class KlaraGespraechAusgabe {
           ...neutraleNachricht(n),
           modus: "ohne_ki",
           grund: "keine_belegte_antwort",
+          ...(n.lesesprache ? { lesesprache: n.lesesprache } : {}),
           text: "Klarwerk hat für diese Frage keine belegte Antwort gefunden.",
         };
         nachrichten.push({ n: hinweis, herkunft: true, quellen: ids });

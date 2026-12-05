@@ -20,11 +20,13 @@ import { useSession } from "../../app/AuthContext";
 import { HOME_ROUTE } from "../../app/navigation";
 // produkt:20261010:assistenz-name-avatar: `t` mit dem persönlichen Namen (`{{assistenz}}`).
 import { useAssistenzT } from "../../lib/assistenzProfil";
+import { zitatFragment } from "../../lib/belegstelle";
 import { useKurzeAntworten } from "../../lib/gedaechtnis";
 import { internerPfad } from "../../lib/internerPfad";
 import { KNOWLEDGE_CLASS_META } from "../../lib/knowledgeClass";
 import { formatKoTimestamp } from "../../lib/koDates";
 import { gespeicherteFassungHref, leserHref } from "../../lib/objektbezug";
+import { htmlToPlainText } from "../../lib/richText";
 import { useAiAvailable } from "../../lib/useAiAvailable";
 import { useAuthorName } from "../../lib/useAuthorName";
 import { type ExternStand, externStand } from "../../shell/ExternStatus";
@@ -143,6 +145,44 @@ function Freigabeperson({ koId, fassung }: { koId: string; fassung: number }): J
   );
 }
 
+function Originalbeleg({
+  koId,
+  fassung,
+  stelle,
+}: { koId: string; fassung: number; stelle: string }): JSX.Element {
+  const { t } = useAssistenzT();
+  const { user } = useSession();
+  const [offen, setOffen] = useState(false);
+  const versionen = useQuery({
+    queryKey: ["klara-originalbeleg", user?.id, koId, fassung],
+    queryFn: user && offen ? () => endpoints.ko.versions(koId) : skipToken,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+  const f =
+    offen && user && versionen.isSuccess && !versionen.isFetching
+      ? versionen.data.find((v) => v.koId === koId && v.version === fassung)?.snapshot
+      : undefined;
+  const belegt =
+    f && (f.statement.includes(stelle) || htmlToPlainText(f.bodyHtml ?? "").includes(stelle));
+  return (
+    <details className="mt-1 text-muted" onToggle={(e) => setOffen(e.currentTarget.open)}>
+      <summary className="cursor-pointer">{t("klaragespraech.originalbeleg")}</summary>
+      {offen &&
+        (belegt ? (
+          <blockquote className="mt-1 border-l-2 border-hairline pl-2 text-text">
+            {stelle}
+          </blockquote>
+        ) : (
+          <output>
+            {t(versionen.isFetching ? "quellen.gespeichert.laedt" : "quellen.gespeichert.fehler")}
+          </output>
+        ))}
+    </details>
+  );
+}
+
 /** Titel und tatsächlich zitierte Fassung stehen direkt am Urteil. */
 function QuellenZeile({
   n,
@@ -175,7 +215,7 @@ function QuellenZeile({
               <KlaraQuelllink
                 id={q}
                 fassung={fassung}
-                zitat=""
+                zitat={a?.originalstelle ?? ""}
                 zurueckText={t("teamassistenten.zurAntwort")}
               >
                 {linktext}
@@ -184,7 +224,7 @@ function QuellenZeile({
               <Link
                 to={
                   fassung
-                    ? gespeicherteFassungHref(q, fassung)
+                    ? gespeicherteFassungHref(q, fassung) + zitatFragment(a?.originalstelle ?? "")
                     : leserHref({ koId: q, fassung: null })
                 }
                 className="rounded-sm font-semibold text-brand-text underline underline-offset-2 focus-visible:outline focus-visible:outline-2 [overflow-wrap:anywhere]"
@@ -207,6 +247,9 @@ function QuellenZeile({
                 <Freigabeperson koId={q} fassung={fassung} />
               ) : null}
             </div>
+            {fassung && a?.originalstelle && (
+              <Originalbeleg koId={q} fassung={fassung} stelle={a.originalstelle} />
+            )}
           </li>
         );
       })}
@@ -266,7 +309,14 @@ function NachrichtEcht({
   // Klara 03 · K3: eine Antwort ohne jede Quelle hat keine Grundlage — das steht als Kennzeichen da.
   const ohneGrundlage = n.modus === "ohne_ki" && n.quellen.length === 0;
   const keineBelegteAntwort = ohneGrundlage && n.grund === "keine_belegte_antwort";
-  const nachrichtentext = keineBelegteAntwort ? t("klaragespraech.antwort.keine") : n.text;
+  const wartetAufLesefassung = Boolean(
+    n.lesesprache && n.gespeichert === "laeuft" && n.quellen.length,
+  );
+  const nachrichtentext = wartetAufLesefassung
+    ? ""
+    : keineBelegteAntwort
+      ? t("klaragespraech.antwort.keine", { lng: n.lesesprache })
+      : (n.lesefassung?.text ?? n.text);
   // Der erste Absatz bleibt auch bei kurzen Antworten lesbar, wenn weitere Absätze folgen.
   const absatzende = kurz ? nachrichtentext.search(/\r?\n\s*\n/) : -1;
   const herkunft = (
@@ -307,7 +357,16 @@ function NachrichtEcht({
     >
       {istAntwort && (
         <div data-testid="klara-antworttext" className="text-[14px] leading-relaxed text-text">
-          {kurz && !keineBelegteAntwort ? (
+          {wartetAufLesefassung && (
+            <output>{t("klaragespraech.lesefassungLaedt", { lng: n.lesesprache })}</output>
+          )}
+          {(n.lesefassung?.text === null ||
+            (n.lesesprache && n.gespeichert === "nein" && n.quellen.length > 0)) && (
+            <p className="mb-1 text-[12px] text-muted">
+              {t("klaragespraech.lesefehlt", { lng: n.lesesprache ?? n.lesefassung?.sprache })}
+            </p>
+          )}
+          {wartetAufLesefassung ? null : kurz && !keineBelegteAntwort ? (
             <>
               {absatzende > 0 && (
                 <AnswerMarkdown

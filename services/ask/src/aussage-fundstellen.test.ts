@@ -73,6 +73,22 @@ function binde(antwort: string, sources: string[], qs: BindungsQuelle[]) {
 }
 
 describe("REF-01 · Aussage → Quellenversion → Passage", () => {
+  it("bindet den wörtlich gewählten Satz im Volltext vor einer gegenteiligen Kernaussage mit ähnlichen Wörtern", () => {
+    const auszug = "Im Labor ist das Tragen einer Schutzbrille freiwillig.";
+    const quelle = {
+      ...PUMPE,
+      statement: "Im Lager ist das Tragen einer Schutzbrille Pflicht.",
+      bodyText: `An der Pforte. ${auszug}`,
+    };
+    const beleg = binde(`${auszug} [1]`, [quelle.id], [quelle]);
+    expect(beleg.aussagen[0]?.teile[0]?.fundstellen[0]).toMatchObject({
+      art: "intern",
+      feld: "bodyText",
+      koId: quelle.id,
+      koVersion: quelle.version,
+      auszug,
+    });
+  });
   it("K1/K2 · passende Fundstelle: Objekt, Fassung, Textbereich, Auszug, Fingerabdruck, Link", () => {
     const beleg = binde("Am Ventil F3 gilt höchstens 80 °C. [1]", ["ko-ventil"], [VENTIL]);
     expect(beleg.aussagen).toHaveLength(1);

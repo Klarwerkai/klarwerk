@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import { type AnswerSnapshotRepo, gehoertNutzer } from "../../ask";
+import { antwortLesefassung } from "./antwort-lesefassung";
 import type { KiAuftragEintrag } from "./ki-arbeitsbegleitung";
 import {
   type KlaraAuftrag,
@@ -137,6 +138,7 @@ export interface KlaraObjektbezug {
  * gelesene Fassung und ob die Quelle geprüft war. `null` heisst: der Frageweg hat es nicht gesagt.
  */
 export interface KlaraQuellenAngabe {
+  readonly originalstelle?: string;
   /** Einsbasierte Stelle in den tatsächlichen Antwortkandidaten; fehlt bei historischem Altbestand. */
   readonly kandidatenIndex?: number;
   readonly koId: string;
@@ -146,6 +148,9 @@ export interface KlaraQuellenAngabe {
 }
 
 export interface KlaraNachricht {
+  readonly lesesprache?: "de" | "en" | "nl";
+  /** Private reading view. Notes, receipts and checks always use the canonical text below. */
+  readonly lesefassung?: { sprache: "de" | "en" | "nl"; text: string | null };
   readonly id: string;
   readonly von: KlaraVon;
   readonly modus: KlaraModus;
@@ -429,6 +434,7 @@ export class KlaraGespraechFehler extends Error {
 }
 
 export interface KlaraNachrichtEingabe {
+  lesesprache?: unknown;
   von?: unknown;
   modus?: unknown;
   text?: unknown;
@@ -448,6 +454,7 @@ export interface KlaraSchrittEingabe {
 }
 
 export interface KlaraGespraechDienstDeps {
+  readonly leseantwort?: typeof antwortLesefassung;
   readonly repo: KlaraGespraechRepo;
   /** Ohne Angabe ist keine Antwort aus dem Frageweg ablegbar — jede Antwortkennung wird abgewiesen. */
   readonly antworten?: Pick<AnswerSnapshotRepo, "findRecord">;
@@ -613,6 +620,9 @@ function quellenAngabenAus(roh: unknown, quellen: readonly string[]): KlaraQuell
     }
     return {
       koId,
+      ...(e.originalstelle === undefined
+        ? {}
+        : { originalstelle: kurzerText(e.originalstelle, KLARA_ANTWORT_MAX, "originalstelle") }),
       ...(e.kandidatenIndex === undefined
         ? {}
         : { kandidatenIndex: quellennummer(e.kandidatenIndex) }),
@@ -638,12 +648,14 @@ function quellenAus(roh: unknown): string[] {
 }
 
 export class KlaraGespraechDienst {
+  private readonly leseantwort: typeof antwortLesefassung;
   private readonly repo: KlaraGespraechRepo;
   private readonly antworten: KlaraGespraechDienstDeps["antworten"];
   private readonly jetzt: () => number;
   private readonly neueId: () => string;
 
   constructor(deps: KlaraGespraechDienstDeps) {
+    this.leseantwort = deps.leseantwort ?? antwortLesefassung;
     this.repo = deps.repo;
     this.antworten = deps.antworten;
     this.jetzt = deps.jetzt ?? Date.now;
@@ -792,6 +804,12 @@ export class KlaraGespraechDienst {
       throw eingabeFehler("Nur eine Antwort des Fragewegs trägt Antwortkennung und Quellen.");
     }
     const quellen = mitAntwort ? quellenAus(eingabe.quellen) : [];
+    const lesesprache = eingabe.lesesprache;
+    if (
+      lesesprache !== undefined &&
+      (!mitAntwort || (lesesprache !== "de" && lesesprache !== "en" && lesesprache !== "nl"))
+    )
+      throw eingabeFehler("Ungültige Lesesprache.");
     const quellenAngaben = mitAntwort ? quellenAngabenAus(eingabe.quellenAngaben, quellen) : [];
     const wissensklasse = mitAntwort
       ? wahlweiseText(eingabe.wissensklasse, 40, "wissensklasse")
@@ -805,6 +823,16 @@ export class KlaraGespraechDienst {
         throw new KlaraGespraechFehler(404, "antwort_unbekannt", "Antwort nicht gefunden.");
       }
       antwortId = record.answerId;
+    }
+    let lesefassung: KlaraNachricht["lesefassung"];
+    if (quellen.length && (lesesprache === "de" || lesesprache === "en" || lesesprache === "nl")) {
+      if (!(await this.hole(kontoId, id)).einwilligungAm)
+        throw new KlaraGespraechFehler(
+          409,
+          "einwilligung_fehlt",
+          "Für dieses Gespräch liegt keine Einwilligung vor.",
+        );
+      lesefassung = await this.leseantwort(text, lesesprache);
     }
     const angelegt: { nachricht?: KlaraNachricht } = {};
     const gespraech = await this.aendere(kontoId, id, (g, jetzt) => {
@@ -830,6 +858,8 @@ export class KlaraGespraechDienst {
         objektbezug,
         antwortId,
         quellen,
+        ...(lesesprache ? { lesesprache } : {}),
+        ...(lesefassung ? { lesefassung } : {}),
         ...(quellenAngaben.length > 0 ? { quellenAngaben } : {}),
         wissensklasse,
         grund,

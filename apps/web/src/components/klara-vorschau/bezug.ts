@@ -403,18 +403,31 @@ export function quellenAngabenAus(
   quellen: readonly string[],
 ): KlaraQuellenAngabe[] {
   const jeId = new Map((antwort.result.belastbarkeit?.quellen ?? []).map((q) => [q.koId, q]));
+  const fundstellen =
+    antwort.aussagen?.aussagen.flatMap((s) => s.teile.flatMap((teil) => teil.fundstellen)) ?? [];
   const angaben: KlaraQuellenAngabe[] = [];
   for (const koId of quellen) {
     const b = jeId.get(koId);
     const stand = antwort.quellenStand?.[koId];
+    const fassung =
+      typeof stand === "number" ? stand : typeof b?.version === "number" ? b.version : null;
+    const zurFassung = fundstellen.filter(
+      (f) =>
+        f.art === "intern" &&
+        f.koId === koId &&
+        f.koVersion === fassung &&
+        f.auszug.trim().length > 0,
+    );
+    const original =
+      zurFassung.find((f) => antwort.result.answer?.includes(f.auszug)) ?? zurFassung[0];
     angaben.push({
       koId,
       titel: b?.titel ? [...b.titel].slice(0, 300).join("") : koId,
       ...(antwort.result.sources.indexOf(koId) >= 0
         ? { kandidatenIndex: antwort.result.sources.indexOf(koId) + 1 }
         : {}),
-      fassung:
-        typeof stand === "number" ? stand : typeof b?.version === "number" ? b.version : null,
+      fassung,
+      ...(original && original.auszug.length <= 20_000 ? { originalstelle: original.auszug } : {}),
       geprueft: typeof b?.validiert === "boolean" ? b.validiert : null,
     });
   }

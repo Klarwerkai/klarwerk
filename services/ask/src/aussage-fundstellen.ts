@@ -587,6 +587,7 @@ function quelltexte(quelle: BindungsQuelle): { feld: FundstellenFeld; text: stri
 
 function fundstellenFuer(
   teil: string,
+  satz: string,
   kandidaten: readonly string[],
   quellen: ReadonlyMap<string, BindungsQuelle>,
   zuordnung: FundstellenZuordnung,
@@ -599,9 +600,21 @@ function fundstellenFuer(
       continue;
     }
     let intern: InterneFundstelle | undefined;
-    for (const { feld, text } of quelltexte(quelle)) {
-      const bereich = bestePassage(teil, text);
-      if (bereich) {
+    const felder = quelltexte(quelle);
+    // Prefer the full verbatim sentence across all fields before looking for overlapping words.
+    // A summary can share the vocabulary of a different (even opposite) rule in the body.
+    for (const { feld, text } of felder) {
+      const bereich = saetzeMitBereich(text).find(
+        (b) => normal(text.slice(b.start, b.ende)) === satz,
+      );
+      if (!bereich) continue;
+      intern = interneFundstelle(quelle, feld, text, bereich, zuordnung, true);
+      break;
+    }
+    if (!intern) {
+      for (const { feld, text } of felder) {
+        const bereich = bestePassage(teil, text);
+        if (!bereich) continue;
         intern = interneFundstelle(quelle, feld, text, bereich, zuordnung, true);
         break;
       }
@@ -733,7 +746,7 @@ export function bindeAussagen(eingabe: BindeAussagenEingabe): AussagenBeleg {
       // braucht jeder Teil seine eigene Passage — sonst belegte die Stelle des einen den anderen.
       const nurMarke = zuordnung === "marke" && teilTexte.length === 1;
       const teile = teilTexte.map((teil, k): Teilaussage => {
-        const fundstellen = fundstellenFuer(teil, kandidaten, quellen, zuordnung, nurMarke);
+        const fundstellen = fundstellenFuer(teil, text, kandidaten, quellen, zuordnung, nurMarke);
         return {
           teilId: `${aussageId}.t${k + 1}`,
           text: teil,

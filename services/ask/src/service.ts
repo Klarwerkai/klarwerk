@@ -1325,6 +1325,13 @@ export class AskService {
        *     für den Fragenden nicht zugänglich — dann gibt es keine Grundlage.
        */
       seitenkontext?: { kontext: string; nurObjekt?: string | null };
+      /**
+       * Opt-in für die native Frage: auch ein eindeutiger Artikeltitel geht zuerst an das echte
+       * Antwortmodell. Dieses wählt nur Originalstellen genau dieser einen Titelquelle. Ohne
+       * Modell, im reinen Leseweg und wenn das Modell die Titelquelle nicht belegt, bleibt es
+       * beim bisherigen wörtlichen Titelweg. Gesetzt nur von der Route.
+       */
+      titelfrageMitModell?: boolean;
     },
     // produkt:20261007:spaces — WAS DER FRAGENDE ÜBERHAUPT SEHEN DARF, als fertige Entscheidung der
     // Route (`sichtbarkeitsfilterFuer`, samt führendem Space). Bewusst ein EIGENER Parameter und
@@ -1604,29 +1611,38 @@ export class AskService {
             stichwortsuche ? "stichwort" : "worttreffer",
           )
         : worttreffer;
-    if (
+    // Die Modellbegriffe erweitern nur die Suche. Gewählt wird weiter aus freigegebenen, für
+    // den Fragenden sichtbaren Originalen; ein in der Frage genannter Name zählt dabei neben
+    // Thema und Übersetzungen mit, statt von ihnen aus dem Deckel verdrängt zu werden.
+    const nachsucheMoeglich =
       bedeutungPruefen &&
       !stichwortsuche &&
-      !candidates.length &&
-      frageterme.length &&
+      frageterme.length > 0 &&
       nurObjekt !== null &&
-      this.reasoner.publicStatus().tasks.answer
-    ) {
+      this.reasoner.publicStatus().tasks.answer;
+    let nachgesucht = false;
+    const nachsuchen = async (): Promise<KnowledgeRef[]> => {
+      nachgesucht = true;
       const vorLesen = () => this.pruefeKiSperre("vorauswahl", kiBeginn);
       vorLesen();
       let nachsuche = await this.koService.kleinerFreigabebestand(DEFAULT_TOP_K, vorLesen);
+      let begriffe: readonly string[] = [];
       if (nachsuche === undefined) {
         vorLesen();
-        const begriffe = await this.mitUebertragungssperre(() =>
+        begriffe = await this.mitUebertragungssperre(() =>
           this.reasoner.suchbegriffe(question, locale, actorId),
         );
         vorLesen();
         nachsuche = await this.prefilterCandidates(begriffe, kiBeginn);
       }
-      const zulaessig = dropConfidential(nachsuche).filter(
+      const gefunden = new Set(nachsuche.map((ko) => ko.id));
+      const zulaessig = [
+        ...dropConfidential(nachsuche),
+        ...prefiltered.filter((ko) => !gefunden.has(ko.id)),
+      ].filter(
         (ko) =>
           ko.status === "validiert" &&
-          grundlageSichtbarFuer(ko) &&
+          grundlageSichtbarFuer?.(ko) === true &&
           (nurObjekt === undefined || ko.id === nurObjekt),
       );
       const position = new Map(prefiltered.map((ko, i) => [ko.id, i]));
@@ -1645,14 +1661,31 @@ export class AskService {
         if (i === undefined) prefiltered.push(ko);
         else prefiltered[i] = ko;
       }
-      candidates = semantischeSuchauswahl(
+      const terme = [...new Set([...frageterme, ...begriffe])];
+      const rang = zulaessig
+        .map((ko, i) => {
+          const text = [
+            ko.title,
+            ko.statement,
+            ko.category,
+            ...(ko.tags ?? []),
+            ...(ko.captionTexts ?? []),
+            fundstellen[i]?.bodyText ?? "",
+          ]
+            .join(" ")
+            .toLowerCase();
+          return { i, treffer: terme.filter((term) => text.includes(term)).length };
+        })
+        .sort((a, b) => b.treffer - a.treffer || a.i - b.i);
+      return semantischeSuchauswahl(
         frageImZusammenhang,
-        fundstellen,
-        zulaessig,
+        rang.flatMap(({ i }) => fundstellen[i] ?? []),
+        rang.flatMap(({ i }) => zulaessig[i] ?? []),
         nurObjekt,
         "nachsuche",
       );
-    }
+    };
+    if (nachsucheMoeglich && !candidates.length) candidates = await nachsuchen();
     // R-0284: der Rahmen dieser Suche, aus genau den Werten, die den Weg bestimmt haben.
     const pruefrahmen: AskPruefrahmen = {
       umfang: opts?.validatedOnly ? "validiert" : "nicht_vertraulich",
@@ -1694,7 +1727,33 @@ export class AskService {
       zweitmeinungFeld.zweitmeinung = beide.zweitmeinung;
       return beide.erste;
     };
-    const rawMitLauf = await this.mitUebertragungssperre(async () => {
+    // Opt-in: das echte Modell wählt die Originalstelle der eindeutigen Titelquelle. Belegt es
+    // genau diese Quelle nicht, gilt unverändert ihr freigegebener Wortlaut.
+    let titelAmModell =
+      titelquelle !== undefined &&
+      opts?.titelfrageMitModell === true &&
+      quellenvergleichErlaubt &&
+      this.reasoner.publicStatus().tasks.answer;
+    const antwortweg = async (): Promise<AnswerResult> => {
+      if (titelquelle && titelAmModell) {
+        const ausModell = await antworte(
+          arbeitsauftrag,
+          candidates,
+          locale,
+          kontextVertraulich,
+          { actor: actorId },
+          relevanz,
+          undefined,
+          "quellenfrage",
+        );
+        if (
+          ausModell.answered &&
+          ausModell.citedSources.length === 1 &&
+          ausModell.citedSources[0] === titelquelle.id
+        )
+          return ausModell;
+        titelAmModell = false;
+      }
       if (woertlicheAuskunft) return themenfundstellen(candidates, locale);
       return opts?.retrievalOnly
         ? // JOB 3049: TOR 2, Weg des Add-ins — derselbe Relevanztext wie an Tor 1. Ohne ihn hier
@@ -1717,14 +1776,28 @@ export class AskService {
             prueftext,
             ...(bedeutungPruefen ? (["quellenfrage"] as const) : []),
           );
-    });
+    };
+    let rawMitLauf = await this.mitUebertragungssperre(antwortweg);
+    // Eine teilweise passende Wortauswahl kann die tragende Quelle verdeckt haben. Genau eine
+    // Nachsuche darf eine andere Auswahl vorlegen; geprüft wird sie auf demselben Antwortweg.
+    if (!rawMitLauf.answered && nachsucheMoeglich && !nachgesucht && opts?.zweitmeinung !== true) {
+      const vorgelegt = new Set(candidates.map((ref) => ref.id));
+      const weitere = await nachsuchen();
+      if (weitere.some((ref) => !vorgelegt.has(ref.id))) {
+        candidates = weitere;
+        pruefrahmen.verglichen = candidates.length;
+        this.pruefeKiSperre("antwortweg", kiBeginn);
+        rawMitLauf = await this.mitUebertragungssperre(antwortweg);
+      }
+    }
+    const woertlichGeliefert = woertlicheAuskunft && !titelAmModell;
     // REF-02: wer GENAU DIESE Antwort geschrieben hat. Der wörtliche Weg des Add-ins ist der
     // deterministische Ersatz ohne Modell — auch das ist eine festgehaltene Rolle, keine Lücke.
     // Nachgeschlagen am Ergebnisobjekt des Reasoners selbst (`rawMitLauf`): die Abtrennung der
     // Laufkennung unten erzeugt ein neues Objekt. Die Gegenposition entsteht nur an einer Antwort
     // des deterministischen Ersatzes und ändert die Rolle daher nicht.
     const antwortRolle: ReferenzRolle | undefined =
-      woertlicheAuskunft || opts?.retrievalOnly
+      woertlichGeliefert || opts?.retrievalOnly
         ? { anbieter: "deterministic", modell: null, stufe: "deterministic" }
         : antwortRolleVon(rawMitLauf);
     // ANTWORTBELEG (R-0317): die Laufprotokoll-Kennung geht in den Beleg, NICHT an die Antwortfläche.
@@ -1736,7 +1809,7 @@ export class AskService {
     // Add-in-Weg bleibt unberührt. Zusammenführung mit R-0317: die Gegenposition wirkt auf das
     // Ergebnis OHNE Laufkennung — die Kennung reist unverändert über `modelllauf` in den Beleg.
     const gegenposition =
-      woertlicheAuskunft || opts?.retrievalOnly === true
+      woertlichGeliefert || opts?.retrievalOnly === true
         ? null
         : gegenpositionOhneModell(antwortwegErgebnis, candidates, locale);
     // Ein wörtlicher Rückfall beantwortet eine normale Sachfrage, entscheidet aber keine

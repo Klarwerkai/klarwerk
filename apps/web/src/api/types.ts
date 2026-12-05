@@ -4470,7 +4470,13 @@ export interface AntwortAussagenBeleg {
     text: string;
     deckung: "belegt" | "teilweise" | "unbelegt";
     teile: {
-      fundstellen: { fundstelleId: string; koId: string; koVersion: number; auszug: string }[];
+      fundstellen: {
+        art?: "intern" | "extern";
+        fundstelleId: string;
+        koId: string;
+        koVersion: number;
+        auszug: string;
+      }[];
     }[];
   }[];
 }

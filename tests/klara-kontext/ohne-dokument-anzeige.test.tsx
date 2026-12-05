@@ -50,20 +50,42 @@ describe("Ohne Dokument fragen", () => {
     await klaraGespraechApi.frage(frage, "en", [], signal);
     await klaraGespraechApi.frage(frage, "en", [], signal, { art: "artikel", koId: "karte" });
     expect(bodies).toEqual([
-      { question: frage, locale: "en", getippteAussagePruefen: true },
-      { question: frage, locale: "en", seitenbezug: { art: "artikel", koId: "karte" } },
+      { question: frage, locale: "en", antwortInFragesprache: true, getippteAussagePruefen: true },
+      {
+        question: frage,
+        locale: "en",
+        antwortInFragesprache: true,
+        seitenbezug: { art: "artikel", koId: "karte" },
+      },
     ]);
   });
 
   it.each(["de", "en", "nl"] as const)(
     "liest beim Wiederöffnen die Freigabe der zitierten Fassung (%s)",
     async (locale) => {
+      const originalstelle = "Im Labor steht die rote Karte.";
+      const lesetext = {
+        de: "Im Labor steht die rote Karte. [1]",
+        en: "The red card is in the lab. [1]",
+        nl: "De rode kaart staat in het laboratorium. [1]",
+      }[locale];
       const nachrichten = [
         antwort,
         {
           ...antwort,
           id: "widerspruch",
-          text: "The statement contradicts the source. [1]\n\nThe test card is square. [1]",
+          text: `${originalstelle} [1]`,
+          lesefassung: { sprache: locale, text: lesetext },
+          quellenAngaben: [
+            {
+              koId: "karte",
+              titel: "Testkarte",
+              fassung: 1,
+              geprueft: true,
+              kandidatenIndex: 1,
+              originalstelle,
+            },
+          ],
         },
         {
           ...antwort,
@@ -107,6 +129,15 @@ describe("Ohne Dokument fragen", () => {
             },
           });
         if (url === "/api/auth/status") return Response.json({ needsSetup: false });
+        if (url === "/api/kos/karte/versions")
+          return Response.json([
+            { koId: "karte", version: 1, snapshot: { statement: originalstelle, bodyHtml: "" } },
+            {
+              koId: "karte",
+              version: 2,
+              snapshot: { statement: "Heute steht die Karte im Lager.", bodyHtml: "" },
+            },
+          ]);
         if (url === "/api/auth/me") return Response.json(leser);
         if (url === "/api/directory") return Response.json([leser, pruefer, autor]);
         if (url === "/api/kos/karte?belegfassung=1")
@@ -155,7 +186,8 @@ describe("Ohne Dokument fragen", () => {
         const karten = Array.from(c.querySelectorAll('[data-modus="ki"]'));
         expect(karten).toHaveLength(3);
         for (const [index, karte] of karten.entries()) {
-          const ersterAbsatz = nachrichten[index]?.text.split("\n")[0];
+          const n = nachrichten[index];
+          const ersterAbsatz = (n?.lesefassung?.text ?? n?.text)?.split("\n")[0];
           expect(karte.firstElementChild?.getAttribute("data-testid")).toBe("klara-antworttext");
           expect(karte.firstElementChild?.textContent).toContain(ersterAbsatz);
           expect(karte.textContent).not.toContain(i18n.t("ask.knowledgeClass.gesichert"));
@@ -186,6 +218,20 @@ describe("Ohne Dokument fragen", () => {
         );
         expect(c.textContent).toContain("Confirmed by the source.");
         expect(c.textContent).toContain("The test card is square.");
+        const belegt = karten[1]?.querySelector<HTMLElement>('[data-testid="klara-quelle"]');
+        const href = belegt?.querySelector("a")?.getAttribute("href") ?? "";
+        expect(new URLSearchParams(href.split("#")[1]).get("zitat")).toBe(originalstelle);
+        const original = belegt?.querySelector("details");
+        expect(original).toBeTruthy();
+        await act(async () => {
+          if (original) {
+            original.open = true;
+            original.dispatchEvent(new Event("toggle"));
+          }
+        });
+        await vi.waitFor(() =>
+          expect(original?.querySelector("blockquote")?.textContent).toBe(originalstelle),
+        );
         expect(c.textContent).toContain(i18n.t("klaragespraech.antwort.keine"));
         expect(c.textContent).not.toContain("Server-Fallback");
         const luecke = c.querySelector('[data-testid="klara-grundlage-fehlt"]')?.closest("li");

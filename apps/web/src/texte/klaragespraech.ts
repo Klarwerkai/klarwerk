@@ -69,6 +69,10 @@ export default {
       "Nicht gespeichert – der Frageweg hat keine Antwortkennung geliefert.",
     "klaragespraech.gespeichert.nochmal": "Erneut speichern",
     "klaragespraech.quellen": "Quellen",
+    "klaragespraech.originalbeleg": "Beleg im Original",
+    "klaragespraech.lesefassungLaedt": "Die Antwort wird vorbereitet …",
+    "klaragespraech.lesefehlt":
+      "Die Übersetzung ist gerade nicht verfügbar. Hier steht der Originalwortlaut.",
     "klaragespraech.antwort.keine":
       "Dazu gibt es in Klarwerk keine Antwort aus Wissen, das du lesen darfst.",
     "klaragespraech.abgebrochen":
@@ -158,6 +162,10 @@ export default {
       "Not saved – the question path did not return an answer ID.",
     "klaragespraech.gespeichert.nochmal": "Save again",
     "klaragespraech.quellen": "Sources",
+    "klaragespraech.originalbeleg": "Original passage",
+    "klaragespraech.lesefassungLaedt": "Preparing your answer …",
+    "klaragespraech.lesefehlt":
+      "Translation is currently unavailable. The original wording appears below.",
     "klaragespraech.antwort.keine":
       "Klarwerk has no answer to this from knowledge you are allowed to read.",
     "klaragespraech.abgebrochen":
@@ -246,6 +254,10 @@ export default {
       "Niet opgeslagen – de vraagroute heeft geen antwoord-ID geleverd.",
     "klaragespraech.gespeichert.nochmal": "Opnieuw opslaan",
     "klaragespraech.quellen": "Bronnen",
+    "klaragespraech.originalbeleg": "Oorspronkelijke passage",
+    "klaragespraech.lesefassungLaedt": "Het antwoord wordt voorbereid …",
+    "klaragespraech.lesefehlt":
+      "De vertaling is momenteel niet beschikbaar. Hieronder staat de oorspronkelijke tekst.",
     "klaragespraech.antwort.keine":
       "Klarwerk heeft hierop geen antwoord uit kennis die je mag lezen.",
     "klaragespraech.abgebrochen":

@@ -1,3 +1,5 @@
+import { queryTokens } from "./provider";
+
 // A special circumstance needs its own evidence in the cited passage. These equivalents
 // verify explicit qualifications across languages; they never nominate sources.
 const ausdruecke = [
@@ -30,6 +32,59 @@ function ausBedingungssatz(satz: string, auszug: string): boolean {
   });
 }
 
+// A clausal marker ("wenn …", "while …") owns every content word up to the next marker or
+// punctuation mark. A nominal adjunct ("beim Schleifen von Hand im Freien") owns its noun and
+// everything attached to it. In German and Dutch the main predicate follows in the same clause;
+// it begins at the first determiner or pronoun that no preposition governs ("… meine Augen
+// schützen"). Without such a boundary the whole remainder counts, which fails closed.
+const nominalerUmstand = /^(?:beim|bei (?:einem|einer)|bij een)$/iu;
+const jederBedingungssatz = new RegExp(bedingungssatz.source, "giu");
+const satzglied =
+  /^(?:die|das|den|dem|eine?[nm]?|kein(?:e[nmrs]?)?|(?:mein|dein|sein|ihr|unser|eur)(?:e[nmrs]?)?|euer|ich|wir|man|er|sie|es|mich|mir|uns|de|het|een|geen|mijn|je|jouw|zijn|haar|onze|ons|ik|we|wij|men)$/iu;
+const verhaeltniswort =
+  /^(?:von|vom|ohne|mit|in|im|an|am|auf|unter|über|für|zu|zum|zur|bei|beim|nach|vor|aus|durch|neben|hinter|zwischen|gegen|wegen|trotz|um|van|zonder|met|op|onder|aan|buiten|binnen|door|voor|na|bij|naast|tussen|tegen|uit|over|om)$/iu;
+
+type Umstand = { nominal: boolean; begriffe: string[] };
+
+function umstandsbegriffe(text: string): Umstand[] {
+  return text.split(/[,;.!?]/u).flatMap((teil) => {
+    const anfaenge = [...teil.matchAll(jederBedingungssatz)];
+    return anfaenge.map((anfang, i) => {
+      const rest = teil
+        .slice((anfang.index ?? 0) + anfang[0].length, anfaenge[i + 1]?.index ?? teil.length)
+        .trim();
+      const nominal = nominalerUmstand.test(anfang[0]);
+      if (!nominal) return { nominal, begriffe: queryTokens(rest) };
+      const woerter = rest.split(/\s+/u);
+      const ende = woerter.findIndex(
+        (wort, stelle) =>
+          stelle > 0 && satzglied.test(wort) && !verhaeltniswort.test(woerter[stelle - 1] ?? ""),
+      );
+      return {
+        nominal,
+        begriffe: queryTokens(woerter.slice(0, ende < 0 ? woerter.length : ende).join(" ")),
+      };
+    });
+  });
+}
+
+// Query tokens consist of letters and digits only; each must begin a word of the sentence.
+const nennt = (satz: string, begriff: string) =>
+  new RegExp(`(?<![\\p{L}\\p{N}])${begriff}`, "u").test(satz);
+
+// The cited original sentence itself names the circumstance. This needs no model claim, and a
+// circumstance the sentence does not mention (maintenance, supervision, approval) stays open.
+function woertlichGenannt(umstaende: readonly string[][], saetze: readonly string[]): boolean {
+  return (
+    umstaende.length > 0 &&
+    umstaende.every(
+      (begriffe) =>
+        begriffe.length > 0 &&
+        saetze.some((satz) => begriffe.every((begriff) => nennt(satz, begriff))),
+    )
+  );
+}
+
 export function sindSuchbedingungenBelegt(
   frage: string,
   belegsaetze: readonly string[],
@@ -41,9 +96,11 @@ export function sindSuchbedingungenBelegt(
   const normal = (s: string) => s.normalize("NFC").toLowerCase().replace(/\s+/gu, " ").trim();
   const frageNormal = normal(frage);
   const saetze = belegsaetze.map(normal);
-  if (!Array.isArray(bindungen) || !bindungen.length) return false;
+  if (bindungen !== undefined && !Array.isArray(bindungen)) return false;
   const gedeckteUmstaende = new Set<RegExp>();
-  for (const bindung of bindungen) {
+  const gebunden = new Set<string>();
+  let belegt = 0;
+  for (const bindung of bindungen ?? []) {
     if (!bindung || typeof bindung.frage !== "string" || typeof bindung.beleg !== "string")
       return false;
     const gefragt = normal(bindung.frage);
@@ -54,16 +111,41 @@ export function sindSuchbedingungenBelegt(
     // maintenance period. Both must be evidenced in that very sentence, never in another source.
     if (genannt.length && !genannt.some((wort) => wort.test(gedeckt))) return false;
     if (
-      !saetze.some(
+      saetze.some(
         (satz) =>
           satz.includes(gedeckt) &&
           (genannt.length
             ? genannt.every((wort) => wort.test(satz))
             : ausBedingungssatz(satz, gedeckt)),
       )
+    ) {
+      belegt += 1;
+      for (const wort of genannt) gedeckteUmstaende.add(wort);
+      for (const wort of queryTokens(gefragt)) gebunden.add(wort);
+      continue;
+    }
+    // The model's evidence does not hold. Its claim survives only for a circumstance that the
+    // cited sentence names in the question's own words.
+    const eigene = umstandsbegriffe(gefragt).map((umstand) => umstand.begriffe);
+    if (
+      genannt.length ||
+      !woertlichGenannt(eigene.length ? eigene : [queryTokens(gefragt)], saetze)
     )
       return false;
-    for (const wort of genannt) gedeckteUmstaende.add(wort);
   }
-  return ausdruecke.every((wort) => !wort.test(umstaende) || gedeckteUmstaende.has(wort));
+  if (!ausdruecke.every((wort) => !wort.test(umstaende) || gedeckteUmstaende.has(wort)))
+    return false;
+  return umstandsbegriffe(umstaende).every(({ nominal, begriffe }) => {
+    // Where the original uses the question's own word for the circumstance, no model claim can
+    // stand in for a modifier the original does not contain ("von Hand", "im Freien").
+    const kopf = begriffe[0];
+    if (kopf !== undefined && saetze.some((satz) => nennt(satz, kopf)))
+      return woertlichGenannt([begriffe], saetze);
+    if (!belegt) return false;
+    // In another wording the model must pair the whole clause, not just its unmodified core.
+    return (
+      nominal ||
+      begriffe.every((wort) => gebunden.has(wort) || saetze.some((satz) => nennt(satz, wort)))
+    );
+  });
 }

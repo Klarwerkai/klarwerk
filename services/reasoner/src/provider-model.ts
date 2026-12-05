@@ -25,7 +25,12 @@ import {
 import { QUELLWORTLAUTE, type Quellabsatz, formatiereQuellwortlaute } from "./quellwortlaute";
 import { sindSuchbedingungenBelegt } from "./suchbedingungen";
 import { istSuchrichtungBelegt } from "./suchrichtung";
-import { quellenAmStandort, standortWoerter, suchStandorte } from "./suchstandort";
+import {
+  ortsangabenBelegt,
+  quellenAmStandort,
+  standortWoerter,
+  suchStandorte,
+} from "./suchstandort";
 import {
   type AbbruchBefund,
   type AnswerResult,
@@ -245,6 +250,7 @@ function leseSuchauswahl(
   roh: string,
   stellen: ReturnType<typeof suchPassagen>["saetzeMitId"],
   orte: readonly string[],
+  frage: string,
 ) {
   try {
     // Accept plain JSON or one explicitly fenced result, never the first of competing objects.
@@ -260,6 +266,7 @@ function leseSuchauswahl(
     for (const id of new Set(ids)) {
       const passage = typeof id === "string" && stellen.get(id);
       if (!passage) return undefined;
+      if (!ortsangabenBelegt(frage, `${passage.titel} ${passage.satz}`)) return undefined;
       if (orte.length) {
         const herkunft = standortWoerter(`${passage.titel} ${passage.satz}`);
         const passend = orte.filter((ort) => herkunft.includes(ort));
@@ -3031,7 +3038,7 @@ export class ModelProvider implements ReasonerProvider {
     );
     const belegeAngefordert = quellenfrage || Boolean(dokumenttext?.trim());
     const dokumentAntwort = passagen
-      ? leseSuchauswahl(rohAntwort, passagen.saetzeMitId, orte)
+      ? leseSuchauswahl(rohAntwort, passagen.saetzeMitId, orte, question)
       : belegeAngefordert
         ? leseDokumentAntwort(rohAntwort)
         : undefined;

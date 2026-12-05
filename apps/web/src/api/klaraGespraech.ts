@@ -4,7 +4,7 @@
 // KI-Abschaltung, Sichtbarkeit und die zentralen Freigaben wirken dort, nicht hier.
 import type { ReasonerLocale } from "../lib/reasonerLocale";
 import { api } from "./client";
-import type { AnswerResult, VerschlossenHinweis } from "./types";
+import type { AnswerResult, AntwortAussagenBeleg, VerschlossenHinweis } from "./types";
 
 /** Klara 03: Seite, Markierung oder freies Gespräch. */
 export type KlaraBezug = "seite" | "markierung" | "frei";
@@ -54,6 +54,7 @@ export interface KlaraSeitenbezugAuskunft {
 
 /** Klara 03: Titel, Fassung und Prüfstatus einer Antwortquelle, wie der Frageweg sie nannte. */
 export interface KlaraQuellenAngabe {
+  originalstelle?: string;
   /** Einsbasierte Stelle in den tatsächlichen Antwortkandidaten; fehlt bei historischem Altbestand. */
   readonly kandidatenIndex?: number;
   koId: string;
@@ -72,6 +73,8 @@ export type KlaraModus =
   | "fehler";
 
 export interface KlaraGespraechNachricht {
+  lesesprache?: ReasonerLocale;
+  lesefassung?: { sprache: ReasonerLocale; text: string | null };
   id: string;
   von: "du" | "klara";
   modus: KlaraModus;
@@ -109,6 +112,7 @@ export interface KlaraGespraech {
 
 /** Was Klara festhalten will — der Server prüft jedes Feld selbst. */
 export interface KlaraNachrichtEingabe {
+  lesesprache?: ReasonerLocale;
   von: "du" | "klara";
   modus: KlaraModus;
   text: string;
@@ -122,6 +126,7 @@ export interface KlaraNachrichtEingabe {
 
 /** Die Antwort von `POST /api/ask`, soweit Klara sie liest — `answerId` bindet die Ablage. */
 export interface KlaraAskAntwort {
+  aussagen?: AntwortAussagenBeleg;
   result: AnswerResult;
   answerId?: string | null;
   /** Klara 03: die Fassung jeder herangezogenen Quelle, wie DIESE Antwort sie las (R-0338). */
@@ -170,6 +175,7 @@ export const klaraGespraechApi = {
       {
         question,
         locale,
+        antwortInFragesprache: true,
         ...(thread.length > 0 ? { thread } : {}),
         ...(seitenbezug ? { seitenbezug } : { getippteAussagePruefen: true }),
       },
