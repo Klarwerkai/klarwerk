@@ -5375,6 +5375,28 @@ export class KoService {
     );
   }
 
+  /** Bei höchstens `limit` Freigaben lassen sich alle Quellen direkt vergleichen. */
+  async kleinerFreigabebestand(
+    limit: number,
+    vorLesen: () => void,
+  ): Promise<KnowledgeObject[] | undefined> {
+    const staende = await this.searchProjections.freigegebeneSuchfassungen(limit + 1, vorLesen);
+    if (staende.size > limit) return undefined;
+    vorLesen();
+    const kos = await this.repo.listByIds([...staende.keys()]);
+    return this.lesefassungen(
+      kos.filter(
+        (ko) =>
+          ko.status === "validiert" &&
+          ko.version === staende.get(ko.id) &&
+          !ko.deletedAt &&
+          !ko.mergedInto &&
+          !ko.geschlossen &&
+          !inSchutzdatenQuarantaene(ko),
+      ),
+    );
+  }
+
   // AUFNAHME 20260922 (R-0316): der Deckel dieser einen Kandidatenabfrage. Ohne Anforderung
   // (`deckelWaechstMitBestand`) Zeichen für Zeichen das `limit` des Aufrufers — auch ein fehlendes.
   // Mit Anforderung hebt die Bestandsgröße ihn an (Regel und Grenzen an

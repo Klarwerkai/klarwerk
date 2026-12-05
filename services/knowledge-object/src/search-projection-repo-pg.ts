@@ -617,6 +617,22 @@ export class PgKoSearchProjectionRepo implements KoSearchProjectionRepo {
     return res.rows.map(ausZeile);
   }
 
+  async freigegebeneSuchfassungen(
+    limit: number,
+    vorLesen: () => void,
+  ): Promise<Map<string, number>> {
+    const { fassung, generation } = freigegebeneProjektion(await this.controlState());
+    vorLesen();
+    const { rows } = await this.pool.query<{ ko_id: string; ko_version: number }>(
+      `SELECT p.ko_id, p.ko_version FROM ko_search_projections p
+       JOIN kos k ON ${AKTIVE_VERSION} AND ${K_NICHT_AUFGEGANGEN} AND ${K_NICHT_GESCHLOSSEN}
+       WHERE k.status = 'validiert' AND p.projection_version = $1
+         AND ($2::bigint IS NULL OR p.generation = $2) LIMIT $3`,
+      [fassung, generation, limit],
+    );
+    return new Map(rows.map((row) => [row.ko_id, row.ko_version]));
+  }
+
   /**
    * DIE STANDARDSUCHE ÜBER DAS EFFECTIVE SEARCH DOCUMENT.
    *

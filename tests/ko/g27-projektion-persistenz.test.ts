@@ -156,6 +156,7 @@ describe("G27 · Atomarität — kein Zustand „neue Version gilt, Suche kennt 
       find: (id: string, v: number) => echt.find(id, v),
       listByKo: (id: string) => echt.listByKo(id),
       findActive: (q: Parameters<typeof echt.findActive>[0]) => echt.findActive(q),
+      freigegebeneSuchfassungen: echt.freigegebeneSuchfassungen.bind(echt),
       missingActive: (n: number) => echt.missingActive(n),
       inventoryByProjectionVersion: () => echt.inventoryByProjectionVersion(),
       // G27 R1: der Control-State gehört zum Vertrag — der Doppelgänger reicht ihn unverändert an

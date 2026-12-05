@@ -2995,6 +2995,21 @@ export class Reasoner {
     );
   }
 
+  /** Nur die Frage geht zur Suchwortgewinnung an das für Antworten freigegebene Modell. */
+  async suchbegriffe(frage: string, locale: ReasonerLocale, actor: string): Promise<string[]> {
+    const result = await this.runTask(
+      "answer",
+      locale,
+      async (provider) => ({
+        begriffe: (await provider.suchbegriffe?.(frage)) ?? [],
+        demo: provider === this.fallback,
+      }),
+      false,
+      { actor },
+    );
+    return result.begriffe;
+  }
+
   // produkt:20261010:poc-ki-ausfall-weiterarbeiten (PV-03-01): hat der deterministische Ersatz
   // geantwortet, NACHDEM ein Modellversuch gescheitert ist, trägt die Antwort die Klasse dieses
   // Scheiterns. Antwortete ein Modell (auch ein späteres Glied) oder wurde gar keins versucht, bleibt

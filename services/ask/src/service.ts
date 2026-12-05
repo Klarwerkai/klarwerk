@@ -107,6 +107,7 @@ import {
 import { gegenpositionOhneModell } from "./gegenposition-ohne-modell";
 import { getippteAussage } from "./getippte-aussage";
 import {
+  eindeutigeTitelquelle,
   istGastnetzStichwort,
   mehrsprachigeSuchterme,
   semantischeSuchauswahl,
@@ -1481,47 +1482,45 @@ export class AskService {
     // binden ihn nur, wenn die Projektion zur Fassung des Objekts aus der Vorauswahl gehört — sonst
     // käme ein Auszug aus Fassung N+1 an Fassung N (Revision zwischen beiden Lesungen).
     const volltexte = new Map<string, string>();
-    const refs: KnowledgeRef[] = await Promise.all(
-      prefiltered.map(async (ko) => {
-        // JOB 2614 D3 (G27-Anschluss, JOB 1565 Weg A): der DOKUMENTTEXT reist in die Refs — aus der
-        // Suchprojektion, die ihn kanonisch extrahiert und geschnitten hat (`bodyText`,
-        // search-projection.ts:637). Kein zweiter Scanner, kein bodyHtml-Vollload, KEINE neue
-        // Grenze am Aufrufer (1565 §11: „B ohne Messung wäre der Fehler von G27 zum zweiten Mal").
-        // Ohne dieses Feld überlebte ein Nur-Fliesstext-Treffer zwar den Kandidatenweg, fiel aber
-        // am Relevanztor (`refMatchText`) — Pedis „Keine belastbare Grundlage" trotz gefülltem
-        // `body_text`. Sichtbarkeitsregeln unverändert: dropConfidential/validatedOnly liefen
-        // bereits davor, und die Projektion einer hier noch enthaltenen Quelle ist dieselbe
-        // Wahrheit, die auch der Kandidatenweg (`findCandidates`) gelesen hat.
-        const projektion = await this.suchprojektion(ko.id, "suchprojektion", kiBeginn);
-        const text =
-          projektion &&
-          volltextDerFassung(
-            { fassung: projektion.koVersion, text: projektion.bodyText },
-            ko.version,
-          );
-        if (text?.trim()) volltexte.set(ko.id, text);
-        return {
-          id: ko.id,
-          title: ko.title,
-          statement: ko.statement,
-          status: ko.status,
-          trust: ko.trust,
-          // WP-RETEST7 R5 (Pedis Befund): die persistierten Bild-Fußnoten reisen in den Match-/
-          // Kontextpfad mit (captionTexts-Suchfeld — kein bodyHtml-Vollload, kein neuer Scanner).
-          ...(ko.captionTexts?.length ? { captionTexts: ko.captionTexts } : {}),
-          ...(text?.trim() ? { bodyText: text } : {}),
-          // R-1633: nur mit Fragekontext — dann ordnet der Rang an BEIDEN Toren (dieselben Refs).
-          ...(fragekontext
-            ? { geltungsrang: geltungFuerFrage(ko.geltung, fragekontext).rang }
-            : {}),
-          // R-0248: nach Fristende nicht mehr „gesichert" (answerStanding), bis der Verantwortliche
-          // bestätigt. Nur an validierten Quellen gesetzt — ungeprüfte sind ohnehin nicht gesichert.
-          ...(ko.status === "validiert" && haltbarkeitAbgelaufen(ko, jetzt, gelernt)
-            ? { haltbarkeitAbgelaufen: true as const }
-            : {}),
-        };
-      }),
-    );
+    const leseReferenz = async (ko: KnowledgeObject): Promise<KnowledgeRef> => {
+      // JOB 2614 D3 (G27-Anschluss, JOB 1565 Weg A): der DOKUMENTTEXT reist in die Refs — aus der
+      // Suchprojektion, die ihn kanonisch extrahiert und geschnitten hat (`bodyText`,
+      // search-projection.ts:637). Kein zweiter Scanner, kein bodyHtml-Vollload, KEINE neue
+      // Grenze am Aufrufer (1565 §11: „B ohne Messung wäre der Fehler von G27 zum zweiten Mal").
+      // Ohne dieses Feld überlebte ein Nur-Fliesstext-Treffer zwar den Kandidatenweg, fiel aber
+      // am Relevanztor (`refMatchText`) — Pedis „Keine belastbare Grundlage" trotz gefülltem
+      // `body_text`. Sichtbarkeitsregeln unverändert: dropConfidential/validatedOnly liefen
+      // bereits davor, und die Projektion einer hier noch enthaltenen Quelle ist dieselbe
+      // Wahrheit, die auch der Kandidatenweg (`findCandidates`) gelesen hat.
+      const projektion = await this.suchprojektion(ko.id, "suchprojektion", kiBeginn);
+      const text =
+        projektion &&
+        volltextDerFassung(
+          { fassung: projektion.koVersion, text: projektion.bodyText },
+          ko.version,
+        );
+      if (text?.trim()) volltexte.set(ko.id, text);
+      else volltexte.delete(ko.id);
+      return {
+        id: ko.id,
+        title: ko.title,
+        statement: ko.statement,
+        status: ko.status,
+        trust: ko.trust,
+        // WP-RETEST7 R5 (Pedis Befund): die persistierten Bild-Fußnoten reisen in den Match-/
+        // Kontextpfad mit (captionTexts-Suchfeld — kein bodyHtml-Vollload, kein neuer Scanner).
+        ...(ko.captionTexts?.length ? { captionTexts: ko.captionTexts } : {}),
+        ...(text?.trim() ? { bodyText: text } : {}),
+        // R-1633: nur mit Fragekontext — dann ordnet der Rang an BEIDEN Toren (dieselben Refs).
+        ...(fragekontext ? { geltungsrang: geltungFuerFrage(ko.geltung, fragekontext).rang } : {}),
+        // R-0248: nach Fristende nicht mehr „gesichert" (answerStanding), bis der Verantwortliche
+        // bestätigt. Nur an validierten Quellen gesetzt — ungeprüfte sind ohnehin nicht gesichert.
+        ...(ko.status === "validiert" && haltbarkeitAbgelaufen(ko, jetzt, gelernt)
+          ? { haltbarkeitAbgelaufen: true as const }
+          : {}),
+      };
+    };
+    const refs = await Promise.all(prefiltered.map(leseReferenz));
     // SCRUM-360: präzise, status-/trust-bewusste Top-K-Auswahl auf der vorgefilterten Menge (Relevanz-
     // Gate dominiert, validierte/ready bevorzugt). Idempotent zur Vorauswahl: Top-K der vorgefilterten
     // Menge = Top-K, da jeder relevante KO (Token-Überschneidung) bereits im Prefilter enthalten ist.
@@ -1580,11 +1579,80 @@ export class AskService {
       quellenvergleichErlaubt &&
       opts?.zweitmeinung !== true &&
       istGastnetzStichwort(frageImZusammenhang);
+    const titelFund =
+      opts?.validatedOnly &&
+      grundlageSichtbarFuer &&
+      !opts.zweitmeinung &&
+      !prueftext &&
+      !opts.selection &&
+      !stichwortsuche
+        ? eindeutigeTitelquelle(frageImZusammenhang, refs, prefiltered, nurObjekt)
+        : undefined;
+    // Eine weitere relevante Quelle braucht den regulären Vergleich beider Aussagen.
+    const titelquelle = worttreffer.some((ref) => ref.id !== titelFund?.id) ? undefined : titelFund;
+    const woertlicheAuskunft = stichwortsuche || titelquelle !== undefined;
     const bedeutungPruefen =
-      quellenvergleichErlaubt && (stichwortsuche || worttreffer.length === 0);
-    const candidates = bedeutungPruefen
-      ? semantischeSuchauswahl(frageImZusammenhang, refs, prefiltered, nurObjekt, stichwortsuche)
-      : worttreffer;
+      !titelquelle && quellenvergleichErlaubt && (stichwortsuche || worttreffer.length === 0);
+    let candidates = titelquelle
+      ? [titelquelle]
+      : bedeutungPruefen
+        ? semantischeSuchauswahl(
+            frageImZusammenhang,
+            refs,
+            prefiltered,
+            nurObjekt,
+            stichwortsuche ? "stichwort" : "worttreffer",
+          )
+        : worttreffer;
+    if (
+      bedeutungPruefen &&
+      !stichwortsuche &&
+      !candidates.length &&
+      frageterme.length &&
+      nurObjekt !== null &&
+      this.reasoner.publicStatus().tasks.answer
+    ) {
+      const vorLesen = () => this.pruefeKiSperre("vorauswahl", kiBeginn);
+      vorLesen();
+      let nachsuche = await this.koService.kleinerFreigabebestand(DEFAULT_TOP_K, vorLesen);
+      if (nachsuche === undefined) {
+        vorLesen();
+        const begriffe = await this.mitUebertragungssperre(() =>
+          this.reasoner.suchbegriffe(question, locale, actorId),
+        );
+        vorLesen();
+        nachsuche = await this.prefilterCandidates(begriffe, kiBeginn);
+      }
+      const zulaessig = dropConfidential(nachsuche).filter(
+        (ko) =>
+          ko.status === "validiert" &&
+          grundlageSichtbarFuer(ko) &&
+          (nurObjekt === undefined || ko.id === nurObjekt),
+      );
+      const position = new Map(prefiltered.map((ko, i) => [ko.id, i]));
+      const fundstellen = await Promise.all(
+        zulaessig.map((ko) => {
+          const i = position.get(ko.id);
+          const alt = i === undefined ? undefined : prefiltered[i];
+          const ref = i === undefined ? undefined : refs[i];
+          return alt && ref && alt.version === ko.version && alt.rowVersion === ko.rowVersion
+            ? ref
+            : leseReferenz(ko);
+        }),
+      );
+      for (const ko of zulaessig) {
+        const i = position.get(ko.id);
+        if (i === undefined) prefiltered.push(ko);
+        else prefiltered[i] = ko;
+      }
+      candidates = semantischeSuchauswahl(
+        frageImZusammenhang,
+        fundstellen,
+        zulaessig,
+        nurObjekt,
+        "nachsuche",
+      );
+    }
     // R-0284: der Rahmen dieser Suche, aus genau den Werten, die den Weg bestimmt haben.
     const pruefrahmen: AskPruefrahmen = {
       umfang: opts?.validatedOnly ? "validiert" : "nicht_vertraulich",
@@ -1627,7 +1695,7 @@ export class AskService {
       return beide.erste;
     };
     const rawMitLauf = await this.mitUebertragungssperre(async () => {
-      if (stichwortsuche) return themenfundstellen(candidates, locale);
+      if (woertlicheAuskunft) return themenfundstellen(candidates, locale);
       return opts?.retrievalOnly
         ? // JOB 3049: TOR 2, Weg des Add-ins — derselbe Relevanztext wie an Tor 1. Ohne ihn hier
           // wäre genau der Klara-Weg der eine, der die Zusage nicht einlöst.
@@ -1656,7 +1724,7 @@ export class AskService {
     // Laufkennung unten erzeugt ein neues Objekt. Die Gegenposition entsteht nur an einer Antwort
     // des deterministischen Ersatzes und ändert die Rolle daher nicht.
     const antwortRolle: ReferenzRolle | undefined =
-      stichwortsuche || opts?.retrievalOnly
+      woertlicheAuskunft || opts?.retrievalOnly
         ? { anbieter: "deterministic", modell: null, stufe: "deterministic" }
         : antwortRolleVon(rawMitLauf);
     // ANTWORTBELEG (R-0317): die Laufprotokoll-Kennung geht in den Beleg, NICHT an die Antwortfläche.
@@ -1668,7 +1736,7 @@ export class AskService {
     // Add-in-Weg bleibt unberührt. Zusammenführung mit R-0317: die Gegenposition wirkt auf das
     // Ergebnis OHNE Laufkennung — die Kennung reist unverändert über `modelllauf` in den Beleg.
     const gegenposition =
-      stichwortsuche || opts?.retrievalOnly === true
+      woertlicheAuskunft || opts?.retrievalOnly === true
         ? null
         : gegenpositionOhneModell(antwortwegErgebnis, candidates, locale);
     // Ein wörtlicher Rückfall beantwortet eine normale Sachfrage, entscheidet aber keine

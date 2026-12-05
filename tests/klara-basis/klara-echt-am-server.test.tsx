@@ -429,6 +429,26 @@ describe("E1 · K1/K2/K3 — echte KI-Antwort, gespeichert, nach Seitenwechsel, 
 });
 
 describe("E2 · K1 — ohne Modell heisst eine Antwort nie „KI-Antwort“", () => {
+  it("beantwortet die kurze Titelfrage am Fragefeld und verknüpft ihren Beleg", async () => {
+    const { a } = await vorrichtung(true, false);
+    await montiere("/klara-vorschau");
+    await gespraechOeffnen();
+    await einwilligen();
+    const satz = "Die Probezeit beträgt sechs Monate.";
+    const artikel = await eintragMitOriginal(a.app, a.admin, {
+      titel: "Probezeit",
+      kernaussage: satz,
+      originaltext: satz,
+      quelle: { label: "Personalhandbuch", excerpt: satz },
+    });
+    await fragen("Was ist die Probezeit?");
+    const antwort = await bisAntwort();
+    expect(antwort.textContent).toContain(satz);
+    expect(antwort.querySelector('[data-testid="klara-quelle"]')?.getAttribute("data-ko")).toBe(
+      artikel.koId,
+    );
+    expect(draht.lage.generierungen).toBe(0);
+  });
   it("ohne Modell: Hinweis vorab, Antwort als „Ohne KI“ gekennzeichnet, kein Modellaufruf", async () => {
     const { a, leser } = await vorrichtung(true, false);
     await montiere("/klara-vorschau");

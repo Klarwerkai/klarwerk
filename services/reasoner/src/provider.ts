@@ -197,6 +197,7 @@ export interface ReasonerProvider {
     context: readonly KnowledgeRef[],
     locale?: ReasonerLocale,
   ): Promise<AnswerResult>;
+  suchbegriffe?(frage: string): Promise<string[]>;
   // SCRUM-426: Public-KI-Anreicherung — bewusst NICHT quellengebunden (Modell-Weltwissen).
   // NUR das echte Modell implementiert das; der deterministische Fallback bewusst NICHT
   // (er kann kein externes Wissen beisteuern). Ergebnis ist immer extern/ungeprüft.

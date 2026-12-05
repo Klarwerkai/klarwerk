@@ -34,6 +34,7 @@ async function aufbau(textA = "Ab 5 bar schließen [1].", textB = "Ab 7 bar schl
     type: "best_practice",
     category: "Anlage 1",
     author: "anna",
+    confidentiality: "intern",
     conditions: ["Anlage unter 40 Grad"],
   });
   await koService.setValidationState(ventil.id, { trust: 90, status: "validiert" });

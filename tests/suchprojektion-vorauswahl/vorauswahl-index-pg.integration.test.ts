@@ -106,7 +106,8 @@ describe("Suchprojektion · R-1134 — die Vorauswahl gegen echtes PostgreSQL", 
     await repo.insert(objekt("kategorie", { category: "Zielkategorie" }));
     await repo.insert(objekt("schlagwort", { tags: ["Zielschlagwort"] }));
     await repo.insert(objekt("ohne-meta", { title: "Zielinhalt im Titel" }));
-    await repo.insert(objekt("versioniert", { version: 2 }));
+    await repo.insert({ ...objekt("versioniert", { version: 2 }), status: "validiert" });
+    await repo.insert({ ...objekt("freigegeben", {}), status: "validiert" });
 
     const { readiness } = await ko.activateSearchProjectionV2();
     expect(readiness.alle, readiness.befunde.join("; ")).toBe(true);
@@ -144,6 +145,18 @@ describe("Suchprojektion · R-1134 — die Vorauswahl gegen echtes PostgreSQL", 
   afterAll(async () => {
     await pool?.end();
     await pg?.abraeumen();
+  });
+
+  it("liefert für die semantische Nachsuche nur aktuelle Freigaben und meldet den Überlauf", async () => {
+    const repo = new PgKoRepo(pool);
+    const projections = new PgKoSearchProjectionRepo(pool);
+    const ko = new KoService({ repo, searchProjections: projections });
+    const stand = await ko.kleinerFreigabebestand(2, () => {});
+    expect(stand?.map((k) => [k.id, k.version]).sort()).toEqual([
+      ["freigegeben", 1],
+      ["versioniert", 2],
+    ]);
+    expect(await ko.kleinerFreigabebestand(1, () => {})).toBeUndefined();
   });
 
   // WAS DIE MESSUNG FRAGT: KANN die Anweisung die Trigramm-Indizes nutzen? Bei ~300 Zeilen hält der

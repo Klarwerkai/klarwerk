@@ -447,6 +447,9 @@ export interface KoSearchProjectionRepo {
    * (`sichtbareFuer`, G-SHADOW: `oldAllowed ∧ newAllowed`).
    */
   findActive(query: KoSearchQuery, trim?: KoSichtbarkeitstrim): Promise<KoSearchHit[]>;
+
+  /** Aktuelle freigegebene Fassungen. Die Grenze greift vor dem Lesen der Quelltexte. */
+  freigegebeneSuchfassungen(limit: number, vorLesen: () => void): Promise<Map<string, number>>;
   /**
    * DIE EINZIGE AUTORITATIVE QUELLE fuer aktive Projektionsfassung und Readiness (04 §1).
    * Fehlt die Zeile, ist die Antwort `UNINITIALIZED` — fail-closed, nie geraten.
@@ -741,6 +744,35 @@ export class InMemoryKoSearchProjectionRepo implements KoSearchProjectionRepo {
         .filter((p) => p.koId === koId)
         .sort((a, b) => a.koVersion - b.koVersion),
     );
+  }
+
+  async freigegebeneSuchfassungen(
+    limit: number,
+    vorLesen: () => void,
+  ): Promise<Map<string, number>> {
+    const { fassung, generation } = freigegebeneProjektion(await this.controlState());
+    const ids = new Map<string, number>();
+    for (const p of this.items.values()) {
+      if (
+        p.projectionVersion !== fassung ||
+        (generation !== null &&
+          this.generationen.get(schluessel(p.koId, p.koVersion)) !== generation)
+      )
+        continue;
+      vorLesen();
+      const ko = await this.kos.findById(p.koId);
+      if (
+        ko?.status !== "validiert" ||
+        ko.version !== p.koVersion ||
+        ko.deletedAt ||
+        ko.mergedInto ||
+        ko.geschlossen
+      )
+        continue;
+      ids.set(ko.id, ko.version);
+      if (ids.size >= limit) break;
+    }
+    return ids;
   }
 
   async findActive(query: KoSearchQuery, trim?: KoSichtbarkeitstrim): Promise<KoSearchHit[]> {

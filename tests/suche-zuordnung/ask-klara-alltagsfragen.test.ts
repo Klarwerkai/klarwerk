@@ -1,0 +1,291 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { assembleServices, buildApp, inMemoryRepos } from "../../services/app/src/build-app";
+import { mitKiFreigabe } from "../../services/reasoner/src/testhelfer-ki-freigabe";
+
+const transport = vi.hoisted(() => vi.fn(async (_system: string, _frage: string) => ""));
+const verbindung = vi.hoisted(() => ({ aktiv: true }));
+vi.mock("../../services/reasoner", async (original) => ({
+  ...(await original<typeof import("../../services/reasoner")>()),
+  createCappedCloudClientFromEnv: () => ({
+    openai: verbindung.aktiv ? { name: "cloud:openai:test", complete: transport } : undefined,
+    gruende: {},
+  }),
+  createCappedLocalClientFromEnv: () => undefined,
+}));
+
+const personal = [
+  [
+    "de",
+    "Probezeit",
+    "Die Probezeit beträgt sechs Monate.",
+    "Was ist die Probezeit?",
+    "Wie lange dauert die Probezeit?",
+  ],
+  [
+    "en",
+    "Probation period",
+    "The probation period is six months.",
+    "What is the probation period?",
+    "How long is the probation period?",
+  ],
+  [
+    "nl",
+    "Proeftijd",
+    "De proeftijd is zes maanden.",
+    "Wat is de proeftijd?",
+    "Hoe lang is de proeftijd?",
+  ],
+] as const;
+const brille = "Nordkai – Schutzbrille in der Schleiferei";
+const vorschrift =
+  "In der Schleiferei am Nordkai ist beim Arbeiten an den Maschinen eine Schutzbrille zu tragen.";
+const bahn = "Für den Arbeitsweg stellt die Firma eine Monatskarte für die Bahn bereit.";
+const umschreibungen = [
+  ["de", "Muss ich am Nordkai beim Schleifen meine Augen schützen?"],
+  ["de", "Muss ich beim Schleifen meine Augen schützen?"],
+  ["en", "Is eye protection required in the grinding shop at Nordkai?"],
+  ["en", "Is eye protection required in the grinding shop?"],
+  ["nl", "Moet je in de slijperij van Nordkai oogbescherming dragen?"],
+  ["nl", "Moet je in de slijperij oogbescherming dragen?"],
+] as const;
+
+async function aufbau(modell: boolean, fuellbestand: number) {
+  verbindung.aktiv = modell;
+  const s = assembleServices(inMemoryRepos());
+  const app = buildApp(s);
+  const password = "Testkonto-Abnahme-810!";
+  const admin = await s.auth.register({
+    name: "Freigabe",
+    email: "freigabe@example.test",
+    password,
+  });
+  const autorToken = await s.auth.login({ email: "freigabe@example.test", password });
+  const angelegt = await app.inject({
+    method: "POST",
+    url: "/api/users",
+    headers: { authorization: `Bearer ${autorToken.token}` },
+    payload: { name: "Leserin", email: "lesen@example.test", password, role: "viewer" },
+  });
+  expect(angelegt.statusCode, angelegt.body).toBe(201);
+  const leserToken = await s.auth.login({ email: "lesen@example.test", password });
+  const headers = { authorization: `Bearer ${leserToken.token}` };
+  if (modell) await s.reasoner.setTaskConfig(mitKiFreigabe({ global: "openai", perTask: {} }));
+  async function artikel(title: string, statement: string, freigabe = true, vertraulich = false) {
+    const ko = await s.ko.create({
+      title,
+      statement,
+      category: "Betrieb",
+      type: "best_practice",
+      author: admin.id,
+      confidentiality: vertraulich ? "vertraulich" : "intern",
+    });
+    if (freigabe) await s.validation.adminValidate(ko.id, admin.id, { erwarteteFassung: 1 });
+    return ko.id;
+  }
+  const ids = new Map<string, string>();
+  for (const [, titel, satz] of personal) ids.set(titel, await artikel(titel, satz));
+  ids.set(brille, await artikel(brille, vorschrift));
+  ids.set("Fahrkarte", await artikel("Fahrkarte", bahn));
+  await artikel(
+    "Nordkai – Gast-WLAN",
+    "Am Nordkai darf das Gast-WLAN keinen Zugang zum internen Mitarbeiternetz bieten.",
+  );
+  for (let i = 0; i < fuellbestand; i++)
+    await artikel(`Briefpost ${i}`, "Briefpost wird morgens abgeholt.");
+  await artikel("Schutzbrille im ENTWURF", "Entwurfsmerkmal", false);
+  await artikel("Schutzbrille VERTRAULICH", "Vertraulichkeitsmerkmal", true, true);
+  const privat = await artikel("Schutzbrille PRIVAT", "Raumkennzeichen");
+  const raum = await app.inject({
+    method: "POST",
+    url: "/api/spaces",
+    headers: { authorization: `Bearer ${autorToken.token}` },
+    payload: {
+      name: "Interne Entwicklung",
+      zweck: "Entwürfe",
+      verantwortlich: admin.id,
+      zugang: "mitglieder",
+      mitglieder: [],
+      ansichten: [],
+    },
+  });
+  expect(raum.statusCode, raum.body).toBe(201);
+  await s.ko.setLeadingSpace(privat, raum.json().id, admin.id, null);
+  expect((await app.inject({ url: `/api/kos/${privat}`, headers })).statusCode).toBe(404);
+  const fragen = async (question: string, locale: string, nurLesen = false) => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/ask",
+      headers,
+      payload: {
+        question,
+        locale,
+        ...(nurLesen ? { mode: "retrieval-only" } : { getippteAussagePruefen: true }),
+      },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json();
+  };
+  return { app, ids, fragen, artikel };
+}
+
+describe("Ask Klara – eindeutige Titel ohne Modell", () => {
+  let probe: Awaited<ReturnType<typeof aufbau>>;
+  beforeAll(async () => {
+    probe = await aufbau(false, 0);
+  });
+  afterAll(() => probe?.app.close());
+  beforeEach(() => {
+    transport.mockReset();
+  });
+  it.each(personal)(
+    "liefert in %s den Wortlaut und die richtige Fassung",
+    async (locale, titel, satz, allgemein, dauer) => {
+      const id = probe.ids.get(titel) ?? "";
+      for (const nurLesen of [false, true]) {
+        for (const frage of [allgemein, dauer]) {
+          const aus = await probe.fragen(frage, locale, nurLesen);
+          expect(aus.result).toMatchObject({ answered: true, answer: satz, citedSources: [id] });
+          expect(aus.quellenStand).toEqual({ [id]: 1 });
+        }
+      }
+      expect(transport).not.toHaveBeenCalled();
+    },
+  );
+  it("verwechselt die Dauer nicht mit einer unbelegten Ausnahme oder dem Termin einer anderen Sache", async () => {
+    await probe.artikel(
+      "Einarbeitung",
+      "Die Personalabteilung prüft die Unterlagen nach drei Monaten.",
+    );
+    for (const frage of [
+      "Wie lange dauert die Einarbeitung?",
+      "Kann man die Probezeit verlängern?",
+    ]) {
+      expect((await probe.fragen(frage, "de")).result).toMatchObject({
+        answered: false,
+        citedSources: [],
+      });
+    }
+    expect(transport).not.toHaveBeenCalled();
+  });
+  it("der genaue Titel öffnet keine Quelle aus einem fremden Arbeitsraum", async () => {
+    for (const nurLesen of [false, true]) {
+      const aus = await probe.fragen("Was ist die Schutzbrille PRIVAT?", "de", nurLesen);
+      expect(aus.result).toMatchObject({ answered: false, citedSources: [] });
+      expect(aus.quellenStand).toEqual({});
+    }
+    expect(transport).not.toHaveBeenCalled();
+  });
+  it("nennt beide Freigaben, wenn eine weitere relevante Quelle abweicht", async () => {
+    const erste = await probe.artikel("Abgabe Frist", "Die Abgabe erfolgt am Montag.");
+    const zweite = await probe.artikel(
+      "Abgabe Frist Sondertarif",
+      "Die Abgabe erfolgt am Dienstag.",
+    );
+    const aus = await probe.fragen("Was ist die Abgabe Frist?", "de");
+    expect(aus.result.knowledgeClass).toBe("ungeprueft");
+    expect(new Set(aus.result.citedSources)).toEqual(new Set([erste, zweite]));
+  });
+});
+
+describe.each([0, 20])(
+  "Ask Klara – Quellenauswahl mit %i zusätzlichen Artikeln",
+  (fuellbestand) => {
+    let probe: Awaited<ReturnType<typeof aufbau>>;
+    beforeAll(async () => {
+      probe = await aufbau(true, fuellbestand);
+    });
+    afterAll(() => probe?.app.close());
+    beforeEach(() => {
+      transport.mockReset();
+    });
+
+    it.each(umschreibungen)("%s / %s", async (locale, frage) => {
+      transport.mockImplementation(async (_system, input) => {
+        if (input === frage)
+          return JSON.stringify({
+            terms: [
+              "goggles",
+              "Schutzbrille",
+              "veiligheidsbril",
+              "grinding",
+              "Schleiferei",
+              "slijperij",
+            ],
+          });
+        const quelle = input.split("\n").find((zeile) => zeile.endsWith(`| ${vorschrift}`));
+        const stelle = quelle?.split(" | ")[0];
+        return JSON.stringify({
+          stellen: stelle ? [stelle] : [],
+          bedingungen: frage.includes("beim Schleifen")
+            ? [{ frage: "beim Schleifen", beleg: "beim Arbeiten an den Maschinen" }]
+            : [],
+        });
+      });
+      const id = probe.ids.get(brille) ?? "";
+      const aus = await probe.fragen(frage, locale);
+      expect(aus.result).toMatchObject({ answered: true, citedSources: [id] });
+      expect(aus.result.answer).toContain(vorschrift);
+      expect(aus.quellenStand[id]).toBe(1);
+      expect(transport.mock.calls).toHaveLength(fuellbestand ? 2 : 1);
+      for (const [, eingabe] of transport.mock.calls) {
+        expect(eingabe).not.toMatch(
+          /Raumkennzeichen|VERTRAULICH|Vertraulichkeitsmerkmal|ENTWURF|Entwurfsmerkmal|PRIVAT/u,
+        );
+      }
+    });
+    it("eine unbelegte Frage bleibt eine Wissenslücke", async () => {
+      transport.mockImplementation(async (_system, input) =>
+        JSON.stringify(
+          input.includes("S1.1 |")
+            ? { stellen: [], bedingungen: [] }
+            : { terms: ["ferry", "fähre", "veerboot"] },
+        ),
+      );
+      const aus = await probe.fragen("What time does the last ferry leave?", "en");
+      expect(aus.result).toMatchObject({ answered: false, answer: null, citedSources: [] });
+      expect(aus.quellenStand).toEqual({});
+    });
+    it("findet ebenso einen anderssprachigen Beleg aus einem weiteren Fachgebiet", async () => {
+      const frage = "Can I commute by rail at company expense?";
+      transport.mockImplementation(async (_system, input) => {
+        if (input === frage)
+          return JSON.stringify({ terms: ["commute", "Fahrkarte", "trein", "Monatskarte"] });
+        const stelle = input
+          .split("\n")
+          .find((zeile) => zeile.endsWith(`| ${bahn}`))
+          ?.split(" | ")[0];
+        return JSON.stringify({ stellen: stelle ? [stelle] : [], bedingungen: [] });
+      });
+      const aus = await probe.fragen(frage, "en");
+      expect(aus.result).toMatchObject({
+        answered: true,
+        citedSources: [probe.ids.get("Fahrkarte")],
+      });
+      expect(aus.result.answer).toContain(bahn);
+    });
+    it("die Pflicht beim Schleifen belegt keine Ausnahme während der Wartung", async () => {
+      const frage = "May we waive eye protection during maintenance in the grinding shop?";
+      transport.mockImplementation(async (_system, input) => {
+        if (input === frage)
+          return JSON.stringify({ terms: ["Schutzbrille", "grinding", "slijperij"] });
+        const stelle = input
+          .split("\n")
+          .find((zeile) => zeile.endsWith(`| ${vorschrift}`))
+          ?.split(" | ")[0];
+        return JSON.stringify({ stellen: stelle ? [stelle] : [], bedingungen: [] });
+      });
+      const aus = await probe.fragen(frage, "en");
+      expect(transport.mock.calls.some(([, input]) => input.includes(vorschrift))).toBe(true);
+      expect(aus.result).toMatchObject({ answered: false, answer: null, citedSources: [] });
+    });
+    it("der reine Leseweg sendet auch bei laufendem Modell keine Umschreibung", async () => {
+      const aus = await probe.fragen(
+        "Is eye protection required in the grinding shop?",
+        "en",
+        true,
+      );
+      expect(aus.result).toMatchObject({ answered: false, citedSources: [] });
+      expect(transport).not.toHaveBeenCalled();
+    });
+  },
+);
