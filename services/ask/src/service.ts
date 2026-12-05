@@ -106,6 +106,7 @@ import {
 } from "./gap-vorgang";
 import { gegenpositionOhneModell } from "./gegenposition-ohne-modell";
 import { getippteAussage } from "./getippte-aussage";
+import { klaraLesefassungHash } from "./lesefassung";
 import {
   eindeutigeTitelquelle,
   istGastnetzStichwort,
@@ -1598,7 +1599,7 @@ export class AskService {
     // Eine weitere relevante Quelle braucht den regulären Vergleich beider Aussagen.
     const titelquelle = worttreffer.some((ref) => ref.id !== titelFund?.id) ? undefined : titelFund;
     const woertlicheAuskunft = stichwortsuche || titelquelle !== undefined;
-    const bedeutungPruefen =
+    let bedeutungPruefen =
       !titelquelle && quellenvergleichErlaubt && (stichwortsuche || worttreffer.length === 0);
     let candidates = titelquelle
       ? [titelquelle]
@@ -1615,7 +1616,8 @@ export class AskService {
     // den Fragenden sichtbaren Originalen; ein in der Frage genannter Name zählt dabei neben
     // Thema und Übersetzungen mit, statt von ihnen aus dem Deckel verdrängt zu werden.
     const nachsucheMoeglich =
-      bedeutungPruefen &&
+      !titelquelle &&
+      quellenvergleichErlaubt &&
       !stichwortsuche &&
       frageterme.length > 0 &&
       nurObjekt !== null &&
@@ -1685,7 +1687,8 @@ export class AskService {
         "nachsuche",
       );
     };
-    if (nachsucheMoeglich && !candidates.length) candidates = await nachsuchen();
+    if (nachsucheMoeglich && bedeutungPruefen && !candidates.length)
+      candidates = await nachsuchen();
     // R-0284: der Rahmen dieser Suche, aus genau den Werten, die den Weg bestimmt haben.
     const pruefrahmen: AskPruefrahmen = {
       umfang: opts?.validatedOnly ? "validiert" : "nicht_vertraulich",
@@ -1734,6 +1737,12 @@ export class AskService {
       opts?.titelfrageMitModell === true &&
       quellenvergleichErlaubt &&
       this.reasoner.publicStatus().tasks.answer;
+    // Auf demselben Modellaufruf darf das Modell die gewählten Originalsätze zusätzlich in der
+    // Fragesprache wiedergeben – nur mit dem Opt-in der nativen Frage und nie bei Vertraulichem.
+    const quellenauftrag =
+      opts?.titelfrageMitModell === true && !kontextVertraulich
+        ? ("quellenfrage_lesefassung" as const)
+        : ("quellenfrage" as const);
     const antwortweg = async (): Promise<AnswerResult> => {
       if (titelquelle && titelAmModell) {
         const ausModell = await antworte(
@@ -1744,7 +1753,7 @@ export class AskService {
           { actor: actorId },
           relevanz,
           undefined,
-          "quellenfrage",
+          quellenauftrag,
         );
         if (
           ausModell.answered &&
@@ -1774,16 +1783,18 @@ export class AskService {
             // Providers — NICHT in den Modellprompt; der baut unverändert auf `question` auf.
             relevanz,
             prueftext,
-            ...(bedeutungPruefen ? (["quellenfrage"] as const) : []),
+            ...(bedeutungPruefen ? ([quellenauftrag] as const) : []),
           );
     };
     let rawMitLauf = await this.mitUebertragungssperre(antwortweg);
-    // Eine teilweise passende Wortauswahl kann die tragende Quelle verdeckt haben. Genau eine
-    // Nachsuche darf eine andere Auswahl vorlegen; geprüft wird sie auf demselben Antwortweg.
+    // Eine teilweise passende Wortauswahl kann die tragende Quelle verdeckt haben – auch dann,
+    // wenn gewöhnliche Worttreffer den Bedeutungsvergleich gar nicht erst ausgelöst haben. Genau
+    // eine Nachsuche darf eine Auswahl vorlegen; belegt wird nur mit wörtlichen Originalstellen.
     if (!rawMitLauf.answered && nachsucheMoeglich && !nachgesucht && opts?.zweitmeinung !== true) {
       const vorgelegt = new Set(candidates.map((ref) => ref.id));
       const weitere = await nachsuchen();
-      if (weitere.some((ref) => !vorgelegt.has(ref.id))) {
+      if (weitere.length && (!bedeutungPruefen || weitere.some((ref) => !vorgelegt.has(ref.id)))) {
+        bedeutungPruefen = true;
         candidates = weitere;
         pruefrahmen.verglichen = candidates.length;
         this.pruefeKiSperre("antwortweg", kiBeginn);
@@ -1802,7 +1813,11 @@ export class AskService {
         : antwortRolleVon(rawMitLauf);
     // ANTWORTBELEG (R-0317): die Laufprotokoll-Kennung geht in den Beleg, NICHT an die Antwortfläche.
     // Sie wird hier abgetrennt, damit alles Weitere (Antwort, Wissenslücke, Ausgabe) feldgleich bleibt.
-    const { modelRunId: modelllauf, ...antwortwegErgebnis } = rawMitLauf;
+    const {
+      modelRunId: modelllauf,
+      lesefassung: lesefassungAusModell,
+      ...antwortwegErgebnis
+    } = rawMitLauf;
     // P05-AC08 (B-02/B-05): ohne Modell keine Widerspruchsprüfung — trägt eine weitere bestätigte
     // Quelle derselben Auswahl einen anderen Wortlaut, wird nicht still gewählt, sondern beide
     // genannt und gezielt nach dem Geltungsfall gefragt (Regel und Grenzen im Modul). Der wörtliche
@@ -1902,7 +1917,23 @@ export class AskService {
         abschnitte: zugeschnitten.abschnitte,
       };
     }
-    const result = { ...resultCore, answer: zugeschnittenerText, captionSources };
+    // Die Lesefassung gilt nur neben genau der Originalantwort, zu der sie entstand: belegt,
+    // unverändert nach Rückfall, Gegenposition und Zuschnitt, und nur mit dem Opt-in.
+    const lesefassung =
+      opts?.titelfrageMitModell === true &&
+      lesefassungAusModell?.sprache === locale &&
+      resultCore.answered &&
+      resultCore.citedSources.length > 0 &&
+      zugeschnittenerText !== null &&
+      zugeschnittenerText === rawMitLauf.answer
+        ? lesefassungAusModell
+        : undefined;
+    const result = {
+      ...resultCore,
+      answer: zugeschnittenerText,
+      captionSources,
+      ...(lesefassung ? { lesefassung } : {}),
+    };
     const zuschnittFeld: { antwortZuschnitt?: AskAntwortZuschnitt } = antwortZuschnitt
       ? { antwortZuschnitt }
       : {};
@@ -2001,6 +2032,9 @@ export class AskService {
       kiBeginn,
       modelllauf,
       result.answer === rawMitLauf.answer ? antwortRolle : undefined,
+      lesefassung && result.answer !== null
+        ? klaraLesefassungHash(result.answer, lesefassung.sprache, lesefassung.text)
+        : undefined,
     );
     // REF-01: die Aussage-zu-Passagen-Bindung. Grundlage ist der VOLLSTÄNDIG AUSGELIEFERTE Text —
     // samt der Wörterbucherklärungen des Zuschnitts. Sie sind Teil der Antwort; was keine Fundstelle
@@ -2513,6 +2547,7 @@ export class AskService {
     // auf dem Retrieval-Weg ohne Modelllauf und ohne verdrahtetes Laufprotokoll.
     modelllauf: string | undefined,
     antwortRolle: ReferenzRolle | undefined,
+    lesefassungHash?: string,
   ): Promise<string | null> {
     const repo = this.answerSnapshots;
     if (!repo) {
@@ -2667,6 +2702,7 @@ export class AskService {
         // Der Aufrufer sagt jetzt, was er ist (`aufruferAus`, oben). Diese Stelle entscheidet
         // nichts mehr — sie schreibt nieder.
         owner: aufrufer,
+        ...(lesefassungHash ? { lesefassungHash } : {}),
       });
       // D5 (Runde 3, Bens Befund): zwischen den beiden Schreibaufrufen liegt ein Warten. Wurde
       // inzwischen abgeschaltet, wird der Beleg nicht fortgeschrieben.

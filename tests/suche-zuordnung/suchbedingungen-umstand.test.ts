@@ -58,6 +58,21 @@ describe("Umstand der Frage am zitierten Originalsatz", () => {
     ],
     ["Is eye protection required in the grinding shop at Nordkai?", []],
     ["Moet je in de slijperij van Nordkai oogbescherming dragen?", []],
+    // Unbrauchbare Zusatzangaben des Modells nehmen dem zitierten Satz nichts weg.
+    ["Muss ich beim Schleifen meine Augen schützen?", "keine Liste"],
+    ["Muss ich beim Schleifen meine Augen schützen?", [null, { frage: 1 }]],
+    [
+      "Muss ich beim Schleifen meine Augen schützen?",
+      [{ frage: "meine Augen schützen", beleg: "Augenschutz ist Pflicht" }],
+    ],
+    [
+      "Muss ich beim Schleifen meine Augen schützen?",
+      [{ frage: "when grinding", beleg: "beim Arbeiten an den Maschinen" }],
+    ],
+    [
+      "Muss ich am Nordkai beim Schleifen meine Augen schützen?",
+      [{ frage: "am Nordkai", beleg: "at the Nordkai site" }],
+    ],
   ])("belegt: %s", (frage, bindungen) => {
     expect(sindSuchbedingungenBelegt(frage, [vorschrift], bindungen)).toBe(true);
   });
@@ -105,7 +120,13 @@ describe("Umstand der Frage am zitierten Originalsatz", () => {
       "May we waive eye protection during maintenance in the grinding shop?",
       behauptet("during maintenance"),
     ],
-    ["Muss ich beim Schleifen meine Augen schützen?", "keine Liste"],
+    // Eine gültige Bindung für einen anderen Satzteil deckt den Umstand nicht mit.
+    [
+      "Muss ich beim Reinigen meine Augen schützen?",
+      [{ frage: "meine Augen schützen", beleg: "eine Schutzbrille zu tragen" }],
+    ],
+    ["Muss ich beim Reinigen meine Augen schützen?", [{ frage: "beim Reinigen", beleg: "frei" }]],
+    ["Muss ich beim Reinigen meine Augen schützen?", "keine Liste"],
   ])("nicht belegt: %s", (frage, bindungen) => {
     expect(sindSuchbedingungenBelegt(frage, [vorschrift], bindungen)).toBe(false);
   });
@@ -173,4 +194,146 @@ describe("Ein einzelner Standortname bindet die Quelle", () => {
   ])("ein anderer Ort am selben Standort erhält sie nicht (%s)", async (frage) => {
     for (const ref of [quelle, nurImTitel]) expect(await frageAn(frage, ref)).toBe(false);
   });
+});
+
+describe("Eine Einschränkung der Regel steht im gezeigten Originalsatz", () => {
+  const allgemein = "Is eye protection required in the grinding shop?";
+  const bedingung = "Nur beim Arbeiten an den Maschinen in der Schleiferei am Nordkai.";
+
+  it.each([
+    [
+      "nur im einschränkenden Titel",
+      {
+        ...quelle,
+        title: "Nur Nordkai − Schleiferei",
+        statement: "Beim Arbeiten an den Maschinen ist eine Schutzbrille zu tragen.",
+      },
+    ],
+    [
+      "nur in den Bedingungen",
+      {
+        ...quelle,
+        title: "Augenschutz",
+        statement: "Eine Schutzbrille ist zu tragen.",
+        suchAuflagen: [bedingung],
+        suchBedingungen: [bedingung],
+      },
+    ],
+  ] satisfies [string, KnowledgeRef][])("%s: der verkürzte Satz ist kein Beleg", async (_, ref) => {
+    expect(await frageAn(allgemein, ref)).toBe(false);
+  });
+
+  it.each([
+    ["trägt ihren Geltungsbereich im Satz", quelle],
+    ["wiederholt ihre Bedingung im Satz", { ...quelle, suchBedingungen: [bedingung] }],
+    [
+      "nennt den Bereich des einschränkenden Titels im Satz",
+      { ...quelle, title: "Nur Nordkai − Schleiferei" },
+    ],
+    [
+      "hat nur eine Maßnahme als weiteren Hinweis",
+      { ...quelle, suchAuflagen: ["Beschädigte Brillen beim Vorarbeiter tauschen."] },
+    ],
+  ] satisfies [string, KnowledgeRef][])("die Vorschrift bleibt Beleg: %s", async (_, ref) => {
+    expect(await frageAn(allgemein, ref)).toBe(true);
+    expect(await frageAn("Is eye protection required in the grinding shop at Nordkai?", ref)).toBe(
+      true,
+    );
+  });
+});
+
+describe("Lesefassung: nur eine treue Wiedergabe", () => {
+  const lesen = async (
+    frage: string,
+    sprache: "de" | "en" | "nl",
+    text: string | undefined,
+    ref: KnowledgeRef = quelle,
+  ) => {
+    const modell = new ModelProvider({
+      name: "test",
+      complete: async () =>
+        JSON.stringify({
+          stellen: ["S1.1"],
+          bedingungen: [],
+          ...(text === undefined ? {} : { lesefassung: { "S1.1": text } }),
+        }),
+    });
+    const ergebnis = await modell.answer(
+      frage,
+      [ref],
+      sprache,
+      false,
+      undefined,
+      undefined,
+      "quellenfrage_lesefassung",
+    );
+    return { beantwortet: ergebnis.answered, text: ergebnis.lesefassung?.text };
+  };
+  const nl = "Moet je in de slijperij van Nordkai oogbescherming dragen?";
+  const treu =
+    "Bij het werken aan de machines in de slijperij op Nordkai is het dragen van een veiligheidsbril verplicht.";
+
+  it("eine treue Wiedergabe wird angezeigt", async () => {
+    expect(await lesen(nl, "nl", treu)).toEqual({ beantwortet: true, text: `${treu} [1]` });
+  });
+
+  it.each([
+    ["ohne den Standortnamen", treu.replace(" op Nordkai", "")],
+    ["mit Verbot statt Pflicht", treu.replace("verplicht", "verboden")],
+    ["mit verneinter Pflicht", treu.replace("verplicht", "niet verplicht")],
+  ])("%s entfällt nur die Lesefassung, nicht die Antwort", async (_, text) => {
+    expect(await lesen(nl, "nl", text)).toEqual({ beantwortet: true, text: undefined });
+  });
+
+  it.each([
+    ["en", "Is eye protection required in the grinding shop at Nordkai?", "No eye protection."],
+    ["en", "Is eye protection required in the grinding shop at Nordkai?", "Goggles are worn."],
+  ] as const)("auch auf %s: %s → %s", async (sprache, frage, text) => {
+    expect(await lesen(frage, sprache, text)).toEqual({ beantwortet: true, text: undefined });
+  });
+
+  // Die Frage nennt keinen Standort; Titelkopf und „am Nordkai“ im Original weisen ihn aus.
+  it.each([
+    [
+      "nl",
+      "Moet je in de slijperij oogbescherming dragen?",
+      treu,
+      "Bij het werken aan de machines in de slijperij is het dragen van een veiligheidsbril verplicht.",
+    ],
+    [
+      "en",
+      "Is eye protection required in the grinding shop?",
+      "Safety glasses are mandatory in the grinding shop at Nordkai when working at the machines.",
+      "Safety glasses are mandatory in the grinding shop when working at the machines.",
+    ],
+  ] as const)(
+    "der Standort der Quelle gehört in die Lesefassung, auch ungefragt (%s)",
+    async (sprache, frage, vollstaendig, ohneOrt) => {
+      expect(await lesen(frage, sprache, vollstaendig)).toEqual({
+        beantwortet: true,
+        text: `${vollstaendig} [1]`,
+      });
+      expect(await lesen(frage, sprache, ohneOrt)).toEqual({ beantwortet: true, text: undefined });
+    },
+  );
+
+  it.each([
+    ["de", quelle, "Muss ich am Nordkai beim Schleifen meine Augen schützen?"],
+    ["en", englisch, "Is eye protection required in the grinding shop at Nordkai?"],
+    ["nl", niederlaendisch, nl],
+  ] as const)(
+    "ein Original in der Fragesprache (%s) ist seine eigene Lesefassung",
+    async (sprache, ref, frage) => {
+      const original = `${ref.statement} [1]`;
+      const verdreht = ref.statement.replace(/ist|is /u, (wort) => `${wort.trim()} NIET `);
+      expect(await lesen(frage, sprache, verdreht, ref)).toEqual({
+        beantwortet: true,
+        text: original,
+      });
+      expect(await lesen(frage, sprache, undefined, ref)).toEqual({
+        beantwortet: true,
+        text: original,
+      });
+    },
+  );
 });

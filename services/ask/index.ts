@@ -1,5 +1,6 @@
 // Öffentliche API des Moduls ask.
 export { AskService, GESPRAECHSFADEN_MAX_FRAGEN } from "./src/service";
+export { klaraLesefassungHash } from "./src/lesefassung";
 export type {
   AskAntwortZuschnitt,
   AskServiceDeps,

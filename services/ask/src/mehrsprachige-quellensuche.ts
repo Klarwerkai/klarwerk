@@ -206,7 +206,11 @@ export function semantischeSuchauswahl(
       return [];
     }
     zeichen += umfang;
-    auswahl.push({ ...ref, ...(auflagen.length ? { suchAuflagen: auflagen } : {}) });
+    auswahl.push({
+      ...ref,
+      ...(auflagen.length ? { suchAuflagen: auflagen } : {}),
+      ...(ko.conditions.length ? { suchBedingungen: ko.conditions } : {}),
+    });
     if (auswahl.length === DEFAULT_TOP_K) break;
   }
   return auswahl;

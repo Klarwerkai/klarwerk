@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool } from "pg";
-import { type AnswerSnapshotRepo, gehoertNutzer } from "../../ask";
+import { type AnswerSnapshotRepo, gehoertNutzer, klaraLesefassungHash } from "../../ask";
 import { antwortLesefassung } from "./antwort-lesefassung";
 import type { KiAuftragEintrag } from "./ki-arbeitsbegleitung";
 import {
@@ -435,6 +435,7 @@ export class KlaraGespraechFehler extends Error {
 
 export interface KlaraNachrichtEingabe {
   lesesprache?: unknown;
+  modellLesetext?: unknown;
   von?: unknown;
   modus?: unknown;
   text?: unknown;
@@ -816,6 +817,7 @@ export class KlaraGespraechDienst {
       : null;
     const grund = modus === "fehler" ? wahlweiseText(eingabe.grund, 40, "grund") : null;
     let antwortId: string | null = null;
+    let lesefassungHash: string | undefined;
     if (mitAntwort) {
       const kennung = kurzerText(eingabe.antwortId, 200, "antwortId");
       const record = this.antworten ? await this.antworten.findRecord(kennung) : undefined;
@@ -823,6 +825,7 @@ export class KlaraGespraechDienst {
         throw new KlaraGespraechFehler(404, "antwort_unbekannt", "Antwort nicht gefunden.");
       }
       antwortId = record.answerId;
+      lesefassungHash = record.lesefassungHash;
     }
     let lesefassung: KlaraNachricht["lesefassung"];
     if (quellen.length && (lesesprache === "de" || lesesprache === "en" || lesesprache === "nl")) {
@@ -832,7 +835,15 @@ export class KlaraGespraechDienst {
           "einwilligung_fehlt",
           "Für dieses Gespräch liegt keine Einwilligung vor.",
         );
-      lesefassung = await this.leseantwort(text, lesesprache);
+      const modelltext = eingabe.modellLesetext;
+      lesefassung =
+        lesefassungHash &&
+        typeof modelltext === "string" &&
+        modelltext.length > 0 &&
+        modelltext.length <= KLARA_ANTWORT_MAX &&
+        klaraLesefassungHash(text, lesesprache, modelltext) === lesefassungHash
+          ? { sprache: lesesprache, text: modelltext }
+          : await this.leseantwort(text, lesesprache);
     }
     const angelegt: { nachricht?: KlaraNachricht } = {};
     const gespraech = await this.aendere(kontoId, id, (g, jetzt) => {

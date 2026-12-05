@@ -113,6 +113,7 @@ export interface KlaraGespraech {
 /** Was Klara festhalten will — der Server prüft jedes Feld selbst. */
 export interface KlaraNachrichtEingabe {
   lesesprache?: ReasonerLocale;
+  modellLesetext?: string;
   von: "du" | "klara";
   modus: KlaraModus;
   text: string;

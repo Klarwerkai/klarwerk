@@ -28,6 +28,8 @@ export type ReasonerLocale = "de" | "en" | "nl";
 export interface KnowledgeRef {
   /** Additional applicability conditions supplied to the approved-source comparison. */
   suchAuflagen?: readonly string[];
+  /** The subset of those that restricts where the rule applies (conditions, not measures). */
+  suchBedingungen?: readonly string[];
   /** Source grouping and field role for the explicitly bounded team comparison. */
   teamBeleg?: { quelle: number; feld: "claim" | "document" | "condition" | "measure" };
   id: string;
@@ -164,11 +166,19 @@ export interface AbbruchBefund {
 }
 
 export type TeamPruefauftrag = "teamfundstellen" | "teamfrageform" | "teamsuche";
-export type BelegPruefauftrag = TeamPruefauftrag | "quellenfrage";
+// `quellenfrage_lesefassung`: dieselbe Auswahl; das Modell darf die gewählten Sätze zusätzlich
+// in der Fragesprache wiedergeben (nur auf ausdrücklichen Wunsch des Aufrufers).
+export type BelegPruefauftrag = TeamPruefauftrag | "quellenfrage" | "quellenfrage_lesefassung";
 
 export interface AnswerResult {
   answered: boolean;
   answer: string | null;
+  /**
+   * Lesehilfe zu einer Antwort aus wörtlich gewählten Originalstellen: dieselben Sätze in
+   * derselben Reihenfolge mit denselben Quellenmarken, in der Fragesprache. `answer`,
+   * Fundstellen und Nachweise bleiben das Original.
+   */
+  lesefassung?: { sprache: ReasonerLocale; text: string };
   [QUELLWORTLAUTE]?: Quellabsatz[];
   /** Internal team-source comparison: a valid abstention or a completed passage search. */
   teamPruefstatus?: "offen" | "fundstellen" | "sachfrage";

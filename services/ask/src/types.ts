@@ -504,6 +504,8 @@ export interface AnswerRecord {
    * „besitzt" ihn).
    */
   readonly owner?: AnswerOwner;
+  /** `klaraLesefassungHash` der mit dieser Antwort herausgegebenen Lesefassung; nie ihr Text. */
+  readonly lesefassungHash?: string;
 }
 
 /**

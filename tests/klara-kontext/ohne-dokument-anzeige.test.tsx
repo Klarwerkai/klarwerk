@@ -13,7 +13,7 @@ import {
 } from "../../apps/web/src/api/klaraGespraech";
 import { AuthProvider } from "../../apps/web/src/app/AuthContext";
 import { KlaraEchtGespraech } from "../../apps/web/src/components/klara-vorschau/KlaraEchtGespraech";
-import { ladeEcht } from "../../apps/web/src/components/klara-vorschau/echt";
+import { fragen, ladeEcht, leseEcht } from "../../apps/web/src/components/klara-vorschau/echt";
 import i18n from "../../apps/web/src/i18n";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -58,6 +58,65 @@ describe("Ohne Dokument fragen", () => {
         seitenbezug: { art: "artikel", koId: "karte" },
       },
     ]);
+  });
+
+  it("sendet den Lesetext zur Bindung mit und zeigt den vom Server bestätigten Stand", async () => {
+    const original = "Die Karte liegt im Labor. [1]";
+    const nl = "De kaart ligt in het laboratorium. [1]";
+    const nachrichten: KlaraGespraechNachricht[] = [];
+    const gespraech = {
+      id: "g1",
+      objektbezug: bezug,
+      nachrichten,
+      letzterSchritt: null,
+      einwilligungAm: "2026-11-28T09:00:00Z",
+      angelegtAm: "",
+      geaendertAm: "",
+    };
+    const eingaben: Record<string, unknown>[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url === "/api/ask") {
+        expect(JSON.parse(String(init?.body)).locale).toBe("nl");
+        return Response.json({
+          answerId: "a1",
+          result: {
+            answered: true,
+            answer: original,
+            sources: ["karte"],
+            citedSources: ["karte"],
+            lesefassung: { sprache: "nl", text: nl },
+            demo: false,
+            knowledgeClass: "gesichert",
+          },
+        });
+      }
+      if (url.endsWith("/nachrichten")) {
+        const eingabe = JSON.parse(String(init?.body));
+        eingaben.push(eingabe);
+        const nachricht = {
+          ...antwort,
+          ...eingabe,
+          id: String(nachrichten.length + 1),
+          ...(eingabe.von === "klara" ? { lesefassung: { sprache: "nl", text: nl } } : {}),
+        };
+        nachrichten.push(nachricht);
+        return Response.json({ nachricht, gespraech });
+      }
+      return Response.json({ gespraech });
+    });
+    await ladeEcht("testkonto-lesefassung", i18n.t);
+    expect(await fragen("Waar ligt de kaart?", bezug, "en", i18n.t)).toBe("beantwortet");
+    expect(eingaben.find((e) => e.von === "klara")).toMatchObject({
+      text: original,
+      modellLesetext: nl,
+      lesesprache: "nl",
+      antwortId: "a1",
+    });
+    expect(leseEcht().nachrichten.at(-1)).toMatchObject({
+      text: original,
+      lesefassung: { sprache: "nl", text: nl },
+      gespeichert: "ja",
+    });
   });
 
   it.each(["de", "en", "nl"] as const)(

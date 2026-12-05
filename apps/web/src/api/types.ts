@@ -2547,6 +2547,7 @@ export type KiErsatzGrund =
 export interface AnswerResult {
   answered: boolean;
   answer: string | null;
+  lesefassung?: { sprache: "de" | "en" | "nl"; text: string };
   dokumentUrteil?: {
     art: "bestaetigt" | "widersprochen";
     texte: Record<"de" | "en" | "nl", string>;

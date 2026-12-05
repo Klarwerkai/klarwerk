@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { assembleServices, buildApp, inMemoryRepos } from "../../services/app/src/build-app";
 import { schluesselBetrachter, sichtbarkeitsfilterFuer } from "../../services/app/src/sichtbarkeit";
+import { klaraLesefassungHash } from "../../services/ask";
 import { mitKiFreigabe } from "../../services/reasoner/src/testhelfer-ki-freigabe";
 
 const transport = vi.hoisted(() => vi.fn(async (_system: string, _frage: string) => ""));
@@ -52,7 +53,8 @@ const umschreibungen = [
 
 async function aufbau(modell: boolean, fuellbestand: number) {
   verbindung.aktiv = modell;
-  const s = assembleServices(inMemoryRepos());
+  const repos = inMemoryRepos();
+  const s = assembleServices(repos);
   const app = buildApp(s);
   const password = "Testkonto-Abnahme-810!";
   const admin = await s.auth.register({
@@ -144,7 +146,8 @@ async function aufbau(modell: boolean, fuellbestand: number) {
       sichtbarkeitsfilterFuer(schluesselBetrachter(new Set())),
     );
   const rolle = (aus: Awaited<ReturnType<typeof direkt>>) => s.ask.antwortRolleVon(aus);
-  return { app, ids, fragen, artikel, direkt, rolle };
+  const beleg = (answerId: string | null) => repos.answerSnapshots.findRecord(answerId ?? "");
+  return { app, ids, fragen, artikel, direkt, rolle, beleg };
 }
 
 describe("Ask Klara – eindeutige Titel ohne Modell", () => {
@@ -424,5 +427,139 @@ describe.each([0, 20])(
       expect(aus.result).toMatchObject({ answered: false, citedSources: [] });
       expect(transport).not.toHaveBeenCalled();
     });
+    it.each([
+      [
+        "en",
+        "Is eye protection required in the grinding shop?",
+        "Is eye protection required in the grinding shop at Southport?",
+        "Safety goggles must be worn in the grinding shop at Nordkai when working on the machines.",
+      ],
+      [
+        "nl",
+        "Moet je in de slijperij oogbescherming dragen?",
+        "Moet je in de slijperij van Zuidhaven oogbescherming dragen?",
+        "In de slijperij aan de Nordkai is bij het werken aan de machines een veiligheidsbril verplicht.",
+      ],
+    ] as const)(
+      "die Lesefassung gibt nur die gewählten Originalsätze wieder (%s)",
+      async (locale, frage, andererOrt, wiedergabe) => {
+        // Das Modell wählt die Stelle und liefert dazu, was `lesefassung` aus ihrer ID macht.
+        const modell = (lesefassung: (stelle: string) => unknown) =>
+          transport.mockImplementation(async (_system, input) => {
+            if (input === frage || input === andererOrt) return JSON.stringify({ terms: thema });
+            const stelle = input
+              .split("\n")
+              .find((zeile) => zeile.endsWith(`| ${vorschrift}`))
+              ?.split(" | ")[0];
+            return JSON.stringify(
+              stelle
+                ? { stellen: [stelle], bedingungen: [], lesefassung: lesefassung(stelle) }
+                : { stellen: [], bedingungen: [] },
+            );
+          });
+        const id = probe.ids.get(brille) ?? "";
+        modell((stelle) => ({ [stelle]: wiedergabe }));
+        const mit = await probe.direkt(frage, locale, true);
+        const original = mit.result.answer ?? "";
+        const text = original.replace(vorschrift, wiedergabe);
+        expect(mit.result).toMatchObject({ answered: true, citedSources: [id] });
+        expect(original).toContain(vorschrift);
+        expect(original).not.toContain(wiedergabe);
+        expect(mit.result.lesefassung).toEqual({ sprache: locale, text });
+        expect(mit.quellenStand?.[id]).toBe(1);
+        const gebunden = await probe.beleg(mit.answerId);
+        expect(gebunden?.lesefassungHash).toBe(klaraLesefassungHash(original, locale, text));
+        expect(JSON.stringify(gebunden)).not.toContain(wiedergabe);
+        // Dafür gab es keinen eigenen Modellaufruf.
+        const aufrufe = transport.mock.calls.length;
+
+        // Ohne Opt-in wird die Wiedergabe weder angefordert noch herausgegeben oder gebunden.
+        transport.mockClear();
+        const ohne = await probe.direkt(frage, locale, false);
+        expect(ohne.result).toMatchObject({ answered: true, answer: original });
+        expect(ohne.result.lesefassung).toBeUndefined();
+        expect((await probe.beleg(ohne.answerId))?.lesefassungHash).toBeUndefined();
+        expect(transport.mock.calls).toHaveLength(aufrufe);
+        expect(transport.mock.calls.some(([system]) => system.includes("lesefassung"))).toBe(false);
+        expect((await probe.fragen(frage, locale)).result.lesefassung).toBeUndefined();
+
+        // Eine unbrauchbare Wiedergabe entfällt; die belegte Originalantwort bleibt.
+        for (const unbrauchbar of [
+          (stelle: string) => ({ [stelle]: `${wiedergabe} [9]` }),
+          (stelle: string) => ({ [stelle]: `${wiedergabe} Further rules may apply.` }),
+          (stelle: string) => ({ [stelle]: `<b>${wiedergabe}</b>` }),
+          (stelle: string) => ({ [stelle]: `${wiedergabe} https://example.test` }),
+          (stelle: string) => ({ [stelle]: wiedergabe.replace("Nordkai", "Nordkai 2") }),
+          (stelle: string) => ({ [stelle]: wiedergabe, "S9.9": wiedergabe }),
+          () => ({}),
+          () => wiedergabe,
+        ]) {
+          modell(unbrauchbar);
+          const aus = await probe.direkt(frage, locale, true);
+          expect(aus.result).toMatchObject({ answered: true, answer: original });
+          expect(aus.result.lesefassung).toBeUndefined();
+          expect((await probe.beleg(aus.answerId))?.lesefassungHash).toBeUndefined();
+        }
+
+        // Ein nicht gedeckter Beleg nimmt die Lesefassung mit.
+        modell((stelle) => ({ [stelle]: wiedergabe }));
+        const fremd = await probe.direkt(andererOrt, locale, true);
+        expect(fremd.result).toMatchObject({ answered: false, answer: null, citedSources: [] });
+        expect(fremd.result.lesefassung).toBeUndefined();
+      },
+    );
+    it("eine reine Fehlersuche erhält die Regel auch nach der Nachsuche nicht", async () => {
+      const frage = "Warum läuft die Maschine in der Schleiferei nicht an?";
+      transport.mockImplementation(async (_system, input) =>
+        JSON.stringify(
+          input === frage
+            ? { terms: thema }
+            : { stellen: [], bedingungen: [{ frage: "nicht an", beleg: vorschrift }] },
+        ),
+      );
+      const aus = await probe.fragen(frage, "de");
+      expect(aus.result).toMatchObject({ answered: false, answer: null, citedSources: [] });
+      expect(aus.quellenStand).toEqual({});
+      expect(transport.mock.calls.length).toBeLessThanOrEqual(3);
+    });
+    // Zuletzt, weil der zusätzliche Artikel im Bestand dieser Gruppe bleibt.
+    it.each([
+      ["Muss ich beim Schleifen meine Augen schützen?", true],
+      ["Muss ich am Nordkai beim Schleifen meine Augen schützen?", true],
+      ["Muss ich am Südkai beim Schleifen meine Augen schützen?", false],
+      ["Muss ich beim Schleifen von Hand im Freien meine Augen schützen?", false],
+    ] as const)(
+      "ein bloßer Worttreffer verhindert den Bedeutungsvergleich nicht (%s)",
+      async (frage, erwartet) => {
+        // Trägt jedes Fragewort, beantwortet die Frage aber nicht.
+        const ablenkung = "Schleifpapier und Augen der Messgeräte vor Nässe schützen.";
+        if (!probe.ids.has("Schleifpapier"))
+          probe.ids.set("Schleifpapier", await probe.artikel("Schleifpapier", ablenkung));
+        // Auf dem gewöhnlichen Antwortweg sagt das Modell ab; Stellen wählt es nur aus Passagen.
+        transport.mockImplementation(async (_system, input) => {
+          if (input === frage) return JSON.stringify({ terms: thema });
+          if (!input.includes("S1.1 |")) return "KEINE_DECKUNG";
+          const stelle = input
+            .split("\n")
+            .find((zeile) => zeile.endsWith(`| ${vorschrift}`))
+            ?.split(" | ")[0];
+          return JSON.stringify({ stellen: stelle ? [stelle] : [], bedingungen: "unbrauchbar" });
+        });
+        const id = probe.ids.get(brille) ?? "";
+        const aus = await probe.fragen(frage, "de");
+        expect(transport.mock.calls[0]?.[1]).toContain(ablenkung);
+        expect(transport.mock.calls.some(([, input]) => input.includes(vorschrift))).toBe(true);
+        expect(aus.result).toMatchObject(
+          erwartet
+            ? { answered: true, citedSources: [id] }
+            : { answered: false, answer: null, citedSources: [] },
+        );
+        if (erwartet) {
+          expect(aus.result.answer).toContain(vorschrift);
+          expect(aus.quellenStand[id]).toBe(1);
+        }
+        expect(transport.mock.calls.length).toBeLessThanOrEqual(3);
+      },
+    );
   },
 );

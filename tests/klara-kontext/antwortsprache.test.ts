@@ -5,6 +5,7 @@ import {
   InMemoryKlaraGespraechRepo,
   KlaraGespraechDienst,
 } from "../../services/app/src/klara-gespraech";
+import { klaraLesefassungHash } from "../../services/ask";
 
 describe("Antwort in Fragesprache und Beleg im Original", () => {
   it("erkennt die Fragesprache unabhängig von der Oberfläche und lässt mehrdeutige Kurzformen offen", () => {
@@ -32,6 +33,8 @@ describe("Antwort in Fragesprache und Beleg im Original", () => {
 
   it("behält den geprüften Wortlaut beim Wiederöffnen und erzeugt die Lesefassung erst für die eigene freigegebene Anfrage", async () => {
     const repo = new InMemoryKlaraGespraechRepo();
+    const original = "Nur in der Werkstatt. [1]";
+    const modelltext = "This applies only in the workshop. [1]";
     const lesen = vi.fn(async () => ({
       sprache: "en" as const,
       text: "Only in the workshop. [1]",
@@ -46,6 +49,7 @@ describe("Antwort in Fragesprache und Beleg im Original", () => {
           createdAt: "2026-01-01",
           schemaVersion: 1,
           owner: { kind: "user", userId: "u" },
+          lesefassungHash: klaraLesefassungHash(original, "en", modelltext),
         }),
       },
     });
@@ -54,7 +58,7 @@ describe("Antwort in Fragesprache und Beleg im Original", () => {
     const nachricht = {
       von: "klara",
       modus: "ki",
-      text: "Nur in der Werkstatt. [1]",
+      text: original,
       objektbezug,
       antwortId: "a",
       quellen: ["ko"],
@@ -84,5 +88,26 @@ describe("Antwort in Fragesprache und Beleg im Original", () => {
       quellenAngaben: nachricht.quellenAngaben,
     });
     expect(lesen).toHaveBeenCalledWith(nachricht.text, "en");
+    lesen.mockClear();
+    const mitModell = { ...nachricht, modellLesetext: modelltext };
+    const gebunden = (await dienst.fuegeHinzu("u", g.id, mitModell)).nachricht;
+    expect(gebunden).toMatchObject({
+      text: original,
+      lesefassung: { sprache: "en", text: modelltext },
+      quellenAngaben: nachricht.quellenAngaben,
+    });
+    expect(lesen).not.toHaveBeenCalled();
+    for (const abweichung of [
+      { modellLesetext: "Anywhere. [1]" },
+      { lesesprache: "nl" },
+      { text: "Im Lager. [1]" },
+    ]) {
+      const { nachricht: rueckfall } = await dienst.fuegeHinzu("u", g.id, {
+        ...mitModell,
+        ...abweichung,
+      });
+      expect(rueckfall.lesefassung?.text).toBe("Only in the workshop. [1]");
+    }
+    expect(lesen).toHaveBeenCalledTimes(3);
   });
 });

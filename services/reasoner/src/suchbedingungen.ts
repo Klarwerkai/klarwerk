@@ -96,20 +96,22 @@ export function sindSuchbedingungenBelegt(
   const normal = (s: string) => s.normalize("NFC").toLowerCase().replace(/\s+/gu, " ").trim();
   const frageNormal = normal(frage);
   const saetze = belegsaetze.map(normal);
-  if (bindungen !== undefined && !Array.isArray(bindungen)) return false;
+  // Bindings are optional model metadata. A malformed or unsupported one proves nothing and is
+  // ignored; it cannot remove what the cited sentence itself states, and nothing below passes
+  // on the model's word alone.
   const gedeckteUmstaende = new Set<RegExp>();
   const gebunden = new Set<string>();
   let belegt = 0;
-  for (const bindung of bindungen ?? []) {
+  for (const bindung of Array.isArray(bindungen) ? bindungen : []) {
     if (!bindung || typeof bindung.frage !== "string" || typeof bindung.beleg !== "string")
-      return false;
+      continue;
     const gefragt = normal(bindung.frage);
     const gedeckt = normal(bindung.beleg);
-    if (!gefragt || !gedeckt || !frageNormal.includes(gefragt)) return false;
+    if (!gefragt || !gedeckt || !frageNormal.includes(gefragt)) continue;
     const genannt = ausdruecke.filter((wort) => wort.test(gefragt));
     // A model may select the approval phrase within a full sentence that also states the
     // maintenance period. Both must be evidenced in that very sentence, never in another source.
-    if (genannt.length && !genannt.some((wort) => wort.test(gedeckt))) return false;
+    if (genannt.length && !genannt.some((wort) => wort.test(gedeckt))) continue;
     if (
       saetze.some(
         (satz) =>
@@ -122,16 +124,7 @@ export function sindSuchbedingungenBelegt(
       belegt += 1;
       for (const wort of genannt) gedeckteUmstaende.add(wort);
       for (const wort of queryTokens(gefragt)) gebunden.add(wort);
-      continue;
     }
-    // The model's evidence does not hold. Its claim survives only for a circumstance that the
-    // cited sentence names in the question's own words.
-    const eigene = umstandsbegriffe(gefragt).map((umstand) => umstand.begriffe);
-    if (
-      genannt.length ||
-      !woertlichGenannt(eigene.length ? eigene : [queryTokens(gefragt)], saetze)
-    )
-      return false;
   }
   if (!ausdruecke.every((wort) => !wort.test(umstaende) || gedeckteUmstaende.has(wort)))
     return false;
@@ -141,11 +134,13 @@ export function sindSuchbedingungenBelegt(
     const kopf = begriffe[0];
     if (kopf !== undefined && saetze.some((satz) => nennt(satz, kopf)))
       return woertlichGenannt([begriffe], saetze);
-    if (!belegt) return false;
-    // In another wording the model must pair the whole clause, not just its unmodified core.
+    // In another wording a verified binding must name this circumstance, and for a clause all
+    // of it, not just its unmodified core.
+    if (kopf === undefined) return belegt > 0;
     return (
-      nominal ||
-      begriffe.every((wort) => gebunden.has(wort) || saetze.some((satz) => nennt(satz, wort)))
+      gebunden.has(kopf) &&
+      (nominal ||
+        begriffe.every((wort) => gebunden.has(wort) || saetze.some((satz) => nennt(satz, wort))))
     );
   });
 }

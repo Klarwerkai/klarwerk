@@ -890,6 +890,9 @@ async function frageStellen(
       objektbezug: bezug,
       quellen,
       lesesprache,
+      ...(beantwortet && r.lesefassung?.sprache === lesesprache
+        ? { modellLesetext: r.lesefassung.text }
+        : {}),
       ...(quellenAngaben.length > 0 ? { quellenAngaben } : {}),
       ...(typeof r.knowledgeClass === "string" ? { wissensklasse: r.knowledgeClass } : {}),
     };
