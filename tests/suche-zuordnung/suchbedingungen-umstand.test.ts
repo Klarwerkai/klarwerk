@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import {
+  normalizeSearchFragment,
+  visibleTextFromBodyHtml,
+} from "../../services/knowledge-object/src/search-projection";
 import { type KnowledgeRef, ModelProvider } from "../../services/reasoner";
 import { sindSuchbedingungenBelegt } from "../../services/reasoner/src/suchbedingungen";
 import { suchStandorte } from "../../services/reasoner/src/suchstandort";
@@ -336,4 +340,112 @@ describe("Lesefassung: nur eine treue Wiedergabe", () => {
       });
     },
   );
+});
+
+describe("Die Kernaussage unter einer Überschrift im Dokument ist dieselbe Stelle", () => {
+  const frage = "Is eye protection required in the grinding shop?";
+  const englisch =
+    "Safety glasses must be worn when working on the machines in the grinding shop at Nordkai.";
+  // Der Volltext entsteht wie im Produkt aus dem gespeicherten HTML.
+  const mitDokument = (abschnitte: string, ref: KnowledgeRef = quelle): KnowledgeRef => ({
+    ...ref,
+    bodyText: normalizeSearchFragment(
+      visibleTextFromBodyHtml(
+        `<h2>Fiktives Prüfblatt</h2><h3>Wofür gilt die Regel?</h3><p>Ausschließlich für diesen fiktiven Funktionstest in einem privaten Prüfraum.</p>${abschnitte}<h3>Prüfzweck</h3><p>Diese Fassung dokumentiert das Beispiel für die Quellenprüfung im privaten Prüfraum.</p>`,
+      ),
+    ),
+  });
+  // Das Modell wählt jede Stelle, die vom Augenschutz handelt, und gibt jede englisch wieder.
+  const antwort = async (
+    refs: KnowledgeRef[],
+    auftrag: "quellenfrage" | "quellenfrage_lesefassung",
+  ) => {
+    let angeboten: string[] = [];
+    const modell = new ModelProvider({
+      name: "test",
+      complete: async (_system, eingabe) => {
+        angeboten = eingabe
+          .split("\n")
+          .filter((zeile) =>
+            /^S\d+\.\d+ \| .*(?:Schutzbrille|safety glasses|oogbescherming)/iu.test(zeile),
+          );
+        const stellen = angeboten.map((zeile) => zeile.split(" | ")[0] ?? "");
+        return JSON.stringify({
+          stellen,
+          bedingungen: [],
+          lesefassung: Object.fromEntries(
+            stellen.map((id, nr) => [id, nr ? `The rule is that ${englisch}` : englisch]),
+          ),
+        });
+      },
+    });
+    const ergebnis = await modell.answer(frage, refs, "en", false, undefined, undefined, auftrag);
+    return { angeboten, original: ergebnis.answer, lesefassung: ergebnis.lesefassung?.text };
+  };
+  const seitenschutz = "Die Schutzbrille muss einen Seitenschutz haben.";
+
+  // Der echte Klebeeffekt: Schon das Angebot an das Modell enthält die Regel nur einmal, es kann
+  // die formale Dublette also auch nicht allein wählen. Der wirklich andere Satz bleibt wählbar.
+  it.each([
+    ["Die Regel", vorschrift],
+    ["Regel", vorschrift],
+    ["The rule", englisch],
+    ["De regel", niederlaendisch.statement],
+  ])("unter „%s“ ist die wortgleiche Kernaussage eine einzige Stelle", async (kopf, satz) => {
+    const ref = mitDokument(
+      `<h3>${kopf}</h3><p>${satz}</p><h3>Einzelheiten</h3><p>${seitenschutz}</p>`,
+      { ...quelle, statement: satz },
+    );
+    expect(ref.bodyText).toContain(`${kopf} ${satz} Einzelheiten ${seitenschutz}`);
+    const { angeboten } = await antwort([ref], "quellenfrage");
+    expect(angeboten.filter((zeile) => zeile.endsWith(satz))).toEqual([`S1.1 | ${satz}`]);
+    expect(angeboten.some((zeile) => zeile.endsWith(`Einzelheiten ${seitenschutz}`))).toBe(true);
+  });
+
+  it("Original und Lesefassung verweisen auf genau diese eine Stelle", async () => {
+    const ref = mitDokument(`<h3>Die Regel</h3><p>${vorschrift}</p>`);
+    expect(await antwort([ref], "quellenfrage_lesefassung")).toEqual({
+      angeboten: [`S1.1 | ${vorschrift}`],
+      original: `${vorschrift} [1]`,
+      lesefassung: `${englisch} [1]`,
+    });
+    expect((await antwort([ref], "quellenfrage")).original).toBe(`${vorschrift} [1]`);
+  });
+
+  it.each([
+    "Frühere Regel",
+    "Nur bei der Wartung",
+    "Ausnahme",
+    "Vorschlag",
+    "Nur am Südkai",
+    "Gilt nicht mehr",
+    "Stand 2019",
+    "Hinweis Die Regel",
+  ])("der Vorspann „%s“ bleibt eine eigene, vollständig gezeigte Stelle", async (kopf) => {
+    const { angeboten, original } = await antwort(
+      [mitDokument(`<h3>${kopf}</h3><p>${vorschrift}</p>`)],
+      "quellenfrage",
+    );
+    expect(angeboten).toEqual([`S1.1 | ${vorschrift}`, `S1.4 | ${kopf} ${vorschrift}`]);
+    expect(original ?? "").toContain(`${kopf} ${vorschrift} [1]`);
+  });
+
+  it("ein anderer Satz unter der Regel-Überschrift bleibt eine eigene Stelle", async () => {
+    const frueher = "In der Schleiferei am Südkai war bis 2019 keine Schutzbrille zu tragen.";
+    const { angeboten } = await antwort(
+      [mitDokument(`<h3>Die Regel</h3><p>${frueher}</p>`)],
+      "quellenfrage",
+    );
+    expect(angeboten).toEqual([`S1.1 | ${vorschrift}`, `S1.4 | Die Regel ${frueher}`]);
+  });
+
+  it("dieselbe Aussage in zwei Quellen bleibt je Quelle eine Stelle", async () => {
+    const dokument = `<h3>Die Regel</h3><p>${vorschrift}</p>`;
+    const { angeboten, original } = await antwort(
+      [mitDokument(dokument), mitDokument(dokument, { ...quelle, id: "brille-2" })],
+      "quellenfrage",
+    );
+    expect(angeboten).toEqual([`S1.1 | ${vorschrift}`, `S2.1 | ${vorschrift}`]);
+    expect(original).toBe(`${vorschrift} [1] ${vorschrift} [2]`);
+  });
 });
