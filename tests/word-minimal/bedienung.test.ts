@@ -2204,6 +2204,102 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
       await page.close();
     }
   });
+  it("Word zeigt die Modellantwort nach mehr als fünfzehn Sekunden mit ihrem Beleg", async () => {
+    const page = await open();
+    try {
+      await page.route("**/execute", async (route) => {
+        await new Promise<void>((resolve) => setTimeout(resolve, 17_000));
+        await route.fulfill({
+          json: {
+            result: {
+              answered: true,
+              answer: "Wartung nur bei Stillstand.",
+              sources: ["source-ui"],
+              citedSources: ["source-ui"],
+            },
+          },
+        });
+      });
+      await page.locator("#ask-input").fill("Wann darf ich die Wartung durchführen?");
+      const request = page.waitForRequest((req) => req.url().endsWith("/execute"));
+      await page.locator("#ask-btn").click();
+      const sent = await request;
+      expect(sent.postDataJSON().mode).toBe("retrieval-only");
+      await page.locator("#ask-answer-block").waitFor({ timeout: 23_000 });
+      expect(await page.locator("#ask-answer-edit").inputValue()).toBe(
+        "Wartung nur bei Stillstand.",
+      );
+      expect(await page.locator("#ask-answer-block").innerText()).toContain("Wartungsquelle");
+      expect(await page.locator("#ask-input").isEnabled()).toBe(true);
+    } finally {
+      await page.close();
+    }
+  }, 30_000);
+
+  it.each(["Stopp", "Gesamtfrist"])(
+    "Word beendet eine lange Modellfrage durch %s ohne zweiten Versand",
+    async (ende) => {
+      const page = await open();
+      let fertig!: () => void;
+      const warten = new Promise<void>((resolve) => {
+        fertig = resolve;
+      });
+      const auswahlzeit = ende === "Gesamtfrist" ? 3_000 : 0;
+      let anfragen = 0;
+      try {
+        await page.clock.install();
+        if (auswahlzeit) {
+          // Erst nach drei Sekunden liefert Word den beim Absenden markierten Text.
+          await page.evaluate(`{
+          const lesen = Word.run.bind(Word);
+          Word.run = (...args) => {
+            Word.run = lesen;
+            return new Promise(resolve => setTimeout(resolve, ${auswahlzeit})).then(() => lesen(...args));
+          };
+        }`);
+        }
+        await page.route("**/execute", async (route) => {
+          anfragen++;
+          await warten;
+          await route.fulfill({
+            json: { result: { answered: true, answer: "Verspätet", sources: ["source-ui"] } },
+          });
+        });
+        await page.locator("#ask-input").fill("Welche Regel gilt bei der Wartung?");
+        const sent = page.waitForRequest((req) => req.url().endsWith("/execute"));
+        await page.locator("#ask-btn").click();
+        if (auswahlzeit) await page.clock.fastForward(auswahlzeit);
+        const request = await sent;
+        expect(request.postDataJSON().selection).toBe("Fiktive Wartung");
+        await page.clock.fastForward(ende === "Stopp" ? 18_000 : 89_000 - auswahlzeit);
+        expect(await page.locator("#ask-input").isDisabled()).toBe(true);
+        const abbruch = page.waitForEvent("requestfailed", (req) => req === request);
+        if (ende === "Stopp") {
+          await choose(page, "functions");
+          await page
+            .locator("#mini-active")
+            .getByRole("button", { name: "Stopp", exact: true })
+            .click();
+          await page.keyboard.press("Escape");
+        } else {
+          await page.clock.fastForward(1_100);
+        }
+        await abbruch;
+        fertig();
+        if (ende === "Gesamtfrist") {
+          await page.locator("#ask-status").waitFor();
+          expect(await page.locator("#ask-status").innerText()).toContain("Zeitüberschreitung");
+        }
+        expect(await page.locator("#ask-input").isEnabled()).toBe(true);
+        expect(await page.locator("#ask-answer-block").isVisible()).toBe(false);
+        expect(anfragen).toBe(1);
+      } finally {
+        fertig();
+        await page.close();
+      }
+    },
+  );
+
   it("aktiver Frageabbruch bleibt im Menü erreichbar und verwirft den verspäteten Rücklauf", async () => {
     const page = await open();
     try {

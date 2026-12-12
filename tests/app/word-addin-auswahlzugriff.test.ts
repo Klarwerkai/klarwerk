@@ -14,7 +14,7 @@
 // umgezogen (dort war ein fremder, unveränderter Quelltext-Pin rot, der mit dieser Änderung nichts
 // zu tun hat — die Prüfauswahl soll ihn nicht mitziehen).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { WORD_ADDIN_ASK_TIMEOUT_MS } from "../../apps/web/src/lib/wordAddin";
+import { WORD_ADDIN_SELECTION_TIMEOUT_MS } from "../../apps/web/src/lib/wordAddin";
 import {
   type FakeWordAuswahl,
   type KlaraPanel,
@@ -175,7 +175,7 @@ describe("Word-Host-Gesamtweg · Kontextfrage: der Auswahlzugriff hängt nicht m
     frageEintippen(p, AUSWAHL_FRAGE);
     p.askKlara();
     await p.flush();
-    vi.advanceTimersByTime(WORD_ADDIN_ASK_TIMEOUT_MS + 1);
+    vi.advanceTimersByTime(WORD_ADDIN_SELECTION_TIMEOUT_MS + 1);
     await p.flush();
     expect(askKoerper(p)).toHaveLength(0);
     expect(p.text("#ask-status")).toBe(p.t("askSelectionTimeout"));
@@ -199,14 +199,14 @@ describe("Word-Host-Gesamtweg · Kontextfrage: der Auswahlzugriff hängt nicht m
     expect(askKoerper(p)[0]?.selection).toBe(AUSWAHL_MARKIERUNG);
   });
 
-  it("W6 · verspätete Word-Antwort nach der Gesamtfrist: kein Versand, die Zeitüberschreitung bleibt", async () => {
+  it("W6 · verspätete Word-Antwort nach der Auswahlfrist: kein Versand, die Zeitüberschreitung bleibt", async () => {
     const wa: FakeWordAuswahl = { lage: "verzoegert", text: AUSWAHL_MARKIERUNG };
     const p = auswahlOeffnen({ wordAuswahl: wa, auswahlHaengt: true });
     await p.flush();
     frageEintippen(p, AUSWAHL_FRAGE);
     p.askKlara();
     await p.flush();
-    vi.advanceTimersByTime(WORD_ADDIN_ASK_TIMEOUT_MS + 1);
+    vi.advanceTimersByTime(WORD_ADDIN_SELECTION_TIMEOUT_MS + 1);
     await p.flush();
     wa.ausstehend?.shift()?.();
     await p.flush();

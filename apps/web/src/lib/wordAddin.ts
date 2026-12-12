@@ -336,8 +336,10 @@ export function trimWordImagesToBudget(
 // Frage-Deckel: Word-Auswahlen können riesig sein; der Server erlaubt 8.000 Codepoints, das
 // Panel kappt bewusst frueher (ehrliche Meldung statt stillem Server-400).
 export const WORD_ADDIN_ASK_MAX_CHARS = 2000;
-// Frist je Ask-Request (eigener AbortController — haengt der Server, endet das Panel ehrlich).
-export const WORD_ADDIN_ASK_TIMEOUT_MS = 15000;
+// Auswahl und Gesamtantwort haben unterschiedliche Fristen. Die Frage darf wie die
+// Begleitfrage in Word bis zu 90 s benötigen, einschließlich der bereits verstrichenen Auswahlzeit.
+export const WORD_ADDIN_SELECTION_TIMEOUT_MS = 15000;
+export const WORD_ADDIN_ASK_TIMEOUT_MS = 90000;
 
 export type AskQuestionSource = "selection" | "manual" | "empty";
 

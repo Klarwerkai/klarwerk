@@ -426,7 +426,8 @@
     // Ask-Lauf gegen POST /api/ask (Fetch injizierbar), Einfuege-Gating, Quellen-Zeile,
     // Offene-Frage-Titel. Verhaltensgleich zum Modul (Aequivalenztest).
     var WORD_ADDIN_ASK_MAX_CHARS = 2000;
-    var WORD_ADDIN_ASK_TIMEOUT_MS = 15000;
+    var WORD_ADDIN_SELECTION_TIMEOUT_MS = 15000;
+    var WORD_ADDIN_ASK_TIMEOUT_MS = 90000;
 
     // ============================================================================================
     // JOB 3019 (KA5) — DIE MARKIERUNG SCHAERFT DIE SUCHE, SIE VERDRAENGT DIE FRAGE NICHT MEHR.
@@ -3242,7 +3243,7 @@
     // DIE LAENGE IST NICHT NEU ERFUNDEN: es ist dieselbe Frist, die dieses Aufgabenfenster seit
     // WP-KLARA-1b fuer seinen ANDEREN kleinen Statusabruf verwendet — den Login-Poll gegen
     // /api/auth/me (WORD_ADDIN_LOGIN_FETCH_TIMEOUT_MS). Beides sind kurze, same-origin
-    // Statusabfragen ohne Nutzlast; die lange Ask-Frist (WORD_ADDIN_ASK_TIMEOUT_MS = 15 s) gehoert
+    // Statusabfragen ohne Nutzlast; die lange Ask-Frist (WORD_ADDIN_ASK_TIMEOUT_MS) gehoert
     // zu einem Abruf, der serverseitig wirklich rechnet, und waere hier zu lang. Eine dritte Zahl
     // waere eine dritte Wahrheit ueber dieselbe Frage.
     // KW-KLARA-AISTATE-FETCH-START
@@ -7513,24 +7514,25 @@
       // schon ueberschritten vorfindet (Runde 7: Timer-Reihenfolge ist keine Garantie).
       var auswahlAbgelaufen = function () {
         laufBeenden();
+        minimalController.abort();
         askWartezustand(false);
         showAskStatus("warn", t("askSelectionTimeout"));
       };
       lauf.timer = setTimeout(function () {
         if (!lauf.offen) { return; }
         auswahlAbgelaufen();
-      }, WORD_ADDIN_ASK_TIMEOUT_MS);
+      }, WORD_ADDIN_SELECTION_TIMEOUT_MS);
       var absenden = function (selectionText, absatzbezug, hinweis) {
         if (!lauf.offen || minimalEpoch !== askMinimalEpoch) { return; } // verspätet, gestoppt oder doppelt
         laufBeenden();
-        // Die Restzeit der Gesamtfrist — was Word verbraucht hat, fehlt dem Server (Runde 6).
-        // Ist sie aufgebraucht (Rueckruf exakt bei oder nach 15 000 ms), geht KEIN Ask mehr ab:
-        // derselbe Ausgang wie beim ausgebliebenen Rueckruf, ohne POST (Runde 7).
-        var restfrist = WORD_ADDIN_ASK_TIMEOUT_MS - (Date.now() - klick);
-        if (restfrist <= 0) {
+        // Auswahl höchstens 15 s. Nach dem Wechsel zur mehrstufigen Modellprüfung zählt
+        // deren Wartezeit weiterhin zusammen mit der Auswahl ab dem ersten Klick.
+        var auswahlzeit = Math.max(0, Date.now() - klick);
+        if (auswahlzeit >= WORD_ADDIN_SELECTION_TIMEOUT_MS) {
           auswahlAbgelaufen();
           return;
         }
+        var restfrist = WORD_ADDIN_ASK_TIMEOUT_MS - auswahlzeit;
         if (hinweis || (absatzbezug && klaraS4FragenGesperrt())) {
           askWartezustand(false);
           showAskStatus("warn", hinweis ? t(hinweis) : klaraS4FragenSperrtext());
