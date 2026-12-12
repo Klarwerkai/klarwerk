@@ -8,6 +8,35 @@ const ausdruecke = [
   /\b(?:störung\p{L}*|ausf[aä]ll\p{L}*|outages?|storingen|storing)\b/iu,
   /\b(?:genehmig\p{L}*|zustimmung\p{L}*|ja (?:gesagt|sagt)|approv(?:al|als|e|es|ed|ing)|authori[sz](?:ation|ed|es)|sign(?:s|ed)?[ -]+off|says? yes|giv(?:e|es|en) (?:a nod|the go-ahead)|consent|toestemming\p{L}*|goedkeur\p{L}*|goedgekeurd\p{L}*|ja (?:heeft |had )?(?:gezegd|zegt))\b/iu,
 ];
+// These locative and manner adverbials can qualify an entire question without any if/when
+// clause. A model's pairing or translation cannot add them to the approved original.
+const freieUmstaende = [
+  /(?<![\p{L}\p{N}])(?:draußen|draussen|im freien|unter freiem himmel|im außenbereich|im aussenbereich|outdoors?|in the open air|outside(?!\s+(?:of|the|a|an|this|that)\b)|in de openlucht|in de buitenlucht|buitenshuis|buiten(?!\s+(?:de|het|een|dit|deze)\b))(?![\p{L}\p{N}])/iu,
+  /(?<![\p{L}\p{N}])(?:drinnen|in geschlossenen r[aä]umen|im innenbereich|indoors?|binnenshuis)(?![\p{L}\p{N}])/iu,
+  /(?<![\p{L}\p{N}])(?:von hand|per hand|manuell|by hand|manually|met de hand|handmatig)(?![\p{L}\p{N}])/iu,
+];
+const nachfrage =
+  /^(?:(?:and\s+)?(?:what|how) about|und (?:bei|für|mit)|en (?:bij|voor|met))\s+(.+?)[?.!]*$/iu;
+const anwendung =
+  /^(?:(?:gilt|gelten|geldt)\b[^?!.]*?\s+(?:für|bei|voor|bij)|(?:does|do|would|will|should|can|is|are)\b[^?!.]*?\b(?:apply|hold|applicable)\s+(?:(?:also|equally)\s+)?(?:to|for)|(?:ist|sind|is|zijn)\b[^?!.]*?\b(?:anwendbar auf|van toepassing op))\s+(.+?)[?.!]*$/iu;
+export const letzterAuftrag = (frage: string) => frage.split(" → ").at(-1)?.trim() ?? frage;
+
+function gefragterZusatz(frage: string): string | undefined {
+  const aktuell = letzterAuftrag(frage);
+  const kurz = nachfrage.exec(aktuell)?.[1];
+  if (kurz) return kurz;
+  // A standalone “Does this apply to <topic>?” can simply name the subject. A previous
+  // question or an explicit “also” identifies a new scope of an already known rule.
+  return aktuell !== frage.trim() ||
+    /\b(?:auch|ebenfalls|also|too|as well|ook|eveneens)\b/iu.test(aktuell)
+    ? anwendung.exec(aktuell)?.[1]
+    : undefined;
+}
+
+export function hatEigenenGeltungszusatz(frage: string): boolean {
+  const aktuell = letzterAuftrag(frage);
+  return Boolean(gefragterZusatz(frage)) || freieUmstaende.some((grenze) => grenze.test(aktuell));
+}
 const bedingungssatz =
   /\b(?:if|unless|provided that|during|while|whenever|after|before|once|when(?!\s+(?:is|are|do|does|did|will|can|should|may|must)\b)|in (?:the )?(?:event|case) of|falls|wenn|sofern|während|solange|nachdem|bevor|sobald|beim|bei (?:einem|einer)|indien|tijdens|nadat|voordat|zodra|zolang|terwijl|mits|tenzij|wanneer(?!\s+(?:is|zijn|kan|mogen|mag|kunnen)\b)|in geval van|bij een|als)\b/iu;
 
@@ -28,6 +57,27 @@ function ausBedingungssatz(satz: string, auszug: string): boolean {
     return (
       bedingung.includes(auszug) &&
       (auszug.match(/[\p{L}\p{N}]{3,}/gu) ?? []).some((wort) => inhalt.includes(wort))
+    );
+  });
+}
+
+// A work area can name its activity directly. A pairing to a locative noun in the original
+// is admissible only across languages, with the whole circumstance independently present in
+// the reading view below. A site name that the question already contains cannot be that anchor.
+const ortsgruppe =
+  /\b(?:in|im|am|at|bij|op|aan)\s+(?:(?:der|dem|den|einer|einem|the|de|het|een)\s+)?([\p{L}][\p{L}\p{M}-]{2,})/giu;
+function ausOrtsangabe(satz: string, auszug: string, frage: string, gefragt: string): boolean {
+  const [umstand, weiterer] = umstandsbegriffe(gefragt);
+  if (!umstand || weiterer || umstand.begriffe.filter((wort) => !nennt(satz, wort)).length !== 1)
+    return false;
+  return [...satz.matchAll(ortsgruppe)].some((ort) => {
+    const wort = ort[1];
+    if (!wort || frage.includes(wort) || !auszug.includes(wort)) return false;
+    if (ort[0].includes(auszug)) return true;
+    // The full place phrase may also include the same named site as the question.
+    return (
+      auszug.startsWith(ort[0]) &&
+      queryTokens(auszug.slice(ort[0].length)).every((teil) => nennt(frage, teil))
     );
   });
 }
@@ -97,12 +147,48 @@ export function sindSuchbedingungenBelegt(
   stuetze?: readonly string[],
 ): boolean {
   const umstaende = frage.replace(rollenangabe, " ").replace(quellenfreigabe, " ");
-  if (!bedingungssatz.test(umstaende) && !ausdruecke.some((wort) => wort.test(umstaende)))
-    return true;
+  const freie = freieUmstaende.filter((ortOderArt) => ortOderArt.test(umstaende));
+  if (freie.length && !belegsaetze.some((satz) => freie.every((grenze) => grenze.test(satz))))
+    return false;
   const normal = (s: string) => s.normalize("NFC").toLowerCase().replace(/\s+/gu, " ").trim();
   const frageNormal = normal(frage);
   const saetze = belegsaetze.map(normal);
   const stuetzen = stuetze?.map(normal);
+  const zusatz = gefragterZusatz(frage);
+  if (zusatz) {
+    const begriffe = queryTokens(zusatz);
+    if (!woertlichGenannt([begriffe], saetze)) {
+      // Across languages require both the independent rendering and a literal application
+      // phrase of the original. The duration/obligation in the main clause proves no exception.
+      const paar =
+        Array.isArray(bindungen) &&
+        bindungen.some((b) => {
+          if (typeof b?.frage !== "string" || typeof b.beleg !== "string") return false;
+          const fragt = normal(b.frage);
+          const nenntBeleg = normal(b.beleg);
+          if (
+            !frageNormal.includes(fragt) ||
+            !woertlichGenannt([begriffe], [fragt]) ||
+            !queryTokens(nenntBeleg).length
+          )
+            return false;
+          return saetze.some((satz) => {
+            const pos = satz.indexOf(nenntBeleg);
+            if (pos < 0) return false;
+            const bezug =
+              /(?:^|\s)(?:für|bei|mit|for|with|voor|bij|met)\s+(?:[\p{L}-]+\s+){0,2}$/iu;
+            return (
+              ausBedingungssatz(satz, nenntBeleg) ||
+              bezug.test(satz.slice(0, pos)) ||
+              /^(?:für|bei|mit|for|with|voor|bij|met)\s+/iu.test(nenntBeleg)
+            );
+          });
+        });
+      if (!anderssprachig || !paar || !woertlichGenannt([begriffe], stuetzen ?? [])) return false;
+    }
+  }
+  if (!bedingungssatz.test(umstaende) && !ausdruecke.some((wort) => wort.test(umstaende)))
+    return true;
   // Bindings are optional model metadata. A malformed or unsupported one proves nothing and is
   // ignored; it cannot remove what the cited sentence itself states, and nothing below passes
   // on the model's word alone.
@@ -125,7 +211,10 @@ export function sindSuchbedingungenBelegt(
           satz.includes(gedeckt) &&
           (genannt.length
             ? genannt.every((wort) => wort.test(satz))
-            : ausBedingungssatz(satz, gedeckt)),
+            : ausBedingungssatz(satz, gedeckt) ||
+              (anderssprachig &&
+                Boolean(stuetzen?.length) &&
+                ausOrtsangabe(satz, gedeckt, frageNormal, gefragt))),
       )
     ) {
       belegt += 1;

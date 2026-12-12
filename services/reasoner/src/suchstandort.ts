@@ -15,14 +15,14 @@ const ortsverbindung = /\s+(?:und|and|en|sowie|versus|vs\.?|&)\s+/u;
 // Schleiferei Augenschutz erforderlich"), not one multi-word name; `ortsangabenBelegt` checks
 // such a place phrase against the original.
 const standortangabe = new RegExp(
-  `\\b(?:[Ss]tandort|[Ll]ocatie|[Ss]ite|[Aa]t|[Ii]n|[Bb]ij)\\s+(?:(?:the|de|het)\\s+)?(${ortsname}(?:${ortsverbindung.source}${ortsname})*)`,
+  `\\b(?:[Ss]tandort|[Ll]ocatie|[Ss]ite|[Aa]t|[Ii]n|[Bb]ij|[Oo]p)\\s+(?:(?:the|de|het)\\s+)?(${ortsname}(?:${ortsverbindung.source}${ortsname})*)`,
   "gu",
 );
 // English and Dutch capitalise names only. A single capitalised word after a word that
 // introduces a site is therefore a name. German capitalises every noun: see `ortsangabenBelegt`.
 const einzelname = /\p{Lu}[\p{Ll}\p{M}\d'-]+/u.source;
 const einzelstandort = new RegExp(
-  `\\b(?:[Ss]tandort|[Ll]ocatie|[Ss]ite|[Aa]t|[Bb]ij|[Vv]an)\\s+(?:(?:the|de|het)\\s+)?(${einzelname})(?![\\p{L}\\p{M}\\d'-]|[ \\t]+\\p{Lu})`,
+  `\\b(?:[Ss]tandort|[Ll]ocatie|[Ss]ite|[Aa]t|[Bb]ij|[Vv]an|[Oo]p)\\s+(?:(?:the|de|het)\\s+)?(${einzelname})(?![\\p{L}\\p{M}\\d'-]|[ \\t]+\\p{Lu})`,
   "gu",
 );
 

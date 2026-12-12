@@ -168,7 +168,13 @@ export interface AbbruchBefund {
 export type TeamPruefauftrag = "teamfundstellen" | "teamfrageform" | "teamsuche";
 // `quellenfrage_lesefassung`: dieselbe Auswahl; das Modell darf die gewählten Sätze zusätzlich
 // in der Fragesprache wiedergeben (nur auf ausdrücklichen Wunsch des Aufrufers).
-export type BelegPruefauftrag = TeamPruefauftrag | "quellenfrage" | "quellenfrage_lesefassung";
+// At an unambiguous exact article title the caller already has an approved literal answer.
+// The model can render that source once; a second attempt to discover a rule is unnecessary.
+export type BelegPruefauftrag =
+  | TeamPruefauftrag
+  | "quellenfrage"
+  | "quellenfrage_lesefassung"
+  | "titelfrage_lesefassung";
 
 export interface AnswerResult {
   answered: boolean;

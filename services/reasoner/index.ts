@@ -1,5 +1,6 @@
 // Öffentliche API des Moduls reasoner.
 export { standortWoerter, suchStandorte } from "./src/suchstandort";
+export { hatEigenenGeltungszusatz } from "./src/suchbedingungen";
 export {
   QUELLWORTLAUTE,
   THEMENSTELLE,

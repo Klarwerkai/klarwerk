@@ -39,7 +39,9 @@ import {
   type ZweitmeinungErgebnis,
   antwortRolleVon,
   decktAlleFragebegriffe,
+  hatEigenenGeltungszusatz,
   queryTokens,
+  textsprache,
   waehleKandidaten,
 } from "../../reasoner";
 import { TRUST_MAX } from "../../validation";
@@ -1601,8 +1603,22 @@ export class AskService {
     // Eine weitere relevante Quelle braucht den regulären Vergleich beider Aussagen.
     const titelquelle = worttreffer.some((ref) => ref.id !== titelFund?.id) ? undefined : titelFund;
     const woertlicheAuskunft = stichwortsuche || titelquelle !== undefined;
+    // Shared names and technical terms can be literal hits across languages. The native
+    // reading request still needs an original passage and its bound workplace translation.
+    const fremdsprachigerWorttreffer =
+      opts?.titelfrageMitModell === true &&
+      !opts.zweitmeinung &&
+      worttreffer.some((ref) => {
+        const sprache = textsprache(ref.statement);
+        return sprache !== undefined && sprache !== locale;
+      });
     let bedeutungPruefen =
-      !titelquelle && quellenvergleichErlaubt && (stichwortsuche || worttreffer.length === 0);
+      !titelquelle &&
+      quellenvergleichErlaubt &&
+      (stichwortsuche ||
+        !worttreffer.length ||
+        fremdsprachigerWorttreffer ||
+        hatEigenenGeltungszusatz(frageImZusammenhang));
     let candidates = titelquelle
       ? [titelquelle]
       : bedeutungPruefen
@@ -1755,7 +1771,7 @@ export class AskService {
           { actor: actorId },
           relevanz,
           undefined,
-          quellenauftrag,
+          quellenauftrag === "quellenfrage_lesefassung" ? "titelfrage_lesefassung" : quellenauftrag,
         );
         if (
           ausModell.answered &&

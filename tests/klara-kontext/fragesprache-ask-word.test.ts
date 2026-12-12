@@ -971,6 +971,242 @@ const AUSSERHALB = [
   ["nl", "Moet ik mijn ogen beschermen als ik op de Nordkai buiten met de hand slijp?"],
 ] as const;
 
+describe("Geltungsabgleich nach einer leeren Modellwahl", () => {
+  it("der deutsche Satzanfangsartikel ist beim niederländischen Pronomen kein Eigenname", async () => {
+    lage.satz = PROBEZEIT;
+    lesedienst.an = false;
+    const { draht, anzeige } = await probe.seite(
+      "Hoe lang duurt die?",
+      { gespraechsfaden: ["Wat is de proeftijd?"] },
+      "nl",
+    );
+    expect(draht.result.citedSources).toEqual([probe.ids.get(PROBEZEIT)]);
+    expect(anzeige.lesefassung?.text).toContain(PROBEZEIT_WIEDERGABE.nl);
+  });
+
+  it.each([
+    [
+      "replace",
+      "In de slijpwinkel op Nordkai moeten beschermende glazen worden gedragen bij het werken op de machines.",
+      WIEDERGABE.nl,
+    ],
+    [
+      "faithful",
+      "Werk je aan machines in het slijpatelier aan de Nordkai, dan moet je een veiligheidsbril dragen.",
+      "Werk je aan machines in het slijpatelier aan de Nordkai, dan moet je een veiligheidsbril dragen.",
+    ],
+  ])(
+    "prüft die niederländischen Fachbegriffe am gewählten Satz: %s",
+    async (judgment, ersterText, erwartet) => {
+      lage.wiedergabe = ersterText;
+      const sonst = modell.getMockImplementation();
+      const gelesen: string[] = [];
+      modell.mockImplementation(async (system, eingabe) => {
+        if (!system.startsWith("Review the workplace terminology"))
+          return (await sonst?.(system, eingabe)) ?? "";
+        gelesen.push(eingabe);
+        const id = eingabe
+          .split("\n")
+          .find((zeile) => zeile.endsWith(`| ${BRILLE}`))
+          ?.split(" | ")[0];
+        return JSON.stringify({ judgment, ...(id ? { renderings: { [id]: WIEDERGABE.nl } } : {}) });
+      });
+      const { draht, anzeige } = await probe.seite("Is oogbescherming verplicht in de slijperij?");
+      expect(gelesen).toHaveLength(1);
+      expect(gelesen[0]).toContain(BRILLE);
+      expect(gelesen[0]).not.toContain(PROBEZEIT);
+      expect(draht.result).toMatchObject({ answered: true, citedSources: [probe.ids.get(BRILLE)] });
+      expect(anzeige.lesefassung?.text).toContain(erwartet);
+    },
+  );
+
+  it.each([
+    [
+      "Was ist die Probezeit?",
+      "Und bei Teilzeit?",
+      "Die Probezeit beträgt auch bei Teilzeit sechs Monate.",
+    ],
+    [
+      "What is the probationary period?",
+      "What about part-time staff?",
+      "The probationary period for part-time staff is six months.",
+    ],
+    ["Wat is de proeftijd?", "En bij deeltijd?", "Bij deeltijd is de proeftijd zes maanden."],
+    [
+      "Was ist die Probezeit?",
+      "Gilt das auch für Auszubildende?",
+      "Die Probezeit beträgt auch für Auszubildende sechs Monate.",
+    ],
+    [
+      "What is the probationary period?",
+      "Does that also apply to temporary workers?",
+      "The probationary period for temporary workers is six months.",
+    ],
+    [
+      "Wat is de proeftijd?",
+      "Geldt dit ook voor uitzendkrachten?",
+      "De proeftijd voor uitzendkrachten is zes maanden.",
+    ],
+  ])(
+    "die kurze Rückfrage braucht ihren eigenen Beleg: %s → %s",
+    async (vorher, frage, explizit) => {
+      lage.satz = PROBEZEIT;
+      const auswahl = (saetze: string[]) =>
+        sindSuchbedingungenBelegt(`${vorher} → ${frage}`, saetze, [], true, []);
+      expect(auswahl([PROBEZEIT])).toBe(false);
+      expect(auswahl([explizit])).toBe(true);
+      const { draht } = await probe.seite(frage, { gespraechsfaden: [vorher] });
+      expect(draht.result).toMatchObject({ answered: false, answer: null, citedSources: [] });
+    },
+  );
+
+  it.each([
+    "Ist die Schutzbrille draußen am Nordkai vorgeschrieben?",
+    "Are safety glasses required outdoors at Nordkai?",
+    "Is een veiligheidsbril verplicht buiten op de Nordkai?",
+  ])("ein freier Ortsumstand braucht die Originalaussage selbst: %s", async (frage) => {
+    const aussen = "Am Nordkai ist im Freien eine Schutzbrille vorgeschrieben.";
+    const modellbehauptung = [{ frage, beleg: "beim Arbeiten an den Maschinen" }];
+    expect(sindSuchbedingungenBelegt(frage, [BRILLE], modellbehauptung, true, [aussen])).toBe(
+      false,
+    );
+    expect(sindSuchbedingungenBelegt(frage, [aussen], [], true, [])).toBe(true);
+    const { draht } = await probe.seite(frage);
+    expect(draht.result).toMatchObject({ answered: false, answer: null, citedSources: [] });
+    expect(draht.pruefrahmen?.themenquelle?.originalstelle).toBe(BRILLE);
+  });
+
+  it("auch ein fremdsprachiger Worttreffer erhält den fachsprachlichen Leseauftrag", async () => {
+    const sonst = modell.getMockImplementation();
+    modell.mockImplementation(async (system, eingabe) => {
+      if (eingabe.includes("\n") && system.includes("numbered sources")) return `${BRILLE} [1]`;
+      return (await sonst?.(system, eingabe)) ?? "";
+    });
+    const { draht, anzeige } = await probe.seite("Nordkai Schutzbrille?", {}, "nl");
+    const erster = modell.mock.calls.find(([, eingabe]) => eingabe.includes(BRILLE));
+    expect(erster?.[0]).toContain("lesefassung");
+    expect(draht.result.citedSources).toEqual([probe.ids.get(BRILLE)]);
+    expect(anzeige.lesefassung?.text).toContain(WIEDERGABE.nl);
+  });
+
+  function zweitesUrteil(antwort: (stelle: string) => object, satz = BRILLE) {
+    lage.satz = satz;
+    lage.vorschlag = "keiner";
+    const sonst = modell.getMockImplementation();
+    modell.mockImplementation(async (system, eingabe) => {
+      if (!system.startsWith("Compare the question with each original passage")) {
+        return (await sonst?.(system, eingabe)) ?? "";
+      }
+      const original = eingabe.split("\n").find((zeile) => zeile.endsWith(`| ${satz}`));
+      const stelle = original?.split(" | ")[0];
+      return JSON.stringify(stelle ? antwort(stelle) : { relation: "unrelated" });
+    });
+  }
+
+  it.each([
+    ["What is the probationary period?", "probationary period", "en"],
+    ["Wat is de proeftijd?", "proeftijd", "nl"],
+  ] as const)(
+    "beantwortet die Titelfrage aus dem vollständigen Original: %s",
+    async (frage, thema, sprache) => {
+      zweitesUrteil(
+        (id) => ({
+          relation: "answers",
+          passage: id,
+          questionTopic: thema,
+          sourceTopic: "Probezeit",
+          rendering: PROBEZEIT_WIEDERGABE[sprache],
+        }),
+        PROBEZEIT,
+      );
+      const { draht, anzeige } = await probe.seite(frage);
+      expect(draht.result).toMatchObject({
+        answered: true,
+        citedSources: [probe.ids.get(PROBEZEIT)],
+      });
+      expect(draht.result.answer).toContain(PROBEZEIT);
+      expect(anzeige.lesefassung?.text).toContain(PROBEZEIT_WIEDERGABE[sprache]);
+    },
+  );
+
+  it.each([
+    [
+      "Do I need safety glasses when grinding by hand outdoors at Nordkai?",
+      "safety glasses",
+      "by hand outdoors",
+    ],
+    [
+      "Moet ik op de Nordkai ook buiten een veiligheidsbril dragen als ik met de hand slijp?",
+      "veiligheidsbril",
+      "met de hand",
+    ],
+  ])("liefert den engeren Beleg ohne Zusage zur Ausnahme: %s", async (frage, thema, grenze) => {
+    zweitesUrteil((id) => ({
+      relation: "narrower",
+      passage: id,
+      questionTopic: thema,
+      sourceTopic: "Schutzbrille",
+      questionLimit: grenze,
+      sourceLimit: "beim Arbeiten an den Maschinen",
+    }));
+    const { draht } = await probe.seite(frage);
+    expect(draht.result).toMatchObject({ answered: false, answer: null, citedSources: [] });
+    expect(draht.pruefrahmen?.themenquelle).toMatchObject({
+      id: probe.ids.get(BRILLE),
+      fassung: 1,
+      originalstelle: BRILLE,
+    });
+  });
+
+  it.each([
+    ["erfundener Wortlaut", "handgeführte Geräte", AUSSERHALB[1][1]],
+    ["nur gleicher Standort", "Nordkai", AUSSERHALB[1][1]],
+    [
+      "anderer Standort",
+      "Schutzbrille",
+      "Do I need to protect my eyes at Southport when grinding by hand outdoors?",
+    ],
+  ])("%s ergibt auch im zweiten Vergleich keinen Verweis", async (_, thema, frage) => {
+    zweitesUrteil((id) => ({
+      relation: "narrower",
+      passage: id,
+      questionTopic: "eyes",
+      sourceTopic: thema,
+      questionLimit: "by hand outdoors",
+      sourceLimit: "beim Arbeiten an den Maschinen",
+    }));
+    const { draht } = await probe.seite(frage);
+    expect(draht.result.answered).toBe(false);
+    expect(draht.pruefrahmen?.themenquelle).toBeUndefined();
+  });
+
+  it.each([
+    [
+      "Do I need to protect my eyes when grinding at Nordkai?",
+      "when grinding at Nordkai",
+      WIEDERGABE.en,
+    ],
+    [
+      "Moet ik mijn ogen beschermen als ik op de Nordkai slijp?",
+      "als ik op de Nordkai slijp",
+      WIEDERGABE.nl,
+    ],
+  ])(
+    "prüft die Tätigkeit auch am im Original genannten Arbeitsort: %s",
+    async (frage, umstand, lesefassung) => {
+      const sonst = modell.getMockImplementation();
+      modell.mockImplementation(async (system, eingabe) =>
+        system.startsWith("The question names a circumstance")
+          ? JSON.stringify({ bedingungen: [{ frage: umstand, beleg: "Schleiferei" }] })
+          : ((await sonst?.(system, eingabe)) ?? ""),
+      );
+      const { draht, anzeige } = await probe.seite(frage);
+      expect(draht.result).toMatchObject({ answered: true, citedSources: [probe.ids.get(BRILLE)] });
+      expect(anzeige.lesefassung?.text).toContain(lesefassung);
+    },
+  );
+});
+
 describe("Eine engere Regel ist ein Lesehinweis für die offene Frage", () => {
   it.each(AUSSERHALB)(
     "%s: Ask und Word liefern Originalstelle und eigenen Klärungsweg",
