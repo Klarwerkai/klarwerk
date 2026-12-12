@@ -37,6 +37,25 @@ export function hatEigenenGeltungszusatz(frage: string): boolean {
   const aktuell = letzterAuftrag(frage);
   return Boolean(gefragterZusatz(frage)) || freieUmstaende.some((grenze) => grenze.test(aktuell));
 }
+// A bare verb names the work the user is asking about. This enables a second reading of one
+// already nominated passage; it never exempts that passage from the scope and evidence checks.
+const grundtaetigkeit =
+  /\b(?:(?:when|while)\s+[\p{L}-]+ing|(?:als|wanneer|terwijl)\s+(?:ik|je|wij|we|men)\s+[\p{L}-]+)\s*[?!.]*$/iu;
+export function fragtNachGrundtaetigkeit(frage: string): boolean {
+  const aktuell = letzterAuftrag(frage);
+  if (hatEigenenGeltungszusatz(frage) || ausdruecke.some((wort) => wort.test(aktuell)))
+    return false;
+  if (grundtaetigkeit.test(aktuell)) return true;
+  // In German the bare nominalised verb can precede the object and main predicate:
+  // “beim Schleifen meine Augen schützen”. The ordinary clause parser isolates that adjunct.
+  const [umstand, weiterer] = umstandsbegriffe(aktuell);
+  return (
+    /\b[Bb]eim\s+\p{Lu}[\p{L}-]*(?:en|eln|ern)\b/u.test(aktuell) &&
+    !weiterer &&
+    umstand?.nominal === true &&
+    umstand.begriffe.length === 1
+  );
+}
 const bedingungssatz =
   /\b(?:if|unless|provided that|during|while|whenever|after|before|once|when(?!\s+(?:is|are|do|does|did|will|can|should|may|must)\b)|in (?:the )?(?:event|case) of|falls|wenn|sofern|während|solange|nachdem|bevor|sobald|beim|bei (?:einem|einer)|indien|tijdens|nadat|voordat|zodra|zolang|terwijl|mits|tenzij|wanneer(?!\s+(?:is|zijn|kan|mogen|mag|kunnen)\b)|in geval van|bij een|als)\b/iu;
 
@@ -66,15 +85,25 @@ function ausBedingungssatz(satz: string, auszug: string): boolean {
 // the reading view below. A site name that the question already contains cannot be that anchor.
 const ortsgruppe =
   /\b(?:in|im|am|at|bij|op|aan)\s+(?:(?:der|dem|den|einer|einem|the|de|het|een)\s+)?([\p{L}][\p{L}\p{M}-]{2,})/giu;
-function ausOrtsangabe(satz: string, auszug: string, frage: string, gefragt: string): boolean {
-  const [umstand, weiterer] = umstandsbegriffe(gefragt);
+const nachgestellterStandort =
+  /^\s+(?:am|im|in|bei|von|at|op|aan|bij|van)\s+(?:(?:the|de|het)\s+)?\p{Lu}[\p{L}\p{M}\d’'-]*(?:[ \t]+\p{Lu}[\p{L}\p{M}\d’'-]*)*/u;
+function ausOrtsangabe(original: string, auszug: string, frage: string, gefragt: string): boolean {
+  const geschrieben = original.normalize("NFC").replace(/\s+/gu, " ").trim();
+  const satz = geschrieben.toLowerCase();
+  const [umstand, weiterer] = umstandsbegriffe(
+    fragtNachGrundtaetigkeit(frage) && queryTokens(gefragt).length === 1 ? frage : gefragt,
+  );
   if (!umstand || weiterer || umstand.begriffe.filter((wort) => !nennt(satz, wort)).length !== 1)
     return false;
   return [...satz.matchAll(ortsgruppe)].some((ort) => {
     const wort = ort[1];
     if (!wort || frage.includes(wort) || !auszug.includes(wort)) return false;
     if (ort[0].includes(auszug)) return true;
-    // The full place phrase may also include the same named site as the question.
+    // The cited work area may itself name a site. Showing the complete original with this
+    // site does not require the user to have mentioned it. Explicit sites are checked at selection.
+    const ortsende = (ort.index ?? 0) + ort[0].length;
+    const standort = nachgestellterStandort.exec(geschrieben.slice(ortsende))?.[0];
+    if (standort && (ort[0] + standort.toLowerCase()).endsWith(auszug)) return true;
     return (
       auszug.startsWith(ort[0]) &&
       queryTokens(auszug.slice(ort[0].length)).every((teil) => nennt(frage, teil))
@@ -207,14 +236,14 @@ export function sindSuchbedingungenBelegt(
     if (genannt.length && !genannt.some((wort) => wort.test(gedeckt))) continue;
     if (
       saetze.some(
-        (satz) =>
+        (satz, i) =>
           satz.includes(gedeckt) &&
           (genannt.length
             ? genannt.every((wort) => wort.test(satz))
             : ausBedingungssatz(satz, gedeckt) ||
               (anderssprachig &&
                 Boolean(stuetzen?.length) &&
-                ausOrtsangabe(satz, gedeckt, frageNormal, gefragt))),
+                ausOrtsangabe(belegsaetze[i] ?? "", gedeckt, frageNormal, gefragt))),
       )
     ) {
       belegt += 1;

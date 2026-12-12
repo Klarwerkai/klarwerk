@@ -1091,6 +1091,132 @@ describe("Ortsbindung der Lesefassung ohne Ortsangabe in der Frage", () => {
   });
 });
 
+describe("Die Grundtätigkeit und der engere Standort der Quelle", () => {
+  const bereich = "In der Schleiferei am Nordkai";
+  const quelle = {
+    id: "nord",
+    title: "Nordkai – Arbeitsschutz",
+    statement: BRILLE,
+    status: "validiert" as const,
+    trust: 95,
+  };
+  const faelle = [
+    ["de", "Muss ich beim Schleifen meine Augen schützen?", "beim Schleifen", "Augen schützen"],
+    ["en", "Do I need to protect my eyes when grinding?", "when grinding", "protect my eyes"],
+    ["nl", "Moet ik mijn ogen beschermen als ik slijp?", "als ik slijp", "mijn ogen beschermen"],
+  ] as const;
+  for (const [sprache, frage, taetigkeit, bedarf] of faelle) {
+    it.each(["Auswahl", "Auswahl ohne Paar", "anfangs nur Themenhinweis"])(
+      `%s: ${frage}`,
+      async (weg) => {
+        const lesung = sprache === "de" ? BRILLE : WIEDERGABE[sprache];
+        let gezielt = 0;
+        const modell = new ModelProvider({
+          name: "test",
+          complete: async (system, eingabe) => {
+            const paar = [{ frage: taetigkeit, beleg: bereich }];
+            if (system.startsWith("Check the basic activity")) {
+              gezielt++;
+              expect(eingabe).toContain(BRILLE);
+              return JSON.stringify({
+                relation: "answers",
+                passage: "S1.1",
+                questionTopic: bedarf,
+                sourceTopic: "eine Schutzbrille zu tragen",
+                rendering: lesung,
+                bedingungen: paar,
+              });
+            }
+            if (system.startsWith("Compare the question"))
+              return JSON.stringify({
+                relation: "narrower",
+                passage: "S1.1",
+                questionTopic: bedarf,
+                sourceTopic: "Schutzbrille",
+                questionLimit: taetigkeit,
+                sourceLimit: "beim Arbeiten an den Maschinen",
+              });
+            if (system.startsWith("The question names a circumstance"))
+              return JSON.stringify({ bedingungen: weg === "Auswahl ohne Paar" ? [] : paar });
+            return JSON.stringify(
+              weg !== "anfangs nur Themenhinweis"
+                ? {
+                    stellen: ["S1.1"],
+                    bedingungen: weg === "Auswahl ohne Paar" ? [] : paar,
+                    lesefassung: { "S1.1": lesung },
+                  }
+                : { stellen: [], themenstelle: "S1.1" },
+            );
+          },
+        });
+        const r = await modell.answer(
+          frage,
+          [quelle],
+          sprache,
+          false,
+          [],
+          undefined,
+          "quellenfrage_lesefassung",
+        );
+        expect(r).toMatchObject({
+          answered: true,
+          answer: `${BRILLE} [1]`,
+          citedSources: ["nord"],
+          lesefassung: { text: `${lesung} [1]` },
+        });
+        expect(gezielt).toBe(
+          weg === "anfangs nur Themenhinweis" || (weg === "Auswahl ohne Paar" && sprache !== "de")
+            ? 1
+            : 0,
+        );
+      },
+    );
+  }
+  it.each([
+    ["Do I need to protect my eyes when painting?", "when painting"],
+    [
+      "Do I need to protect my eyes when grinding by hand outdoors?",
+      "when grinding by hand outdoors",
+    ],
+    ["Do I need to protect my eyes when grinding at Southport?", "when grinding at Southport"],
+  ])("eine verwandte Regel trägt die Abweichung nicht: %s", async (frage, zusatz) => {
+    const modell = new ModelProvider({
+      name: "test",
+      complete: async (system) => {
+        if (system.startsWith("Check the basic activity"))
+          return JSON.stringify({
+            relation: "answers",
+            passage: "S1.1",
+            questionTopic: "protect my eyes",
+            sourceTopic: "Schutzbrille",
+            rendering: WIEDERGABE.en,
+            bedingungen: [{ frage: zusatz, beleg: bereich }],
+          });
+        if (system.startsWith("Compare the question"))
+          return JSON.stringify({
+            relation: "narrower",
+            passage: "S1.1",
+            questionTopic: "protect my eyes",
+            sourceTopic: "Schutzbrille",
+            questionLimit: zusatz,
+            sourceLimit: "beim Arbeiten an den Maschinen",
+          });
+        return JSON.stringify({ stellen: [], themenstelle: "S1.1" });
+      },
+    });
+    const r = await modell.answer(
+      frage,
+      [quelle],
+      "en",
+      false,
+      [],
+      undefined,
+      "quellenfrage_lesefassung",
+    );
+    expect(r).toMatchObject({ answered: false, answer: null, citedSources: [] });
+  });
+});
+
 describe("Geltungsabgleich nach einer leeren Modellwahl", () => {
   it("der deutsche Satzanfangsartikel ist beim niederländischen Pronomen kein Eigenname", async () => {
     lage.satz = PROBEZEIT;
