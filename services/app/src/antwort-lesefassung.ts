@@ -1,4 +1,4 @@
-import { textsprache } from "../../reasoner";
+import { lesungBewahrtOrte, textsprache } from "../../reasoner";
 import { type Lesesprache, uebersetzeImLesedienst } from "./artikeluebersetzung";
 
 /** Reading view only. Keep the answer receipt, evidence offsets and citation numbers in the original. */
@@ -95,7 +95,14 @@ export async function lesefassungDerAntwort(eingabe: {
     const geschrieben = textsprache(text.replace(MARKEN, " "));
     if (geschrieben !== undefined && geschrieben !== sprache) return undefined;
     const gebunden = leseabsaetze(absaetze, text);
-    return gebunden ? { sprache, text, absaetze: gebunden } : undefined;
+    if (
+      !gebunden ||
+      !absaetze?.every((quelle, i) =>
+        lesungBewahrtOrte(quelle.text, gebunden[i]?.text ?? "", sprache),
+      )
+    )
+      return undefined;
+    return { sprache, text, absaetze: gebunden };
   };
   const ausModell = geprueft(modell);
   if (ausModell) return ausModell;

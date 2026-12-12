@@ -31,6 +31,7 @@ import {
 import { letzterAuftrag, sindSuchbedingungenBelegt } from "./suchbedingungen";
 import { istSuchrichtungBelegt } from "./suchrichtung";
 import {
+  lesungBewahrtOrte,
   ortsangabenBelegt,
   quellenAmStandort,
   standortWoerter,
@@ -506,7 +507,7 @@ const anfangsartikel = /^(?:der|die|das|dem|den|des|ein(?:e[nrms]?)?|het|een|the
 // The source itself can identify its site: a title head set off by a dash ("Nordkai – …") that
 // the original sentence repeats directly after a place preposition ("am Nordkai") is that name,
 // whether or not the question mentions it.
-const titelkopf = /^\s*([\p{L}\p{N}][\p{L}\p{M}\p{N}' -]*?)\s*(?:[–—−]|\s-\s)/u;
+const titelkopf = /^\s*([\p{L}\p{N}][\p{L}\p{M}\p{N}' -]*?)\s*(?:[–—−/]|\s-\s)/u;
 const ortsverhaeltnis =
   "(?:am|im|in|an|auf|bei|at|on|bij|op|van|aan)\\s+(?:(?:der|dem|den|the|de|het)\\s+)?";
 
@@ -559,7 +560,8 @@ function lesbareWiedergabe(
     saetze(text).length > Math.max(1, saetze(original).length) ||
     ziffern(text) !== ziffern(original) ||
     verneinung.test(text) !== verneinung.test(original) ||
-    !namenErhalten(original, text, frage, titel)
+    !namenErhalten(original, text, frage, titel) ||
+    !lesungBewahrtOrte(original, text, lesesprache)
   )
     return undefined;
   return text;

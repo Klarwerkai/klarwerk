@@ -26,6 +26,49 @@ const einzelstandort = new RegExp(
   "gu",
 );
 
+const nameImSatz = /\p{Lu}[\p{L}\p{M}\p{N}'’-]*(?:[ \t]+\p{Lu}[\p{L}\p{M}\p{N}'’-]*)*/u.source;
+// In a German source an explicitly named site, or the locality qualifying a named work
+// area, identifies the site independently of the title or the user's question.
+const quellort = new RegExp(
+  `(?:\\b(?:Standort|Niederlassung|Standorte)|\\b(?:[Ii]n|[Aa]n|[Aa]uf|[Bb]ei|[Vv]or|[Ii]m)\\s+(?:(?:der|dem|den|einer|einem)\\s+)?(?:[\\p{Ll}][\\p{L}-]+\\s+){0,2}\\p{Lu}[\\p{L}-]+\\s+(am|im|in|bei|von))\\s+(${nameImSatz})`,
+  "gu",
+);
+// English and Dutch leave ordinary place nouns lower-case. A capitalised site introduced
+// in the reading must occur in the quoted sentence, even when the question names no site.
+const leseort = new RegExp(
+  `\\b(?:[Aa]t|[Ii]n|[Oo]n|[Nn]ear|[Ff]rom|[Bb]ij|[Oo]p|[Aa]an|[Vv]an|[Nn]aast|[Ss]ite|[Ll]ocatie)\\s+(?:(?:the|de|het)\\s+)?(${nameImSatz})`,
+  "gu",
+);
+// Both languages capitalise calendar names. “Am Mittwoch” and “on Wednesday” can occupy the
+// same syntactic position as a site, but a translation should use its own day or month name.
+const kalendernamen = new Set(
+  ["de", "en"].flatMap((sprache) => {
+    const tag = new Intl.DateTimeFormat(sprache, { weekday: "long", timeZone: "UTC" });
+    const monat = new Intl.DateTimeFormat(sprache, { month: "long", timeZone: "UTC" });
+    return [
+      ...Array.from({ length: 7 }, (_, i) => tag.format(Date.UTC(2024, 0, i + 1))),
+      ...Array.from({ length: 12 }, (_, i) => monat.format(Date.UTC(2024, i, 1))),
+    ];
+  }),
+);
+const bereichOhneEigennamen = /^(?:Freien|Außenbereich|Aussenbereich|Innenbereich)$/u;
+
+export function lesungBewahrtOrte(original: string, lesung: string, sprache?: string): boolean {
+  const quelle = standortWoerter(original);
+  const ziel = standortWoerter(lesung);
+  for (const [, ortswort, name] of original.matchAll(quellort)) {
+    if (!name || (ortswort === "im" && bereichOhneEigennamen.test(name))) continue;
+    if (!kalendernamen.has(name) && !ziel.includes(standortWoerter(name))) return false;
+  }
+  if (sprache === "en" || sprache === "nl") {
+    for (const ort of lesung.matchAll(leseort)) {
+      if (ort[1] && !kalendernamen.has(ort[1]) && !quelle.includes(standortWoerter(ort[1])))
+        return false;
+    }
+  }
+  return true;
+}
+
 // In a comparison the preposition can apply to several sites, e.g. “at North Quay and Oak Dock”.
 export function suchStandorte(frage: string): string[] {
   const orte = [...frage.matchAll(standortangabe)].flatMap((treffer) =>

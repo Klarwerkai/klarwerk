@@ -971,6 +971,126 @@ const AUSSERHALB = [
   ["nl", "Moet ik mijn ogen beschermen als ik op de Nordkai buiten met de hand slijp?"],
 ] as const;
 
+describe("Ortsbindung der Lesefassung ohne Ortsangabe in der Frage", () => {
+  const fremd =
+    "In de slijperij op de Zuidpier is bij het werken aan de machines een veiligheidsbril verplicht.";
+  const ohneOrt =
+    "In de slijperij is bij het werken aan de machines een veiligheidsbril verplicht.";
+  const erste =
+    "In de slijpwinkel op Nordkai moeten beschermende glazen worden gedragen bij het werken op de machines.";
+  const frage = "Is oogbescherming verplicht in de slijperij?";
+
+  it("auch bei einer lokalen Ersatzlesung bleibt der Ort an seinen Originalabsatz gebunden", async () => {
+    const lesen = (text: string) =>
+      lesefassungDerAntwort({
+        original: `${BRILLE} [2]`,
+        absaetze: [{ text: `${BRILLE} [2]`, quellen: ["quelle"] }],
+        sprache: "nl",
+        modell: undefined,
+        lokal: async () => ({ text: `${text} [2]` }),
+      });
+    expect(await lesen(fremd)).toEqual({ sprache: "nl", text: null });
+    expect(await lesen(WIEDERGABE.nl)).toMatchObject({
+      text: `${WIEDERGABE.nl} [2]`,
+      absaetze: [{ quellen: ["quelle"] }],
+    });
+  });
+
+  it.each([
+    [
+      "Die Probezeit beginnt am Mittwoch.",
+      "The probationary period starts on Wednesday.",
+      "When does the probationary period start?",
+    ],
+    [
+      "Die Schleiferei öffnet im März.",
+      "The grinding shop opens in March.",
+      "When does the grinding shop open?",
+    ],
+    [
+      "In der Schleiferei im Freien ist eine Schutzbrille Pflicht.",
+      "Safety goggles are mandatory in the outdoor grinding shop.",
+      "Do I need safety goggles in the grinding shop?",
+    ],
+    [
+      "In der Schleiferei im Außenbereich ist eine Schutzbrille Pflicht.",
+      "In the grinding shop outdoors you must wear protective goggles.",
+      "Do I need safety goggles in the grinding shop?",
+    ],
+    [
+      "In der Schleiferei im Innenbereich ist eine Schutzbrille Pflicht.",
+      "Safety goggles are required in the indoor grinding shop.",
+      "Do I need safety goggles in the grinding shop?",
+    ],
+  ])(
+    "Datum und gewöhnliche Ortsangabe dürfen übersetzt werden: %s",
+    async (statement, lesung, question) => {
+      const modell = new ModelProvider({
+        name: "test",
+        complete: async () =>
+          JSON.stringify({ stellen: ["S1.1"], bedingungen: [], lesefassung: { "S1.1": lesung } }),
+      });
+      const result = await modell.answer(
+        question,
+        [{ id: "ort", title: "Betriebsregel", statement, status: "validiert", trust: 95 }],
+        "en",
+        false,
+        [],
+        undefined,
+        "quellenfrage_lesefassung",
+      );
+      expect(result).toMatchObject({
+        answered: true,
+        citedSources: ["ort"],
+        answer: `${statement} [1]`,
+        lesefassung: { sprache: "en", text: `${lesung} [1]` },
+      });
+    },
+  );
+
+  it.each([
+    ["Erstwahl, Ort nur im Original", "Betriebsregel", fremd, undefined, undefined],
+    ["Erstwahl, leerer Standort", "Betriebsregel", ohneOrt, undefined, undefined],
+    [
+      "Korrektur, Titel mit Schrägstrich",
+      "Nordkai / Betrieb an Maschinen",
+      erste,
+      fremd,
+      undefined,
+    ],
+    ["Korrektur, Ort nur im Original", "Betriebsregel", erste, fremd, undefined],
+    ["Korrektur entfernt den Ort", "Betriebsregel", erste, ohneOrt, undefined],
+    ["Umformulierung am selben Ort", "Betriebsregel", erste, WIEDERGABE.nl, WIEDERGABE.nl],
+  ] as const)("%s", async (_, title, start, korrektur, erwartet) => {
+    const modell = new ModelProvider({
+      name: "test",
+      complete: async (system) =>
+        system.startsWith("Review the workplace terminology")
+          ? JSON.stringify(
+              korrektur
+                ? { judgment: "replace", renderings: { "S1.1": korrektur } }
+                : { judgment: "faithful" },
+            )
+          : JSON.stringify({ stellen: ["S1.1"], bedingungen: [], lesefassung: { "S1.1": start } }),
+    });
+    const result = await modell.answer(
+      frage,
+      [{ id: "ort", title, statement: BRILLE, status: "validiert", trust: 95 }],
+      "nl",
+      false,
+      [],
+      undefined,
+      "quellenfrage_lesefassung",
+    );
+    expect(result).toMatchObject({
+      answered: true,
+      citedSources: ["ort"],
+      answer: `${BRILLE} [1]`,
+    });
+    expect(result.lesefassung?.text).toBe(erwartet ? `${erwartet} [1]` : undefined);
+  });
+});
+
 describe("Geltungsabgleich nach einer leeren Modellwahl", () => {
   it("der deutsche Satzanfangsartikel ist beim niederländischen Pronomen kein Eigenname", async () => {
     lage.satz = PROBEZEIT;
