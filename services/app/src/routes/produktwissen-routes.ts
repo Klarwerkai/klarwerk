@@ -12,7 +12,7 @@ import {
   artikelId,
   leseFreigegebenesPaket,
 } from "../produktwissen";
-import { ATLAS_PAKET_SHA256 } from "../produktwissen-freigabe";
+import { ATLAS_LESBARE_VORFASSUNG_SHA256, ATLAS_PAKET_SHA256 } from "../produktwissen-freigabe";
 import { darfSehen, sqlSichtbarkeitFuer } from "../sichtbarkeit";
 import type { SpacesRepo } from "../spaces";
 
@@ -222,6 +222,7 @@ export function produktwissenRoutes(
         const stand = await s.produktwissen.stand();
         if (!stand || (user.id !== stand.owner && !stand.leser.includes(user.id)))
           return keinZugriff();
+        const lesefreigabe = stand.sha === digest || stand.sha === ATLAS_LESBARE_VORFASSUNG_SHA256;
         const lesbareObjekte = async () => {
           const kos = await s.ko.listForSearch(
             { status: "validiert", tag: TAG },
@@ -260,12 +261,7 @@ export function produktwissenRoutes(
             !darfSehen(user, ko)
           )
             return fehlt(reply);
-          if (
-            fassung !== "1" ||
-            ko.version !== 1 ||
-            ko.status !== "validiert" ||
-            stand.sha !== digest
-          )
+          if (fassung !== "1" || ko.version !== 1 || ko.status !== "validiert" || !lesefreigabe)
             return reply.send({ figures: [] });
           const herkunft = ko.produktwissenHerkunft;
           const eintrag = (await s.produktwissen.index(stand.sha)).find((a) => a.id === ko.id);
@@ -275,7 +271,7 @@ export function produktwissenRoutes(
             herkunft.schluessel !== eintrag.key
           )
             return reply.send({ figures: [] });
-          const paket = leseFreigegebenesPaket(await s.produktwissen.paket(stand.sha), digest);
+          const paket = leseFreigegebenesPaket(await s.produktwissen.paket(stand.sha), stand.sha);
           const ausgabe = paket?.readingEdition;
           const quelle = paket?.articles.find((a) => a.key === eintrag.key);
           if (!ausgabe || !quelle || artikelHash(quelle) !== herkunft.artikelSha256)
@@ -316,7 +312,7 @@ export function produktwissenRoutes(
           const ko = sichtbareObjekte.get(eintrag.id);
           if (!ko) return [];
           if (
-            stand.sha === digest &&
+            lesefreigabe &&
             ko.version === 1 &&
             ko.produktwissenHerkunft?.schluessel === eintrag.key &&
             (eintrag.artikelSha256

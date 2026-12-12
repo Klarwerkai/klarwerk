@@ -239,6 +239,8 @@ async function bildBeschreibenLassen(): Promise<void> {
   );
   expect(suggest, "der Vorschlags-Knopf fehlt").not.toBeNull();
   expect(suggest?.disabled, "der Vorschlags-Knopf ist ausgegraut").toBe(false);
+  // Die automatische OCR hat das Entwurfsbild schon vor dem manuellen Klick gelesen.
+  expect(gesendet.describe.map((aufruf) => aufruf.context)).toEqual([undefined]);
   await click(suggest);
   await settle(0);
 }
@@ -309,6 +311,35 @@ function seiteSiehtEntwurf(draftId: string, stufe: Confidentiality): void {
 const vertraulichBei = (spy: ReturnType<typeof vi.fn>, index: number): unknown =>
   (spy.mock.calls.at(-1) as unknown[] | undefined)?.[index];
 
+async function pruefeBildaufrufe(
+  echt: Awaited<ReturnType<typeof echteApp>>,
+  gespeichert: Confidentiality,
+): Promise<void> {
+  const basis = { source: "draft", draftId: echt.draftId };
+  expect(gesendet.describe).toEqual([
+    { dataUrl: PNG, provenance: { ...basis, confidentiality: gespeichert } },
+    {
+      dataUrl: PNG,
+      provenance: { ...basis, confidentiality: "intern" },
+      context: expect.stringContaining("Vor dem Bild"),
+    },
+  ]);
+
+  // OCR und der ausdrücklich angeforderte Vorschlag gehen mit ihren tatsächlichen
+  // Clientdaten durch die Route. Für beide gilt die gespeicherte Stufe des Entwurfs.
+  for (const { dataUrl, provenance, context } of gesendet.describe) {
+    const res = await echt.app.inject({
+      method: "POST",
+      url: "/api/reasoner/describe",
+      headers: echt.headers,
+      payload: { dataUrl, ...provenance, ...(context !== undefined ? { context } : {}) },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(vertraulichBei(echt.describeSpy, 2)).toBe(gespeichert === "vertraulich");
+  }
+  expect(echt.describeSpy).toHaveBeenCalledTimes(2);
+}
+
 beforeEach(async () => {
   await i18n.changeLanguage("de");
   gesendet.describe.length = 0;
@@ -338,34 +369,7 @@ describe("JOB 2692 D2 · der Client schickt die Kennung — und der Server hebt 
 
     await bildBeschreibenLassen();
 
-    // (1) DER CLIENT: genau ein describe-Aufruf, mit der Kennung des fortgesetzten Entwurfs —
-    //     nicht von Hand gesetzt, sondern aus der Liste über „Fortsetzen" in den Zustand gelangt.
-    expect(gesendet.describe).toHaveLength(1);
-    const { dataUrl, provenance, context } = gesendet.describe[0] as {
-      dataUrl: string;
-      provenance: Record<string, unknown>;
-      context?: string;
-    };
-    expect(dataUrl).toBe(PNG);
-    expect(provenance).toEqual({
-      source: "draft",
-      confidentiality: "intern",
-      draftId: echt.draftId,
-    });
-
-    // (2) DER SERVER: dasselbe, was der Client gesendet hat, an die echte Route — die
-    //     gespeicherte Stufe hebt; das Bild erreicht die Cloud-Vision nicht.
-    const res = await echt.app.inject({
-      method: "POST",
-      url: "/api/reasoner/describe",
-      headers: echt.headers,
-      payload: { dataUrl, ...provenance, ...(context ? { context } : {}) },
-    });
-    expect(res.statusCode).toBe(200);
-    expect(echt.describeSpy).toHaveBeenCalledTimes(1);
-    expect(vertraulichBei(echt.describeSpy, 2), "die gespeicherte Stufe hat nicht gehoben").toBe(
-      true,
-    );
+    await pruefeBildaufrufe(echt, "vertraulich");
   });
 
   it("GEGENPROBE BILD: gespeichert ‹intern› → derselbe Weg, dieselbe Kennung, und die Cloud bleibt erreichbar", async () => {
@@ -375,24 +379,7 @@ describe("JOB 2692 D2 · der Client schickt die Kennung — und der Server hebt 
     await entwurfFortsetzen();
     await bildBeschreibenLassen();
 
-    expect(gesendet.describe).toHaveLength(1);
-    const { dataUrl, provenance } = gesendet.describe[0] as {
-      dataUrl: string;
-      provenance: Record<string, unknown>;
-    };
-    expect(provenance).toEqual({
-      source: "draft",
-      confidentiality: "intern",
-      draftId: echt.draftId,
-    });
-    const res = await echt.app.inject({
-      method: "POST",
-      url: "/api/reasoner/describe",
-      headers: echt.headers,
-      payload: { dataUrl, ...provenance },
-    });
-    expect(res.statusCode).toBe(200);
-    expect(vertraulichBei(echt.describeSpy, 2)).toBe(false);
+    await pruefeBildaufrufe(echt, "intern");
   });
 
   it("TEXT: KI-Nachbearbeitung im fortgesetzten vertraulichen Entwurf, Formular auf ‹intern› → assist trägt die Kennung; die echte Route hält den Text aus der Cloud", async () => {

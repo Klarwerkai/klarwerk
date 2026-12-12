@@ -7,10 +7,13 @@ import { BESTANDSRESET_LOESCHGRAPH } from "../../services/db-tx/src/bestandsrese
 import { PRODUKTWISSEN_SPACE } from "../../services/knowledge-object/src/produktwissen-space";
 
 import { abbildung, fixture, flow, png, sha } from "./fixture";
-const testRelease = vi.hoisted(() => ({ sha: "" }));
+const testRelease = vi.hoisted(() => ({ sha: "", vorherige: "" }));
 vi.mock("../../services/app/src/produktwissen-freigabe", async () => {
   const { sha } = await import("./fixture");
   return {
+    get ATLAS_LESBARE_VORFASSUNG_SHA256() {
+      return testRelease.vorherige;
+    },
     get ATLAS_PAKET_SHA256() {
       return testRelease.sha || sha;
     },
@@ -338,6 +341,7 @@ it("adds private illustrations to an existing installation, preserving original 
   const dienste = assembleServices(repos);
   const altApp = buildApp(dienste);
   let neuApp: ReturnType<typeof buildApp> | undefined;
+  let folgeApp: ReturnType<typeof buildApp> | undefined;
   vi.stubEnv("KLARWERK_PRODUKTWISSEN_OWNER_ID", undefined);
   vi.stubEnv("KLARWERK_PRODUKTWISSEN_OWNER_EMAIL", "one@atlas-fixture.example");
   try {
@@ -435,7 +439,37 @@ it("adds private illustrations to an existing installation, preserving original 
       headers: leserechte,
     });
     expect(antwort.json()).toEqual({ figures: [{ ...abbildung, data: png }] });
+
+    // The next software release is active before the owner can import its private archive.
+    testRelease.sha = createHash("sha256").update(fixture).update("\n").digest("hex");
+    testRelease.vorherige = sha;
+    folgeApp = buildApp(dienste);
+    const abbildungen = `/api/produktwissen/artikel?lesebilder=${id}&fassung=1`;
+    const vorImport = await folgeApp.inject({ url: abbildungen, headers: leserechte });
+    expect(vorImport.statusCode).toBe(200);
+    expect(vorImport.json()).toEqual(antwort.json());
+    const index = await folgeApp.inject({ url: "/api/produktwissen/artikel", headers: leserechte });
+    expect(index.json().articles).toContainEqual(expect.objectContaining({ id, lesebilder: true }));
+    expect((await folgeApp.inject({ url: abbildungen })).statusCode).toBe(401);
+    const anderer = await dienste.auth.register({
+      email: "outside@atlas-fixture.example",
+      name: "Outside reader",
+      password,
+    });
+    if (!anderer.approved) await dienste.auth.approveUser(anderer.id, besitzer.id);
+    const ohneFreigabe = await login("outside@atlas-fixture.example");
+    expect((await folgeApp.inject({ url: abbildungen, headers: ohneFreigabe })).statusCode).toBe(
+      404,
+    );
+    expect((await speichern(folgeApp, fixture)).statusCode).toBe(422);
+    expect((await laden(folgeApp, sha)).statusCode).toBe(409);
+    testRelease.vorherige = altSha;
+    expect((await folgeApp.inject({ url: abbildungen, headers: leserechte })).json()).toEqual({
+      figures: [],
+    });
   } finally {
+    if (folgeApp) await folgeApp.close();
+    testRelease.vorherige = "";
     await altApp.close();
     if (neuApp) await neuApp.close();
     testRelease.sha = "";

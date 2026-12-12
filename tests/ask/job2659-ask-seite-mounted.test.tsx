@@ -19,29 +19,56 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 //   U3 · Halluzination mit Marke (DIN 99999, 1234 bar) — Quellenwortlaut, nirgends die Erfindung.
 //   U4 · `KEINE_DECKUNG` — die sichtbare Wissenslücke, nirgends das rohe Wort.
 //   U5 · Text ohne Marke — ebenfalls die Wissenslücke, nicht die Prosa.
-import { flush, mountAsk } from "./mount-ask";
+import {
+  QueryClient,
+  QueryClientProvider,
+} from "../../apps/web/node_modules/@tanstack/react-query";
+import { createRoot } from "../../apps/web/node_modules/react-dom/client";
+import { MemoryRouter } from "../../apps/web/node_modules/react-router-dom";
+import { AuthProvider } from "../../apps/web/src/app/AuthContext";
+import { RoleProvider } from "../../apps/web/src/app/RoleContext";
+import { ToastProvider } from "../../apps/web/src/app/ToastContext";
+import { Ask } from "../../apps/web/src/pages/Ask";
+import { quellautor } from "../../services/app/src/quellautor";
+import { flush } from "./mount-ask";
 
 import { InMemoryGapRepo } from "../../services/ask/src/repo";
 import { AskService } from "../../services/ask/src/service";
 import { AuditService, InMemoryAuditRepo } from "../../services/audit";
-import { InMemoryKoRepo, KoService } from "../../services/knowledge-object";
+import { InMemoryKoRepo, type KnowledgeObject, KoService } from "../../services/knowledge-object";
 import { type ModelClient, Reasoner } from "../../services/reasoner";
 import { ABSAGE_MARKE, ModelProvider } from "../../services/reasoner/src/provider-model";
 import { erteileKiFreigabe } from "../../services/reasoner/src/testhelfer-ki-freigabe";
 
 const kette = vi.hoisted(() => ({
   ask: null as null | ((frage: string) => Promise<unknown>),
-  kos: [] as unknown[],
+  kos: [] as KnowledgeObject[],
 }));
 
-vi.mock("../../apps/web/src/app/RoleContext", () => ({
-  useRole: () => ({ role: "experte" }),
+vi.mock("../../apps/web/src/api/auth", () => ({
+  authApi: {
+    status: vi.fn(async () => ({ needsSetup: false, oidcEnabled: false })),
+    me: vi.fn(async () => ({ id: "pedi", name: "Pedi", role: "experte" })),
+    logout: vi.fn(async () => undefined),
+  },
 }));
 vi.mock("../../apps/web/src/api/endpoints", () => ({
   endpoints: {
-    ko: { list: vi.fn(async () => kette.kos) },
+    ko: {
+      list: vi.fn(async () => kette.kos),
+      belegfassung: vi.fn(async (id: string, fassung: number) => {
+        const stand = kette.kos.find((k) => k.id === id && k.version === fassung);
+        if (!stand) throw new Error("Unbekannte Belegfassung");
+        return {
+          id: stand.id,
+          fassung: stand.version,
+          titel: stand.title,
+          autor: quellautor(stand),
+        };
+      }),
+    },
     conflicts: { list: vi.fn(async () => []) },
-    directory: { list: vi.fn(async () => []) },
+    directory: { list: vi.fn(async () => [{ id: "anna", name: "Anna Weber", role: "experte" }]) },
     gaps: { list: vi.fn(async () => []) },
     reasoner: {
       status: vi.fn(async () => ({
@@ -59,7 +86,7 @@ vi.mock("../../apps/web/src/api/endpoints", () => ({
     },
   },
 }));
-import { act } from "../../apps/web/node_modules/react";
+import { act, createElement } from "../../apps/web/node_modules/react";
 import i18n from "../../apps/web/src/i18n";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -128,9 +155,44 @@ async function seite(
 ): Promise<{ container: HTMLElement; unmount: () => void }> {
   await i18n.changeLanguage("de");
   await verdrahten(modell, statement);
-  const s = await mountAsk();
-  await fragen(s.container, FRAGE);
-  return s;
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(
+      createElement(
+        QueryClientProvider,
+        { client },
+        createElement(
+          MemoryRouter,
+          { initialEntries: ["/fragen"] },
+          createElement(
+            AuthProvider,
+            null,
+            createElement(
+              RoleProvider,
+              null,
+              createElement(ToastProvider, null, createElement(Ask)),
+            ),
+          ),
+        ),
+      ),
+    );
+    await flush();
+  });
+  await act(flush);
+  await fragen(container, FRAGE);
+  return {
+    container,
+    unmount: () => {
+      act(() => root.unmount());
+      client.clear();
+      container.remove();
+    },
+  };
 }
 
 function antwortkarte(container: HTMLElement): HTMLElement | null {
@@ -176,6 +238,7 @@ describe("JOB 2659 · U — die gemountete Ask-Seite zeigt Quellenwortlaut oder 
     const karte = antwortkarte(container);
     expect(karte, "keine Antwortkarte — die Gegenprobe misst ins Leere").not.toBeNull();
     expect(karte?.textContent ?? "").toContain("Ventil X manuell schließen");
+    expect(karte?.textContent).toContain("Anna Weber");
     expect(luecke(container)).toBeNull();
     unmount();
   });
