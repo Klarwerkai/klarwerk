@@ -13,7 +13,10 @@ import {
 // JOB 3570: die Grundfreigabe im Aufbau. Der Client dieses Falls sitzt als PRIMÄRER Provider und
 // zählt damit als öffentlicher Anbieter (`service.ts:508`) — ohne Freigabe käme statt der
 // gemessenen Meldung „keine Antwort geliefert" die Auskunft über eine gesperrte Kante.
-import { erteileKiFreigabe } from "../../services/reasoner/src/testhelfer-ki-freigabe";
+import {
+  erteileKiFreigabe,
+  mitKiFreigabe,
+} from "../../services/reasoner/src/testhelfer-ki-freigabe";
 
 // AUFTRAG-mega18 Block E (SCRUM-544): `content ?? ""` machte drei verschiedene Zustände zu EINEM
 // stillen leeren String — eine leere Antwort galt als Ergebnis. Kein Netzaufruf hier: `fetch` wird
@@ -35,6 +38,61 @@ function localClient(payload: ChatPayload, bodies: ChatPayload[] = []) {
     fetchFn: stubFetch(payload, bodies),
   });
 }
+
+describe("Ask-Nachsuche am freigegebenen Denkmodell", () => {
+  it("lässt nach der Denkphase Platz für höchstens acht Suchbegriffe", async () => {
+    const frage =
+      "Muss ich am Nordkai auch beim Schleifen von Hand im Freien eine Schutzbrille tragen?";
+    const terms = [
+      "Schutzbrille",
+      "goggles",
+      "veiligheidsbril",
+      "Handarbeit",
+      "handwerk",
+      "Schleiferei",
+      "slijperij",
+      "Nordkai",
+      "bonuswort",
+    ];
+    const anfragen: ChatPayload[] = [];
+    const client = openAiCompatibleClient({
+      baseUrl: "https://modell.invalid/v1",
+      name: "cloud:openai:test",
+      model: "test-denkmodell",
+      budgetFeld: "max_completion_tokens",
+      fetchFn: async (_url, init) => {
+        const request = JSON.parse(String(init?.body)) as ChatPayload;
+        anfragen.push(request);
+        const budget = Number(request.max_completion_tokens);
+        const denkbedarf = 1024;
+        const daten =
+          budget <= denkbedarf
+            ? {
+                choices: [{ finish_reason: "length", message: { content: "" } }],
+                usage: { completion_tokens_details: { reasoning_tokens: budget } },
+              }
+            : {
+                choices: [
+                  { finish_reason: "stop", message: { content: JSON.stringify({ terms }) } },
+                ],
+              };
+        return Response.json(daten);
+      },
+    });
+    const reasoner = new Reasoner(new ModelProvider(client));
+    await reasoner.setTaskConfig(mitKiFreigabe({ global: "openai", perTask: {} }));
+    const ergebnis = await reasoner.suchbegriffe(frage, "de", "test-leserin");
+    expect(anfragen).toHaveLength(1);
+    expect(anfragen[0]).toMatchObject({
+      model: "test-denkmodell",
+      messages: [{ role: "system" }, { role: "user", content: frage }],
+    });
+    expect(Number(anfragen[0]?.max_completion_tokens)).toBeLessThanOrEqual(2048);
+    expect(ergebnis).toHaveLength(8);
+    expect(ergebnis).toContain("nordkai");
+    expect(ergebnis).not.toContain("bonuswort");
+  });
+});
 
 describe("SCRUM-544: leere Antwort des lokalen LLM ist nie stillschweigend ein Ergebnis", () => {
   // Weg (a) — reproduziert mit qwen3:14b: die Denkphase steckt in einem EIGENEN Feld, `content`

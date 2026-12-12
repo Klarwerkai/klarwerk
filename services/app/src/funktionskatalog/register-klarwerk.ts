@@ -2082,7 +2082,13 @@ export const klarwerk: Redaktionseintrag[] = [
       ["appendix", "19.10.2026 · 10"],
       ["oldrelease", "1.0.0-beta.1.864"],
       ["delivery", ".1186 · Ask, Klara, Word"],
+      ["delivery", ".1190 · DE, EN, NL"],
     ],
+    scope: {
+      de: "Bleibt eine Frage offen, kann Klarwerk mit verwandten Suchbegriffen weitersuchen. Regelt die Quelle nur die Arbeit an Maschinen, bleibt die Frage zum Schleifen von Hand im Freien offen.",
+      en: "When a question remains open, Klarwerk can look for sources using related terms. If a rule covers only work at machines, the question about grinding by hand outdoors stays open.",
+      nl: "Blijft een vraag open, dan kan Klarwerk met verwante termen verder zoeken. Gaat de regel alleen over werk aan machines, dan blijft de vraag over buiten slijpen met de hand open.",
+    },
   },
   {
     id: "093",
@@ -5189,7 +5195,7 @@ export const klarwerk: Redaktionseintrag[] = [
       ["appendix", "19.10.2026 · 19"],
       ["contract", "aufnahme:20260922:gesamt-antwort-sprache · .984 · 11.11.2026"],
       ["delivery", ".1185–.1187 · Ask, Klara 365 Word, Klara-App"],
-      ["delivery", ".1189 · DE, EN, NL"],
+      ["delivery", ".1189–.1190 · DE, EN, NL"],
     ],
     scope: {
       de: "Ask Klarwerk, Klara in Word und die Klara-App können belegte Antworten in der Sprache der Frage anzeigen. Die Antwort nennt den belegten Ort und die Tätigkeit. Fragst du nach einer weiteren Bedingung, siehst du, ob die Quelle sie abdeckt. Für mehrdeutige kurze Fragen gilt die Sprache der Oberfläche.",
