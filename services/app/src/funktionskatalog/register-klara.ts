@@ -43,7 +43,13 @@ export const klara: Redaktionseintrag[] = [
       ["register", "#250 · 19.10.2026"],
       ["appendix", "19.10.2026 · 20"],
       ["oldrelease", "1.0.0-beta.1.861"],
+      ["delivery", ".1187 · Ask Klarwerk, Klara-App"],
     ],
+    scope: {
+      de: "Im selben Gespräch kannst du das Thema wechseln. Stelle die neue Frage mit ihrem Thema. Eine Rückfrage wie „Und bei Teilzeit?“ knüpft an das zuletzt genannte Thema an.",
+      en: "You can change topics in the same conversation. Name the new subject in your question. A follow-up such as “What about part-time staff?” picks up the latest subject.",
+      nl: "Je kunt in hetzelfde gesprek van onderwerp veranderen. Noem het nieuwe onderwerp in je vraag. Een vervolgvraag zoals ‘En bij deeltijd?’ sluit aan op het laatste onderwerp.",
+    },
   },
   {
     id: "251",

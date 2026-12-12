@@ -5188,7 +5188,7 @@ export const klarwerk: Redaktionseintrag[] = [
       ["register", "#229 · 19.10.2026"],
       ["appendix", "19.10.2026 · 19"],
       ["contract", "aufnahme:20260922:gesamt-antwort-sprache · .984 · 11.11.2026"],
-      ["delivery", ".1185–.1186 · Ask, Klara 365 Word, Klara-App"],
+      ["delivery", ".1185–.1187 · Ask, Klara 365 Word, Klara-App"],
     ],
     scope: {
       de: "Ask Klarwerk, Klara in Word und die Klara-App können belegte Antworten in der Sprache der Frage anzeigen. Für mehrdeutige kurze Fragen gilt die Sprache der Oberfläche. Der Quellenlink führt zur Originalstelle.",

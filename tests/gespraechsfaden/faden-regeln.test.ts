@@ -39,4 +39,40 @@ describe("R-0348 · Faden-Regeln", () => {
     expect(fadenNachAntwort(faden, ANKER)).toEqual(faden);
     expect(fadenFuerAnfrage(faden, "Und in Teilzeit?")).toEqual([ANKER]);
   });
+
+  it.each([
+    [
+      "Was ist die Probezeit und wann endet sie?",
+      "Wie lange dauert sie?",
+      "Gilt sie auch für Auszubildende?",
+    ],
+    [
+      "What is the probationary period and when does it end?",
+      "How long is it?",
+      "When does it end?",
+    ],
+    [
+      "Wat is de proeftijd en geldt die ook voor stagiairs?",
+      "Hoe lang duurt die?",
+      "Geldt die ook voor stagiairs?",
+    ],
+    ["Was ist die Probezeit?", "Und bei Teilzeit?", "Gilt das auch für Auszubildende?"],
+    [
+      "What is the probationary period?",
+      "What about part-time staff?",
+      "Does that apply to trainees?",
+    ],
+    ["Wat is de proeftijd?", "En hoe zit dat met deeltijd?", "Geldt dit ook voor stagiairs?"],
+  ])("eine neue Frage beginnt im selben Gespräch ein neues Thema: %s", (neu, nachfrage, danach) => {
+    const alt = [ANKER, ...NACHFRAGEN];
+    expect(fadenFuerAnfrage(alt, neu)).toEqual([]);
+    const aktuellerFaden = fadenNachAntwort(alt, neu);
+    expect(aktuellerFaden).toEqual([neu]);
+    expect(fadenFuerAnfrage(aktuellerFaden, nachfrage)).toEqual([neu]);
+    expect(fadenFuerAnfrage([...alt, neu, nachfrage], danach)).toEqual([neu, nachfrage]);
+    expect(fadenFuerAnfrage(fadenNachAntwort(aktuellerFaden, nachfrage), danach)).toEqual([
+      neu,
+      nachfrage,
+    ]);
+  });
 });

@@ -31,6 +31,7 @@ import {
   type KlaraSeitenbezug,
   klaraGespraechApi,
 } from "../../api/klaraGespraech";
+import { FADEN_MAX_FRAGEN, fadenFuerAnfrage } from "../../lib/gespraechsfaden";
 import { kiBremsSatz } from "../../lib/kiBremse";
 import { type ReasonerLocale, spracheDerFrage } from "../../lib/reasonerLocale";
 import { fehlendeGrundlage, quellenAngabenAus } from "./bezug";
@@ -278,12 +279,18 @@ export function antwortModus(demo: boolean): "ki" | "ohne_ki" {
   return demo ? "ohne_ki" : "ki";
 }
 
-/** Der Gesprächsfaden: die vorigen getippten Fragen, älteste zuerst, höchstens drei. */
-export function fadenAus(nachrichten: readonly EchtNachricht[]): string[] {
-  return nachrichten
-    .filter((n) => n.von === "du" && n.modus === "frage" && !n.rechteUngeprueft && !n.nichtImFaden)
-    .map((n) => n.text)
-    .slice(-3);
+/** Lesbare eigene Fragen, bei einer neuen Anfrage auf deren aktuelles Thema begrenzt. */
+export function fadenAus(nachrichten: readonly EchtNachricht[], frage?: string): string[] {
+  const eigene: string[] = [];
+  for (const n of nachrichten) {
+    if (n.von !== "du" || n.modus !== "frage") continue;
+    if (n.rechteUngeprueft || n.nichtImFaden) {
+      if (frage !== undefined) eigene.length = 0;
+      continue;
+    }
+    eigene.push(n.text);
+  }
+  return frage === undefined ? eigene.slice(-FADEN_MAX_FRAGEN) : fadenFuerAnfrage(eigene, frage);
 }
 
 /** Lief beim Laden noch eine Frage, ist sie mit dem Neuladen untergegangen. */
@@ -860,7 +867,10 @@ async function frageStellen(
       antwort = await klaraGespraechApi.frage(
         frage,
         lesesprache,
-        fadenAus(zustand.nachrichten.filter((n) => faden.includes(n.id))),
+        fadenAus(
+          zustand.nachrichten.filter((n) => faden.includes(n.id)),
+          frage,
+        ),
         steuerung.signal,
         seitenbezug,
       );

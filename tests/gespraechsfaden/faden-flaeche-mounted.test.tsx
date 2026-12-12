@@ -15,9 +15,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../apps/web/src/app/RoleContext", () => ({
   useRole: () => ({ role: "experte" }),
 }));
+vi.mock("../../apps/web/src/app/AuthContext", () => ({
+  useSession: () => ({ user: { id: "u1", role: "experte" } }),
+}));
 vi.mock("../../apps/web/src/api/endpoints", () => ({
   endpoints: {
     ko: {
+      belegfassung: vi.fn(async () => null),
       list: vi.fn(async () => [
         {
           id: "ko-1",
@@ -197,6 +201,7 @@ describe("R-0348 · Gesprächsfaden auf der Fragenseite", () => {
       [],
       undefined,
       expect.any(AbortSignal),
+      true,
     ]);
     expect(faden(f)?.textContent).toContain(i18n.t("fragenseite.fadenTitel"));
     // Die gestellte Frage steht in der Fragezeile — nicht ein zweites Mal im Faden.
@@ -214,11 +219,26 @@ describe("R-0348 · Gesprächsfaden auf der Fragenseite", () => {
       [ERSTFRAGE],
       undefined,
       expect.any(AbortSignal),
+      true,
     ]);
     expect(f.container.querySelector('[data-testid="ask-fragezeile"]')?.textContent).toBe(
       NACHFRAGE,
     );
     expect(fadenfragen(f)).toEqual([ERSTFRAGE]);
+  });
+
+  it("wechselt beim Absenden einer eigenständigen Frage den Anker für die nächste Rückfrage", async () => {
+    const f = await oeffnen();
+    const thema = "Was ist die Probezeit?";
+    await fragen(f, ERSTFRAGE);
+    await fragen(f, thema);
+    await fragen(f, NACHFRAGE);
+    expect(askMock.mock.calls.map(([frage, , thread]) => [frage, thread])).toEqual([
+      [ERSTFRAGE, []],
+      [thema, []],
+      [NACHFRAGE, [thema]],
+    ]);
+    expect(fadenfragen(f)).toEqual([thema]);
   });
 
   it("M3 · „Neues Thema beginnen“ leert den Faden — die nächste Frage fängt neu an", async () => {
@@ -236,6 +256,7 @@ describe("R-0348 · Gesprächsfaden auf der Fragenseite", () => {
       [],
       undefined,
       expect.any(AbortSignal),
+      true,
     ]);
   });
 
@@ -250,6 +271,7 @@ describe("R-0348 · Gesprächsfaden auf der Fragenseite", () => {
       [],
       undefined,
       expect.any(AbortSignal),
+      true,
     ]);
   });
 
@@ -272,6 +294,7 @@ describe("R-0348 · Gesprächsfaden auf der Fragenseite", () => {
       [ERSTFRAGE],
       undefined,
       expect.any(AbortSignal),
+      true,
     ]);
     await act(async () => {
       f.container.querySelector<HTMLButtonElement>(NEUES_THEMA)?.click();
@@ -293,6 +316,7 @@ describe("R-0348 · Gesprächsfaden auf der Fragenseite", () => {
       [],
       undefined,
       expect.any(AbortSignal),
+      true,
     ]);
   });
 });

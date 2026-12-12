@@ -12,7 +12,7 @@ import {
   artikelId,
   leseFreigegebenesPaket,
 } from "../produktwissen";
-import { ATLAS_LESBARE_VORFASSUNG_SHA256, ATLAS_PAKET_SHA256 } from "../produktwissen-freigabe";
+import { ATLAS_LESBARE_VORFASSUNGEN, ATLAS_PAKET_SHA256 } from "../produktwissen-freigabe";
 import { darfSehen, sqlSichtbarkeitFuer } from "../sichtbarkeit";
 import type { SpacesRepo } from "../spaces";
 
@@ -222,7 +222,7 @@ export function produktwissenRoutes(
         const stand = await s.produktwissen.stand();
         if (!stand || (user.id !== stand.owner && !stand.leser.includes(user.id)))
           return keinZugriff();
-        const lesefreigabe = stand.sha === digest || stand.sha === ATLAS_LESBARE_VORFASSUNG_SHA256;
+        const lesefreigabe = stand.sha === digest || ATLAS_LESBARE_VORFASSUNGEN.includes(stand.sha);
         const lesbareObjekte = async () => {
           const kos = await s.ko.listForSearch(
             { status: "validiert", tag: TAG },

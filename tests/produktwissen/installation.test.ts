@@ -7,11 +7,11 @@ import { BESTANDSRESET_LOESCHGRAPH } from "../../services/db-tx/src/bestandsrese
 import { PRODUKTWISSEN_SPACE } from "../../services/knowledge-object/src/produktwissen-space";
 
 import { abbildung, fixture, flow, png, sha } from "./fixture";
-const testRelease = vi.hoisted(() => ({ sha: "", vorherige: "" }));
+const testRelease = vi.hoisted(() => ({ sha: "", vorherige: [] as string[] }));
 vi.mock("../../services/app/src/produktwissen-freigabe", async () => {
   const { sha } = await import("./fixture");
   return {
-    get ATLAS_LESBARE_VORFASSUNG_SHA256() {
+    get ATLAS_LESBARE_VORFASSUNGEN() {
       return testRelease.vorherige;
     },
     get ATLAS_PAKET_SHA256() {
@@ -442,7 +442,7 @@ it("adds private illustrations to an existing installation, preserving original 
 
     // The next software release is active before the owner can import its private archive.
     testRelease.sha = createHash("sha256").update(fixture).update("\n").digest("hex");
-    testRelease.vorherige = sha;
+    testRelease.vorherige = [altSha, sha];
     folgeApp = buildApp(dienste);
     const abbildungen = `/api/produktwissen/artikel?lesebilder=${id}&fassung=1`;
     const vorImport = await folgeApp.inject({ url: abbildungen, headers: leserechte });
@@ -463,13 +463,17 @@ it("adds private illustrations to an existing installation, preserving original 
     );
     expect((await speichern(folgeApp, fixture)).statusCode).toBe(422);
     expect((await laden(folgeApp, sha)).statusCode).toBe(409);
-    testRelease.vorherige = altSha;
+    testRelease.vorherige = [sha, altSha];
+    expect((await folgeApp.inject({ url: abbildungen, headers: leserechte })).json()).toEqual(
+      antwort.json(),
+    );
+    testRelease.vorherige = [altSha];
     expect((await folgeApp.inject({ url: abbildungen, headers: leserechte })).json()).toEqual({
       figures: [],
     });
   } finally {
     if (folgeApp) await folgeApp.close();
-    testRelease.vorherige = "";
+    testRelease.vorherige = [];
     await altApp.close();
     if (neuApp) await neuApp.close();
     testRelease.sha = "";
