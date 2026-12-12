@@ -8,6 +8,64 @@
   let auswahlPlanen = null;
   let aktualisiererZeichnen = null;
   let quellschritte = null;
+  let historyBinding = null;
+  let chosenPage = null;
+
+  function rememberView() {
+    if (!historyBinding?.key || chosenPage === null) return;
+    try {
+      if (chosenPage === "history") localStorage.setItem(historyBinding.key, "history");
+      else localStorage.removeItem(historyBinding.key);
+    } catch {
+      // The History menu also works in a host that disables web storage.
+    }
+  }
+
+  function bindHistoryView(page) {
+    const ui = window.kwWordUi;
+    const account = ui?.account;
+    const url = officeUsable() && klaraS4Beschreiber().canonicalUrl;
+    if (historyBinding && historyBinding.account === account && historyBinding.url === url) return;
+    const changed = Boolean(historyBinding);
+    const binding =
+      account &&
+      url &&
+      typeof window.crypto?.subtle?.digest === "function" &&
+      typeof TextEncoder === "function"
+        ? { account, url, key: null }
+        : null;
+    historyBinding = binding;
+    if (changed) {
+      chosenPage = null;
+      if (page === "history") ui.show("home", false);
+    }
+    if (!binding) return;
+    // The Mac host can replace the whole web view on Reload. Keep just a navigation
+    // preference across views. Conversation data and access always come from the server.
+    const bytes = new TextEncoder().encode(JSON.stringify([account, url]));
+    crypto.subtle
+      .digest("SHA-256", bytes)
+      .then((digest) => {
+        if (
+          historyBinding !== binding ||
+          ui.account !== account ||
+          klaraS4Beschreiber().canonicalUrl !== url
+        )
+          return;
+        binding.key = `kw.word.view.${begleiterHex(digest)}`;
+        if (chosenPage !== null) rememberView();
+        else if (
+          localStorage.getItem(binding.key) === "history" &&
+          !el("ask-input").value &&
+          document.activeElement !== el("ask-input") &&
+          el("mini-menu").hidden
+        ) {
+          ui.show("history", false);
+        }
+      })
+      .catch(() => {});
+  }
+
   window.kwWordUi = window.KlarwerkWordMinimal.create({
     header: "kw-kopf",
     home: "section-ask",
@@ -60,7 +118,11 @@
         json: await res.json().catch(() => null),
         version: res.headers.get("x-kw-available-version"),
       })),
-    navigate: (page) => {
+    navigate: (page, userAction) => {
+      if (userAction) {
+        chosenPage = page;
+        rememberView();
+      }
       if (page === "tool-capture") setTab("capture");
       else
         kwAnsichtSetzen(
@@ -109,8 +171,13 @@
       quellschritte?.paint();
       aktualisiererZeichnen?.();
       auswahlPlanen?.();
+      bindHistoryView(page);
     },
-    onAccountChange: () => askMinimalAbbrechen(),
+    onAccountChange: () => {
+      historyBinding = null;
+      chosenPage = null;
+      askMinimalAbbrechen();
+    },
     setLanguage: (value) => wordSpracheWaehlen(value),
     reset: () => {
       if (!askLaeuft) resetAskResult();

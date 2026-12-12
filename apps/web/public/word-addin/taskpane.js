@@ -5468,7 +5468,7 @@
       if (scope === "document") {
         holeGanzeDatei(
           function (bytes) { sendeDocxDatei(bytes, titelWunsch, lauf, gesendeteMarkierung); },
-          function () { readWholeDocument(mitBildern); },
+          function () { readWholeDocument("html", mitBildern); },
         );
       } else {
         readSelection(mitBildern, function () {
@@ -5710,12 +5710,9 @@
       } catch (_) { nurText(); }
     }
 
-    // Umfang "Ganzes Dokument": Word.run — body.text + body.getHtml() in EINEM context.sync-Batch,
-    // also bereits EIN konsistenter Snapshot (WP-SHIP8-FINAL Bedingung 4: hier kein Umbau noetig).
-    // Aufnahme 20260922 (gesamt-bestandsblick): `fehlschlag` ist optional. Wer ihn reicht, meldet
-    // einen Lesefehler selbst — ein Hintergrundvorgang (KA1-Begriffsbild) schreibt dann keine
-    // Sendemeldung in die Erfassen-Flaeche und erfaehrt trotzdem, dass nichts kam.
-    function readWholeDocument(done, fehlschlag) {
+    // Beim Öffnen genügt der Klartext. Die ausdrücklich angeforderte Dokumenterfassung liest
+    // zusätzlich das HTML desselben Dokuments im selben Word-Batch.
+    function readWholeDocument(format, done, fehlschlag) {
       if (!window.Word || typeof Word.run !== "function") {
         if (typeof fehlschlag === "function") { fehlschlag(); return; }
         showSendStatus("warn", t("sendError", { detail: "Word-API" }), "retry");
@@ -5724,9 +5721,9 @@
       Word.run(function (context) {
         var body = context.document.body;
         body.load("text");
-        var htmlResult = body.getHtml();
+        var htmlResult = format === "html" ? body.getHtml() : null;
         return context.sync().then(function () {
-          done(String(body.text || ""), String(htmlResult.value || ""), "sendEmptyDoc");
+          done(String(body.text || ""), htmlResult ? String(htmlResult.value || "") : "", "sendEmptyDoc");
         });
       }).catch(function () {
         if (typeof fehlschlag === "function") { fehlschlag(); return; }
@@ -8597,9 +8594,8 @@
     }
 
     /**
-     * Der Lesevorgang. Er benutzt den VORHANDENEN konsistenten Ganzes-Dokument-Weg
-     * (`readWholeDocument`: body.text + body.getHtml() in EINEM context.sync-Batch) — kein zweiter
-     * Office-Snapshot, und ausdruecklich NICHT die Markierung: KA1 beschreibt das Dokument.
+     * Das Begriffsbild wird aus body.text des ganzen Dokuments gewonnen, auch nach einer Änderung.
+     * Ein neuer Textstand wird erst nach context.sync ausgewertet.
      *
      * Ohne Word wird gar nicht erst gegriffen: `readWholeDocument` wuerde sonst seinen eigenen
      * Sendefehler in die ERFASSEN-Flaeche schreiben — eine Meldung am falschen Ort fuer einen
@@ -8627,7 +8623,7 @@
         return ka1Stand;
       }
       ka1Stand = new Promise(function (fertig) {
-        readWholeDocument(function (text) {
+        readWholeDocument("text", function (text) {
           if (generation === ka1Generation) {
             ka1Terms = ka1TermsFromText(String(text || ""));
             ka1Verfuegbar = true;

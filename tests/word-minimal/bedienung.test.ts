@@ -1784,19 +1784,30 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
   );
 
   it.each([
-    { frage: "is this correct", absatz: 1, bezug: "at the cursor" },
-    { frage: "is this correct", absatz: 2, bezug: "above the cursor" },
-    { frage: "Is this correct according to company policy?", absatz: 1, bezug: "at the cursor" },
-    { frage: "Stimmt das laut Firmenwissen?", absatz: 2, bezug: "above the cursor" },
-  ])("Word-Frage ohne Markierung: $frage (Absatz $absatz)", async ({ frage, absatz, bezug }) => {
+    { frage: "is this correct", sprache: "en", absatz: 1, bezug: "at the cursor" },
+    { frage: "is this correct", sprache: "en", absatz: 2, bezug: "above the cursor" },
+    {
+      frage: "Is this correct according to company policy?",
+      sprache: "en",
+      absatz: 1,
+      bezug: "at the cursor",
+    },
+    { frage: "Stimmt das laut Firmenwissen?", sprache: "de", absatz: 2, bezug: "above the cursor" },
+  ] as const)("Word-Frage ohne Markierung: $frage (Absatz $absatz)", async (fall) => {
+    const { frage, absatz, bezug, sprache } = fall;
     const page = await open("taskpane.html", false, "", "en-GB", {
       paragraphs: ["Unrelated paragraph", gastWlan, "", "Another unrelated paragraph"],
       index: absatz,
     });
     try {
       const quellen = ["wifi"];
-      const kopf =
-        "AI comparison: the selected statement contradicts the company sources consulted.";
+      // Der Server sendet den ersten Absatz in der Fragesprache und bindet alle drei Urteilstexte.
+      const texte = {
+        de: "KI-Abgleich: Die Aussage widerspricht den herangezogenen Firmenquellen.",
+        en: "AI comparison: the statement contradicts the company sources consulted.",
+        nl: "AI-vergelijking: de uitspraak is in strijd met de geraadpleegde bedrijfsbronnen.",
+      };
+      const kopf = texte[sprache];
       await page.route("**/api/kos/wifi", (route) =>
         route.fulfill({
           json: {
@@ -1819,7 +1830,7 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
                     sources: quellen,
                     citedSources: quellen,
                     steps: [{ sourceId: "wifi", snippet: firmenregel }],
-                    dokumentUrteil: { art: "widersprochen", texte: { en: kopf } },
+                    dokumentUrteil: { art: "widersprochen", texte },
                   },
                   absaetze: [
                     { text: kopf, quellen },
@@ -1836,6 +1847,8 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
       expect(payload).toMatchObject({
         question: frage,
         questionSource: "manual",
+        locale: sprache,
+        antwortInFragesprache: true,
         selection: gastWlan,
       });
       expect(JSON.stringify(payload)).not.toMatch(/unrelated paragraph/i);
@@ -2098,6 +2111,84 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
       }
     },
   );
+  it("stellt die Verlaufsansicht nach Reload nur im selben Dokument und Konto mit frischen Daten wieder her", async () => {
+    let owner = "reload-alex";
+    let documentUrl = "https://example.test/word/Pruefraum.docx";
+    let entry = "Frage vor dem Neuladen";
+    const page = await open("taskpane.html", false, "", "de-DE", undefined, async (p) => {
+      await p.route("https://appsforoffice.microsoft.com/**", (route) =>
+        route.fulfill({
+          contentType: "text/javascript",
+          body: `${wordOfficeScript("de-DE")}\nOffice.context.document.url = ${JSON.stringify(documentUrl)};`,
+        }),
+      );
+      await p.route("**/api/auth/me", (route) =>
+        route.fulfill({ json: { id: owner, name: "Alex", role: "editor" } }),
+      );
+      await p.route("**/api/me/klara/gespraech", (route) =>
+        route.fulfill({
+          json: {
+            gespraech: {
+              id: `gespraech-${owner}`,
+              nachrichten: [{ id: "frage", von: "du", text: entry }],
+            },
+          },
+        }),
+      );
+    });
+    const history = page.locator("#mini-page-history");
+    try {
+      await choose(page, "history");
+      await history.getByText(entry, { exact: true }).waitFor();
+      await page.waitForFunction(
+        "Object.keys(localStorage).some(k => k.startsWith('kw.word.view.'))",
+      );
+      const saved = await page.evaluate(
+        "Object.entries(localStorage).filter(([k]) => k.startsWith('kw.word.view.'))",
+      );
+      expect(saved).toEqual([[expect.stringMatching(/^kw\.word\.view\.[0-9a-f]{64}$/), "history"]]);
+
+      entry = "Vom Server neu gelesener Eintrag";
+      await page.reload();
+      await history.getByText(entry, { exact: true }).waitFor();
+      expect(await history.getByText("Frage vor dem Neuladen").count()).toBe(0);
+
+      documentUrl = "https://example.test/word/Zweites.docx";
+      await page.evaluate(
+        `Office.context.document.url = ${JSON.stringify(documentUrl)}; window.kwWordUi.paint()`,
+      );
+      await page.evaluate(
+        "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
+      );
+      await page.reload();
+      await page.locator("#ask-input").waitFor();
+      expect(await history.isVisible()).toBe(false);
+
+      documentUrl = "https://example.test/word/Pruefraum.docx";
+      await page.reload();
+      await history.getByText(entry, { exact: true }).waitFor();
+      owner = "reload-bea";
+      entry = "Eigene Frage von Bea";
+      await page.evaluate("checkSession()");
+      await page.locator("#mini-feed").getByText(entry, { exact: true }).waitFor();
+      expect(await history.isVisible()).toBe(false);
+      expect(await page.getByText("Vom Server neu gelesener Eintrag").count()).toBe(0);
+      await page.reload();
+      await page.locator("#mini-feed").getByText(entry, { exact: true }).waitFor();
+      expect(await history.isVisible()).toBe(false);
+
+      owner = "reload-alex";
+      entry = "Wieder im ersten Konto";
+      await page.reload();
+      await history.getByText(entry, { exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await page.reload();
+      await page.locator("#mini-feed").getByText(entry, { exact: true }).waitFor();
+      expect(await history.isVisible()).toBe(false);
+    } finally {
+      await page.close();
+    }
+  });
   it("persönlicher Verlauf benutzt den echten Drahtvertrag; neues Gespräch erhält den Entwurf", async () => {
     const page = await open();
     try {
@@ -2339,11 +2430,14 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
         await services.ko.setLeadingSpace(ko.id, privat.json().id, autor.id, null);
         expect((await leser("GET", `/api/kos/${ko.id}`)).statusCode).toBe(404);
         await page.reload();
-        const jetzt = page.locator("#mini-feed .mini-klara");
-        await jetzt.waitFor();
-        expect(await jetzt.locator("a").count()).toBe(0);
-        expect(await jetzt.innerText()).not.toContain(satz);
-        expect(await jetzt.innerText()).not.toContain("inhalt_nicht_verfuegbar");
+        for (const selector of ["#mini-page-history", "#mini-feed"]) {
+          if (selector === "#mini-feed") await page.keyboard.press("Escape");
+          const jetzt = page.locator(`${selector} .mini-klara`);
+          await jetzt.waitFor();
+          expect(await jetzt.locator("a").count()).toBe(0);
+          expect(await jetzt.innerText()).not.toContain(satz);
+          expect(await jetzt.innerText()).not.toContain("inhalt_nicht_verfuegbar");
+        }
       } finally {
         eintreffenLassen?.();
         await page.close();

@@ -597,12 +597,12 @@
         !Array.from(ongoing.children).some((el) => !el.hidden && !el.classList.contains("hidden"));
       config.paint?.(page);
     }
-    function show(key) {
+    function show(key, userAction = true) {
       page = key;
       closeMenu();
       navigating = true;
       try {
-        config.navigate?.(key);
+        config.navigate?.(key, userAction);
       } finally {
         navigating = false;
       }
@@ -612,6 +612,7 @@
       if (key === "context") settings.setAttribute("aria-label", t("settings"));
       paint();
       viewport.scrollTop = 0;
+      if (!userAction) return;
       const heading = rooms.get(key);
       if (heading) {
         heading.tabIndex = -1;
@@ -708,7 +709,7 @@
         conversation = data.gespraech;
         renderFeed();
         renderData();
-        if (history) renderHistory();
+        if (history || page === "history") renderHistory();
         return conversation;
       });
     }
@@ -1032,7 +1033,10 @@
       clearArticles();
       for (const row of active.values()) row.remove();
       active.clear();
-      if (account !== null) config.onAccountChange?.();
+      if (account !== null) {
+        config.onAccountChange?.();
+        if (page === "history") page = "home";
+      }
       generation++;
       account = id;
       root.dispatchEvent(new root.Event("kw-office-kontowechsel"));

@@ -45,6 +45,8 @@ const ASYNC_STATUS = { Succeeded: "succeeded", Failed: "failed" } as const;
 let dokument = ALT;
 let lesungen = 0;
 let leseFehler = false;
+let htmlFehler = false;
+let wortBatches: string[][] = [];
 let fragen: string[] = [];
 let officeHandler: Array<{ typ: string; fn: () => void }> = [];
 /** R-0427: in welchem Absatz die Markierung steht (0-basiert) — und wie oft das gelesen wurde. */
@@ -82,6 +84,8 @@ function wordEinbauen(): void {
   (window as unknown as { Word?: unknown }).Word = {
     run: (fn: (ctx: unknown) => unknown) => {
       lesungen += 1;
+      const batch: string[] = [];
+      wortBatches.push(batch);
       const text = dokument;
       // R-0427: die Absaetze vom Dokumentanfang bis zur Markierung — eine Sammlung ohne Text, deren
       // Laenge beim `load` aus der aktuellen Absatzlage entsteht (wie Word sie beim sync fuellt).
@@ -94,16 +98,26 @@ function wordEinbauen(): void {
       };
       const body = {
         text,
-        load: () => undefined,
-        getHtml: () => ({ value: `<p>${text}</p>` }),
+        load: (feld: string) => batch.push(`load:${feld}`),
+        getHtml: () => {
+          batch.push("getHtml");
+          return { value: `<p>${text}</p>` };
+        },
         getRange: () => ({ expandTo: () => ({ paragraphs: absaetze }) }),
       };
       const context = {
         document: { body, getSelection: () => ({ getRange: () => ({}) }) },
-        sync: () =>
-          new Promise<void>((fertig, fehler) =>
-            setTimeout(() => (leseFehler ? fehler(new Error("Word-API")) : fertig()), SYNC_MS),
-          ),
+        sync: () => {
+          batch.push("sync");
+          return new Promise<void>((fertig, fehler) =>
+            setTimeout(() => {
+              if (leseFehler) fehler(new Error("Word-API"));
+              else if (htmlFehler && batch.includes("getHtml"))
+                fehler(new Error("getHtmlOrOoxmlFailure"));
+              else fertig();
+            }, SYNC_MS),
+          );
+        },
       };
       return Promise.resolve().then(() => fn(context));
     },
@@ -178,6 +192,8 @@ beforeEach(() => {
   dokument = ALT;
   lesungen = 0;
   leseFehler = false;
+  htmlFehler = false;
+  wortBatches = [];
   fragen = [];
   officeHandler = [];
   absatzIndex = 0;
@@ -195,6 +211,43 @@ afterEach(() => {
 });
 
 describe("Aufnahme 20260922 · der Bestandsblick fragt mit dem aktuellen Dokument", () => {
+  it("liest beim Öffnen ausschließlich den Klartext, wenn Word HTML im Hintergrund ablehnt", async () => {
+    htmlFehler = true;
+    await ladePanel();
+    await zeitVergehtUm(SYNC_MS + 100);
+    expect(wortBatches).toEqual([["load:text", "sync"]]);
+    expect(fragen).toHaveLength(1);
+    expect(fragen[0]).toContain("kuehlmittelpump");
+    expect(karteSichtbar()).toBe(true);
+  });
+
+  it("liest für die ausdrücklich angeforderte Dokumenterfassung Text und HTML im selben Batch", async () => {
+    const entwuerfe: unknown[] = [];
+    (window as unknown as { fetch: unknown }).fetch = (
+      url: string,
+      init?: Record<string, unknown>,
+    ) => {
+      if (url === "/api/auth/me")
+        return Promise.resolve(antwort({ id: "redaktion", name: "Redaktion", role: "experte" }));
+      if (url === "/api/drafts") {
+        entwuerfe.push(JSON.parse(String(init?.body)));
+        return Promise.resolve(antwort({ id: "entwurf" }, 201));
+      }
+      return fetchAttrappe(url, init);
+    };
+    await geoeffnet();
+    wortBatches = [];
+    const erfassen = document.getElementById("capture-dokument-link");
+    expect(erfassen?.getAttribute("aria-disabled")).toBeNull();
+    erfassen?.click();
+    await zeitVergehtUm(SYNC_MS + 100);
+    expect(wortBatches.filter((batch) => batch.includes("load:text"))).toEqual([
+      ["load:text", "getHtml", "sync"],
+    ]);
+    expect(entwuerfe).toHaveLength(1);
+    expect(entwuerfe[0]).toMatchObject({ statement: ALT, bodyHtml: `<p>${ALT}</p>` });
+  });
+
   it("A1 · Öffnen mit verzögertem Lesen: der Abruf wartet auf die Begriffe und die Karte kommt", async () => {
     await ladePanel();
     // Vor Ablauf der Lesezeit darf NICHT gefragt worden sein — sonst mit leeren Begriffen.
