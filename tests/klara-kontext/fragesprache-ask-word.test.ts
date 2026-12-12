@@ -20,6 +20,7 @@ import { KlaraSessionService } from "../../services/app/src/services/klara-sessi
 import { AskService, InMemoryAnswerSnapshotRepo, InMemoryGapRepo } from "../../services/ask";
 import { InMemoryKoRepo, KoService } from "../../services/knowledge-object";
 import { InMemoryKlaraSessionRepo, ModelProvider, Reasoner } from "../../services/reasoner";
+import { quellSegmente, saetze } from "../../services/reasoner/src/provider-model";
 import { sindSuchbedingungenBelegt } from "../../services/reasoner/src/suchbedingungen";
 import { mitKiFreigabe } from "../../services/reasoner/src/testhelfer-ki-freigabe";
 import { panelQuelleAus } from "../support/panelquelle";
@@ -1348,6 +1349,127 @@ describe("Die Grundtätigkeit und der engere Standort der Quelle", () => {
       "quellenfrage_lesefassung",
     );
     expect(r).toMatchObject({ answered: false, answer: null, citedSources: [] });
+  });
+});
+
+describe("Datumsordinal im vollständigen Originalbeleg", () => {
+  const datum = "17. Juni";
+  const vor = "Die Revision ist abgeschlossen.";
+  const nach = "Der Eintrag liegt im Büro.";
+  const kantine = "Die Kantine am Nordkai bleibt am 17. Juni geschlossen.";
+  const frage = "Moet ik op 17 juni mijn ogen beschermen als ik op de Nordkai slijp?";
+  it.each([
+    ["am 17. Juni", nach, false, true],
+    ["am 18. Juni", nach, false, false],
+    ["", kantine, false, false],
+    ["", kantine, true, false],
+  ] as const)(
+    "bewertet die Regel mit ihrem eigenen Datum: %s / %s, Nachsatz ausgewählt: %s",
+    async (zeit, nachsatz, mitNachsatz, erwartet) => {
+      const maschinenregel = zeit
+        ? BRILLE.replace("beim Arbeiten", `${zeit} beim Arbeiten`)
+        : BRILLE;
+      const lesung = zeit
+        ? WIEDERGABE.nl.replace(
+            "bij het werken",
+            `op ${zeit.includes("17") ? "17" : "18"} juni bij het werken`,
+          )
+        : WIEDERGABE.nl;
+      const ref = {
+        id: "werkplaats",
+        title: "Werkplaatsregels",
+        statement: [vor, maschinenregel, nachsatz].join(" "),
+        status: "validiert" as const,
+        trust: 95,
+      };
+      let passagen: string[] = [];
+      const modell = new ModelProvider({
+        name: "test",
+        complete: async (system, prompt) => {
+          if (system.startsWith("Select the original passages")) {
+            passagen = prompt.split("\n").filter((zeile) => /^S\d+\.\d+ \|/u.test(zeile));
+            // A deliberately positive choice must still be rejected if only the other sentence names the date.
+            return JSON.stringify({
+              stellen: mitNachsatz ? ["S1.2", "S1.3"] : ["S1.2"],
+              lesefassung: {
+                "S1.2": lesung,
+                ...(mitNachsatz
+                  ? { "S1.3": "De kantine op de Nordkai blijft op 17 juni gesloten." }
+                  : {}),
+              },
+              bedingungen: [
+                { frage: "als ik op de Nordkai slijp", beleg: "In der Schleiferei am Nordkai" },
+              ],
+            });
+          }
+          return JSON.stringify({ relation: "unrelated", bedingungen: [] });
+        },
+      });
+      const r = await modell.answer(
+        frage,
+        [ref],
+        "nl",
+        false,
+        [],
+        undefined,
+        "quellenfrage_lesefassung",
+      );
+      expect(passagen).toEqual([`S1.1 | ${vor}`, `S1.2 | ${maschinenregel}`, `S1.3 | ${nachsatz}`]);
+      expect(r.answered).toBe(erwartet);
+      expect(r.citedSources).toEqual(erwartet ? [ref.id] : []);
+      if (erwartet) {
+        expect(r.answer).toBe(`${maschinenregel} [1]`);
+        expect(r.lesefassung?.text).toBe(`${lesung} [1]`);
+        const zitat = r.answer?.replace(/ \[1\]$/u, "") ?? "";
+        expect(ref.statement.indexOf(zitat)).toBe(vor.length + 1);
+      }
+    },
+  );
+  it("behält den genauen Wortlaut bei allen zwölf ausgeschriebenen Monaten", () => {
+    const monate = [
+      "Januar",
+      "Februar",
+      "März",
+      "April",
+      "Mai",
+      "Juni",
+      "Juli",
+      "August",
+      "September",
+      "Oktober",
+      "November",
+      "Dezember",
+    ];
+    for (const monat of monate) {
+      const satz = `Die nächste Prüfung ist am 1.\u00a0${monat} fällig.`;
+      expect(saetze(`${vor} ${satz} ${nach}`)).toEqual([vor, satz, nach]);
+    }
+    expect(saetze(`„${datum} ist der Stichtag.“ Danach folgt der Bericht.`)).toEqual([
+      `„${datum} ist der Stichtag.“`,
+      "Danach folgt der Bericht.",
+    ]);
+  });
+  it("trennt Absatz-, Satz-, Feld- und Nummerngrenzen weiterhin", () => {
+    expect(saetze("Beginn am 17.\n\nJuni folgt als Überschrift.")).toEqual([
+      "Beginn am 17.",
+      "Juni folgt als Überschrift.",
+    ]);
+    expect(saetze("Die Station hat die Nummer 17. Juni ist der nächste Termin.")).toEqual([
+      "Die Station hat die Nummer 17.",
+      "Juni ist der nächste Termin.",
+    ]);
+    expect(saetze("Beginn am 17. Später wird geprüft.")).toEqual([
+      "Beginn am 17.",
+      "Später wird geprüft.",
+    ]);
+    const teile = quellSegmente({
+      id: "test",
+      title: "Beginn am 17.",
+      statement: "Juni folgt als Überschrift.",
+      status: "validiert",
+      trust: 95,
+    });
+    expect(teile).toHaveLength(2);
   });
 });
 

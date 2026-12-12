@@ -971,7 +971,15 @@ export function argumentationAus(befund: DeckungBefund): ArgumentationsGlied[] {
  * früh getrennter Satz, kein verschmolzener — die sichere Richtung (H3 pinnt es).
  */
 const SCHLIESSEND = "“”\"»«›‹'’‘)\\]}";
-const SATZGRENZE = new RegExp(`(?<=[.!?:;][${SCHLIESSEND}]*)\\s+|\\n+`);
+// German dates use an ordinal dot. A date introducer or the start of a passage distinguishes
+// “am 17. Juni” from “Nummer 17. Juni ist der nächste Termin.” Keep the original space and
+// punctuation in the citation. A line break, closing quotation or another field still separates.
+const DATUMSTAG =
+  /(?:^|[\r\n.,;:!?\p{Ps}\p{Pi}„‚"']|\b(?:am|ab|bis|vom|zum|seit|vor|nach|für|der|den|dem|des|datum|termin|stand|stichtag)\b)[\p{Zs}\t]*(?:0?[1-9]|[12]\d|3[01])\./u;
+const MONATSNAME =
+  /(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)(?![\p{L}\p{M}\p{N}-])/u;
+const DATUMSABSTAND = `(?<=${DATUMSTAG.source})[\\p{Zs}\\t]+${MONATSNAME.source}`;
+const SATZGRENZE = new RegExp(`(?<=[.!?:;][${SCHLIESSEND}]*)(?!${DATUMSABSTAND})\\s+|\\n+`, "iu");
 
 export function saetze(text: string): string[] {
   return text
