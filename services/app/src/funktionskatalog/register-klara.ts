@@ -1666,7 +1666,13 @@ export const klara: Redaktionseintrag[] = [
       ["register", "#320 · 19.10.2026"],
       ["appendix", "19.10.2026 · 24"],
       ["oldrelease", "1.0.0-beta.1.622"],
+      ["delivery", ".1188 · Word"],
     ],
+    scope: {
+      de: "Beim Öffnen der Einstellungen prüft Klara, ob eine neuere Fassung der Seitenleiste verfügbar ist. Du kannst deine aktuelle Frage zuerst beenden.",
+      en: "Opening Settings checks whether a newer version of the pane is available. You can finish your current question first.",
+      nl: "Als je Instellingen opent, controleert Klara of er een nieuwere versie van het taakvenster is. Je kunt je huidige vraag eerst afronden.",
+    },
   },
   {
     id: "321",
@@ -1690,6 +1696,7 @@ export const klara: Redaktionseintrag[] = [
       ["investor", "05.11.2026 · 6"],
       ["delivery", "24.11.2026 · .1135, .1137"],
       ["delivery", ".1186 · DE, EN, NL"],
+      ["delivery", ".1188 · Word"],
     ],
     scope: {
       de: "Eine Auswahl oder der Absatz am Cursor kann deiner Frage Kontext geben. Klara kann die Antwort auf Deutsch, Englisch oder Niederländisch anzeigen. Öffne die nummerierte Quelle und klicke auf das Originalzitat, um zur markierten Stelle in der belegten Fassung zu gelangen.",

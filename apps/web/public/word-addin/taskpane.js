@@ -2035,6 +2035,7 @@
         askOpenQuestionPrefix: "Offene Frage: ",
         askOpenQuestionFallback: "Offene Frage aus Word",
         fassungAktuell: "Add-in-Fassung {geladen} · aktuell",
+        fassungPrueft: "Add-in-Fassung {geladen} · suche nach Updates …",
         fassungWechsel: "Add-in-Fassung {geladen} · neue Fassung {verfuegbar} verfügbar",
         fassungUnbekannt: "Add-in-Fassung {geladen} · Abgleich nicht möglich",
         fassungCta: "Neu laden",
@@ -2445,6 +2446,7 @@
         askOpenQuestionPrefix: "Open question: ",
         askOpenQuestionFallback: "Open question from Word",
         fassungAktuell: "Add-in version {geladen} · up to date",
+        fassungPrueft: "Add-in version {geladen} · checking for updates …",
         fassungWechsel: "Add-in version {geladen} · new version {verfuegbar} available",
         fassungUnbekannt: "Add-in version {geladen} · comparison not possible",
         fassungCta: "Reload",
@@ -2851,6 +2853,7 @@
         askOpenQuestionPrefix: "Open vraag: ",
         askOpenQuestionFallback: "Open vraag uit Word",
         fassungAktuell: "Add-in-versie {geladen} · actueel",
+        fassungPrueft: "Add-in-versie {geladen} · zoekt naar updates …",
         fassungWechsel: "Add-in-versie {geladen} · nieuwe versie {verfuegbar} beschikbaar",
         fassungUnbekannt: "Add-in-versie {geladen} · vergelijken niet mogelijk",
         fassungCta: "Opnieuw laden",
@@ -6066,6 +6069,7 @@
 
     function kwAnsichtSetzen(name) {
       kwAnsicht = name;
+      if (name === "einstellungen") { kwFassungAbgleichen(); }
       if (name === "fragen" || name === "erfassen") { kwBereich = name; }
       document.getElementById("section-ask").className = name === "fragen" ? "" : "hidden";
       document.getElementById("section-capture").className = name === "erfassen" ? "" : "hidden";
@@ -8120,6 +8124,7 @@
     // refreshAnswerToggleLabel und renderAskEvidence loesen).
     var kwGeladeneFassung = kwGeladeneFassungAus(document);
     var kwVerfuegbareFassung = null;
+    var kwFassungsanfrage = null;
 
     function renderKwFassung() {
       var zeile = document.getElementById("kw-fassung");
@@ -8128,6 +8133,10 @@
       var offen = kwWechselOffen(kwGeladeneFassung, kwVerfuegbareFassung);
       knopf.textContent = t("fassungCta");
       knopf.className = offen ? "ghost" : "ghost hidden";
+      if (kwFassungsanfrage) {
+        zeile.textContent = t("fassungPrueft", { geladen: kwGeladeneFassung });
+        return;
+      }
       if (offen) {
         zeile.textContent = t("fassungWechsel", {
           geladen: kwGeladeneFassung,
@@ -8142,10 +8151,19 @@
     }
 
     function kwFassungAbgleichen() {
+      if (kwFassungsanfrage) { kwFassungsanfrage.abort(); }
+      var anfrage = new AbortController();
+      kwFassungsanfrage = anfrage;
+      kwVerfuegbareFassung = null;
+      renderKwFassung();
+      var frist = setTimeout(function () { anfrage.abort(); }, WORD_ADDIN_LOGIN_FETCH_TIMEOUT_MS);
       return kwVerfuegbareFassungLaden(
-        function (url, init) { return fetch(url, init); },
+        function (url, init) { init.signal = anfrage.signal; return fetch(url, init); },
         KW_TASKPANE_PFAD
       ).then(function (verfuegbar) {
+        clearTimeout(frist);
+        if (kwFassungsanfrage !== anfrage) { return null; }
+        kwFassungsanfrage = null;
         kwVerfuegbareFassung = verfuegbar;
         renderKwFassung();
         return verfuegbar;

@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { type Server, createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -2201,6 +2201,86 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
       expect(await page.locator("#ask-input").isEnabled()).toBe(true);
       expect(await page.locator("#mini-active").isVisible()).toBe(false);
     } finally {
+      await page.close();
+    }
+  });
+  it("Word gleicht beim erneuten Öffnen der Einstellungen den Stand ab und erhält die angefangene Frage", async () => {
+    const geladen = "1.0.0.29";
+    let angeboten: string | null = geladen;
+    let freigeben = () => {};
+    let server = Promise.resolve();
+    let seitenabrufe = 0;
+    const page = await open("taskpane.html", false, "", "en-GB", undefined, async (tab) => {
+      await tab.route("**/word-addin/taskpane.html*", async (route) => {
+        if (route.request().method() === "HEAD") {
+          const stand = angeboten;
+          await server;
+          return route.fulfill({
+            status: stand ? 200 : 503,
+            headers: stand ? { "x-kw-available-version": stand } : {},
+          });
+        }
+        seitenabrufe++;
+        return route.fulfill({
+          contentType: "text/html",
+          body: readFileSync(join(folder, "taskpane.html"), "utf8").replaceAll(
+            "__KW_FASSUNG__",
+            geladen,
+          ),
+        });
+      });
+    });
+    try {
+      const eingabe = page.locator("#ask-input");
+      const fassung = page.locator("#kw-fassung");
+      const wechseln = page.locator("#kw-fassung-btn");
+      const frage = "Is isolation required for maintenance?";
+      await page.setViewportSize({ width: 440, height: 660 });
+      await eingabe.fill(frage);
+      await choose(page, "settings");
+      await fassung.filter({ hasText: "1.0.0.29 · up to date" }).waitFor();
+      await page.locator(".mini-back").click();
+
+      angeboten = "1.0.0.30";
+      server = new Promise<void>((resolve) => {
+        freigeben = resolve;
+      });
+      await choose(page, "settings");
+      expect(await fassung.innerText()).toContain("checking for updates");
+      expect(await wechseln.isVisible()).toBe(false);
+      freigeben();
+      await fassung
+        .filter({ hasText: "1.0.0.29 · new version 1.0.0.30 available" })
+        .waitFor({ timeout: 3_000 });
+      expect(await wechseln.isVisible()).toBe(true);
+      expect(await page.getByRole("button", { name: "Reload", exact: true }).count()).toBe(1);
+      await page.locator('html[data-farbwelt="fjord"]').waitFor({ state: "attached" });
+      const bildschirm = await page.context().newCDPSession(page);
+      await bildschirm.send("Emulation.setDeviceMetricsOverride", {
+        width: 440,
+        height: 225,
+        deviceScaleFactor: 2,
+        mobile: false,
+      });
+      await page.evaluate(
+        'document.getElementById("kw-fassung").scrollIntoView({ block: "start" })',
+      );
+      const aufnahme = await bildschirm.send("Page.captureScreenshot", { fromSurface: true });
+      writeFileSync(join(images, "word-update-settings.png"), Buffer.from(aufnahme.data, "base64"));
+      await bildschirm.send("Emulation.clearDeviceMetricsOverride");
+      await bildschirm.detach();
+      await page.locator(".mini-back").click();
+      expect(await eingabe.inputValue()).toBe(frage);
+
+      angeboten = null;
+      await choose(page, "settings");
+      await fassung.filter({ hasText: "comparison not possible" }).waitFor({ timeout: 3_000 });
+      expect(await wechseln.isVisible()).toBe(false);
+      await page.locator(".mini-back").click();
+      expect(await eingabe.inputValue()).toBe(frage);
+      expect(seitenabrufe).toBe(1);
+    } finally {
+      freigeben();
       await page.close();
     }
   });

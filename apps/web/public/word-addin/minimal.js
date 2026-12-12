@@ -497,24 +497,27 @@
     const data = node("section", "mini-data");
     data.id = "mini-data";
     settings.append(data);
-    const version = node(
-      "p",
-      "mini-meta",
-      doc.querySelector('meta[name="kw-loaded-version"]')?.content || "dev",
-    );
-    settings.append(version);
-    void config
-      .request(root.location.pathname, "HEAD")
-      .then((response) => {
-        const available = response.version;
-        if (available && available !== version.textContent)
-          settings.append(
-            button("update", () => {
-              if (!config.input.value.trim() || root.confirm(t("newInfo"))) root.location.reload();
-            }),
-          );
-      })
-      .catch(() => {});
+    // Word supplies its own version status and update action in the settings below.
+    if (!byId("kw-fassung")) {
+      const version = node(
+        "p",
+        "mini-meta",
+        doc.querySelector('meta[name="kw-loaded-version"]')?.content || "dev",
+      );
+      settings.append(version);
+      void config
+        .request(root.location.pathname, "HEAD")
+        .then((response) => {
+          const available = response.version;
+          if (available && available !== version.textContent)
+            settings.append(
+              button("update", () => {
+                if (!config.input.value.trim() || root.confirm(t("newInfo"))) root.location.reload();
+              }),
+            );
+        })
+        .catch(() => {});
+    }
     for (const id of config.settings || []) {
       const el = byId(id);
       if (el) settings.append(el);
