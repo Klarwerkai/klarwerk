@@ -14,7 +14,7 @@ import { AskService } from "../../services/ask";
 import { ROLE_PERMISSIONS } from "../../services/rbac";
 import { ModelProvider, Reasoner } from "../../services/reasoner";
 import { mitKiFreigabe } from "../../services/reasoner/src/testhelfer-ki-freigabe";
-import { anfrage } from "../teamassistenten/aufbau";
+import { anfrage, fachbereich } from "../teamassistenten/aufbau";
 
 const folder = join(process.cwd(), "apps/web/public/word-addin");
 const images = join(tmpdir(), `klarwerk-word-ui-min-${process.pid}`);
