@@ -1,4 +1,5 @@
 import { queryTokens } from "./provider";
+import { standortWoerter } from "./suchstandort";
 
 // A special circumstance needs its own evidence in the cited passage. These equivalents
 // verify explicit qualifications across languages; they never nominate sources.
@@ -41,8 +42,30 @@ export function hatEigenenGeltungszusatz(frage: string): boolean {
 // already nominated passage; it never exempts that passage from the scope and evidence checks.
 const grundtaetigkeit =
   /\b(?:(?:when|while)\s+[\p{L}-]+ing|(?:als|wanneer|terwijl)\s+(?:ik|je|wij|we|men)\s+[\p{L}-]+)\s*[?!.]*$/iu;
-export function fragtNachGrundtaetigkeit(frage: string): boolean {
-  const aktuell = letzterAuftrag(frage);
+// Dutch puts the verb after its site. Compare the entire intervening phrase with a named
+// location in the selected original. An added time, method or condition is a different phrase.
+const ortVorTaetigkeit =
+  /\b((?:als|wanneer|terwijl)\s+(?:ik|je|wij|we|men))\s+(?:op|in|aan|bij)\s+(?:(?:de|het)\s+)?([\p{L}\p{M}\d’' -]+?)\s+([\p{L}-]+)(?=\s*[?!.]*$)/iu;
+const nameAmOrt = /\p{Lu}[\p{L}\p{M}\d’'-]*(?:[ \t]+\p{Lu}[\p{L}\p{M}\d’'-]*)*/u.source;
+const benannterOrtImBeleg = new RegExp(
+  `\\b(?:[Aa]m|[Ii]m|[Ii]n|[Aa]t|[Bb]ei|[Oo]p|[Aa]an|[Bb]ij|[Vv]an)\\s+(?:(?:der|dem|den|einer|einem|the|de|het)\\s+)?(${nameAmOrt})`,
+  "gu",
+);
+// Only the lexical check of the remaining activity uses this projection. The model receives
+// the whole original question and the eventual answer must retain the site's actual wording.
+function ohneBelegtenTaetigkeitsort(text: string, belege: readonly string[]): string {
+  const fund = ortVorTaetigkeit.exec(text);
+  if (!fund?.[2]) return text;
+  const ort = standortWoerter(fund[2]);
+  const belegt = belege.some((satz) =>
+    [...satz.matchAll(benannterOrtImBeleg)].some(
+      (name) => name[1] && standortWoerter(name[1]) === ort,
+    ),
+  );
+  return belegt ? text.replace(ortVorTaetigkeit, "$1 $3") : text;
+}
+export function fragtNachGrundtaetigkeit(frage: string, original: string): boolean {
+  const aktuell = ohneBelegtenTaetigkeitsort(letzterAuftrag(frage), [original]);
   if (hatEigenenGeltungszusatz(frage) || ausdruecke.some((wort) => wort.test(aktuell)))
     return false;
   if (grundtaetigkeit.test(aktuell)) return true;
@@ -85,14 +108,18 @@ function ausBedingungssatz(satz: string, auszug: string): boolean {
 // the reading view below. A site name that the question already contains cannot be that anchor.
 const ortsgruppe =
   /\b(?:in|im|am|at|bij|op|aan)\s+(?:(?:der|dem|den|einer|einem|the|de|het|een)\s+)?([\p{L}][\p{L}\p{M}-]{2,})/giu;
-const nachgestellterStandort =
-  /^\s+(?:am|im|in|bei|von|at|op|aan|bij|van)\s+(?:(?:the|de|het)\s+)?\p{Lu}[\p{L}\p{M}\d’'-]*(?:[ \t]+\p{Lu}[\p{L}\p{M}\d’'-]*)*/u;
+const nachgestellterStandort = new RegExp(
+  `^\\s+(?:am|im|in|bei|von|at|op|aan|bij|van)\\s+(?:(?:the|de|het)\\s+)?${nameAmOrt}`,
+  "u",
+);
 function ausOrtsangabe(original: string, auszug: string, frage: string, gefragt: string): boolean {
   const geschrieben = original.normalize("NFC").replace(/\s+/gu, " ").trim();
   const satz = geschrieben.toLowerCase();
-  const [umstand, weiterer] = umstandsbegriffe(
-    fragtNachGrundtaetigkeit(frage) && queryTokens(gefragt).length === 1 ? frage : gefragt,
-  );
+  const argument =
+    queryTokens(gefragt).length === 1 && fragtNachGrundtaetigkeit(frage, original)
+      ? frage
+      : gefragt;
+  const [umstand, weiterer] = umstandsbegriffe(ohneBelegtenTaetigkeitsort(argument, [original]));
   if (!umstand || weiterer || umstand.begriffe.filter((wort) => !nennt(satz, wort)).length !== 1)
     return false;
   return [...satz.matchAll(ortsgruppe)].some((ort) => {
@@ -164,6 +191,74 @@ function woertlichGenannt(umstaende: readonly string[][], saetze: readonly strin
   );
 }
 
+// A date or a qualification can precede the Dutch main verb's object, outside the
+// activity clause. The pairing for the activity alone says nothing about either one.
+const kalenderformen = new Map<string, string>([
+  ["tomorrow", "morgen"],
+  ["vandaag", "heute"],
+  ["today", "heute"],
+  ["gisteren", "gestern"],
+  ["yesterday", "gestern"],
+  ["overmorgen", "übermorgen"],
+  ["eergisteren", "vorgestern"],
+]);
+for (const sprache of ["de", "en", "nl"]) {
+  const monat = new Intl.DateTimeFormat(sprache, { month: "long", timeZone: "UTC" });
+  const tag = new Intl.DateTimeFormat(sprache, { weekday: "long", timeZone: "UTC" });
+  for (let n = 1; n <= 12; n++) {
+    kalenderformen.set(monat.format(Date.UTC(2024, n - 1, 1)).toLowerCase(), `monat${n}`);
+    if (n <= 7) kalenderformen.set(tag.format(Date.UTC(2024, 0, n)).toLowerCase(), `tag${n}`);
+  }
+}
+const kalendertext = (text: string) =>
+  standortWoerter(text.replace(/\bam Morgen\b/gu, "morgens")).replace(
+    /\p{L}+/gu,
+    (wort) => kalenderformen.get(wort) ?? wort,
+  );
+const zeitangaben =
+  /(?<![\p{L}\p{N}])(?:(?:\d{1,2} )?monat\d+(?: \d{4})?|\d{1,2} \d{1,2}(?: \d{4})?|tag\d+|morgen|heute|gestern|übermorgen|vorgestern)(?![\p{L}\p{N}])/gu;
+const vorangestellteArt =
+  /\b(zonder|onder)\s+(.+?)(?=\s+(?:mijn|jouw|zijn|haar|onze|hun|ik|wij|we|moet|moeten|mag|kan)\b|[,;?!]|$)/giu;
+
+function vorfeldBelegt(
+  frage: string,
+  saetze: readonly string[],
+  bindungen: unknown,
+  stuetze?: readonly string[],
+): boolean {
+  const beginn = /\b(?:als|wanneer|terwijl)\s+(?:ik|je|wij|we|men)\b/iu.exec(letzterAuftrag(frage));
+  if (!beginn || !grundtaetigkeit.test(ohneBelegtenTaetigkeitsort(beginn.input, saetze)))
+    return true;
+  const vorfeld = beginn.input.slice(0, beginn.index);
+  const zeiten = [...kalendertext(vorfeld).matchAll(zeitangaben)].map((fund) => ` ${fund[0]} `);
+  if (
+    zeiten.length &&
+    !saetze.some((satz) => zeiten.every((zeit) => kalendertext(satz).includes(zeit)))
+  )
+    return false;
+  return [...vorfeld.matchAll(vorangestellteArt)].every((fund) => {
+    const zusatz = standortWoerter(fund[0]);
+    if (saetze.some((satz) => standortWoerter(satz).includes(zusatz))) return true;
+    if (!Array.isArray(bindungen) || !stuetze) return false;
+    const beleganfang =
+      fund[1]?.toLowerCase() === "zonder"
+        ? /^(?:ohne|without|zonder)\s+\S/iu
+        : /^(?:unter|under|onder)\s+\S/iu;
+    return bindungen.some(
+      (b) =>
+        typeof b?.frage === "string" &&
+        typeof b.beleg === "string" &&
+        standortWoerter(b.frage).includes(zusatz) &&
+        beleganfang.test(b.beleg.trim()) &&
+        saetze.some(
+          (satz, i) =>
+            standortWoerter(satz).includes(standortWoerter(b.beleg)) &&
+            standortWoerter(stuetze[i] ?? "").includes(zusatz),
+        ),
+    );
+  });
+}
+
 export function sindSuchbedingungenBelegt(
   frage: string,
   belegsaetze: readonly string[],
@@ -175,7 +270,10 @@ export function sindSuchbedingungenBelegt(
   // written without the pairing below and never count as evidence by themselves.
   stuetze?: readonly string[],
 ): boolean {
-  const umstaende = frage.replace(rollenangabe, " ").replace(quellenfreigabe, " ");
+  if (!vorfeldBelegt(frage, belegsaetze, bindungen, stuetze)) return false;
+  const umstaende = ohneBelegtenTaetigkeitsort(frage, belegsaetze)
+    .replace(rollenangabe, " ")
+    .replace(quellenfreigabe, " ");
   const freie = freieUmstaende.filter((ortOderArt) => ortOderArt.test(umstaende));
   if (freie.length && !belegsaetze.some((satz) => freie.every((grenze) => grenze.test(satz))))
     return false;

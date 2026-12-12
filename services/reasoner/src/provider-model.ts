@@ -3379,7 +3379,7 @@ export class ModelProvider implements ReasonerProvider {
         !stelle ||
         taetigkeitGeklaert ||
         auswahl !== "quellenfrage_lesefassung" ||
-        !fragtNachGrundtaetigkeit(question)
+        !fragtNachGrundtaetigkeit(question, stelle.satz)
       )
         return undefined;
       taetigkeitGeklaert = true;

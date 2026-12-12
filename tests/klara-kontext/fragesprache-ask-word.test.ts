@@ -1104,6 +1104,18 @@ describe("Die Grundtätigkeit und der engere Standort der Quelle", () => {
     ["de", "Muss ich beim Schleifen meine Augen schützen?", "beim Schleifen", "Augen schützen"],
     ["en", "Do I need to protect my eyes when grinding?", "when grinding", "protect my eyes"],
     ["nl", "Moet ik mijn ogen beschermen als ik slijp?", "als ik slijp", "mijn ogen beschermen"],
+    [
+      "nl",
+      "Moet ik mijn ogen beschermen als ik op de Nordkai slijp?",
+      "als ik op de Nordkai slijp",
+      "mijn ogen beschermen",
+    ],
+    [
+      "nl",
+      "Moet ik op de Nordkai mijn ogen beschermen als ik slijp?",
+      "als ik slijp",
+      "mijn ogen beschermen",
+    ],
   ] as const;
   for (const [sprache, frage, taetigkeit, bedarf] of faelle) {
     it.each(["Auswahl", "Auswahl ohne Paar", "anfangs nur Themenhinweis"])(
@@ -1172,6 +1184,128 @@ describe("Die Grundtätigkeit und der engere Standort der Quelle", () => {
       },
     );
   }
+  it("prüft die Grundtätigkeit im Modus ohne Lesefassung nicht eigenständig nach", async () => {
+    const aufrufe: string[] = [];
+    const modell = new ModelProvider({
+      name: "test",
+      complete: async (system) => {
+        aufrufe.push(system);
+        return JSON.stringify({ stellen: [], themenstelle: "S1.1" });
+      },
+    });
+    const r = await modell.answer(
+      "Moet ik mijn ogen beschermen als ik op de Nordkai slijp?",
+      [quelle],
+      "nl",
+      false,
+      [],
+      undefined,
+      "quellenfrage",
+    );
+    expect(r.answered).toBe(false);
+    expect(r.citedSources).toEqual([]);
+    expect(aufrufe.some((system) => system.startsWith("Check the basic activity"))).toBe(false);
+  });
+  it.each([
+    ["15. Mai", true],
+    ["16. Mai", false],
+    ["15. Juni", false],
+  ] as const)(
+    "gleicht eine Datumsangabe mit dem angeführten Originalsatz ab: %s",
+    (datum, erwartet) => {
+      const frage = "Moet ik op 15 mei mijn ogen beschermen als ik op de Nordkai slijp?";
+      const original = BRILLE.replace("beim Arbeiten", `am ${datum} beim Arbeiten`);
+      const lesung = WIEDERGABE.nl.replace("bij het werken", "op 15 mei bij het werken");
+      const paar = [{ frage: "als ik op de Nordkai slijp", beleg: bereich }];
+      expect(sindSuchbedingungenBelegt(frage, [original], paar, true, [lesung])).toBe(erwartet);
+    },
+  );
+  it.each([
+    ["", "op de Zuidpier slijp", false],
+    ["", "op de Nordkai met de hand slijp", false],
+    ["", "op de Nordkai buiten slijp", false],
+    ["", "op 15 mei op de Nordkai slijp", false],
+    ["", "op de Nordkai zonder toezicht slijp", false],
+    ["", "op de Nordkai las", false],
+    ["", "bij de Zilveren Werf slijp", true],
+    ["op 15 mei", "op de Nordkai slijp", false],
+    ["morgen", "op de Nordkai slijp", false],
+    ["zonder toezicht", "op de Nordkai slijp", false],
+    ["op woensdag", "op de Nordkai slijp", true],
+    ["zonder toezicht", "op de Nordkai slijp", true],
+  ] as const)(
+    "Niederländisch: %s / %s, durch die Originalstelle bestätigt: %s",
+    async (vorfeld, satzende, erwartet) => {
+      const ort = satzende.includes("Zilveren Werf") ? "Zilveren Werf" : "Nordkai";
+      const zusatz =
+        erwartet && vorfeld ? (vorfeld === "op woensdag" ? "am Mittwoch" : "ohne Aufsicht") : "";
+      const regel = BRILLE.replace("Nordkai", ort).replace(
+        "beim Arbeiten",
+        zusatz ? `${zusatz} beim Arbeiten` : "beim Arbeiten",
+      );
+      const lesung = WIEDERGABE.nl
+        .replace("Nordkai", ort)
+        .replace("bij het werken", zusatz ? `${vorfeld} bij het werken` : "bij het werken");
+      const bedingung = `als ik ${satzende}`;
+      const frage = ["Moet ik", vorfeld, "mijn ogen beschermen", `${bedingung}?`]
+        .filter(Boolean)
+        .join(" ");
+      const quelleOhneOrtsnamenImTitel = { ...quelle, title: "Werkplaatsregels", statement: regel };
+      for (const direkteAuswahl of [true, false]) {
+        let nachfragen = 0;
+        const modell = new ModelProvider({
+          name: "test",
+          complete: async (system) => {
+            const paar = [{ frage: bedingung, beleg: `In der Schleiferei am ${ort}` }];
+            if (zusatz) paar.push({ frage: vorfeld, beleg: zusatz });
+            if (system.startsWith("Check the basic activity")) {
+              nachfragen++;
+              return JSON.stringify({
+                relation: "answers",
+                passage: "S1.1",
+                questionTopic: "mijn ogen beschermen",
+                sourceTopic: "Schutzbrille",
+                rendering: lesung,
+                bedingungen: paar,
+              });
+            }
+            if (system.startsWith("Compare the question"))
+              return JSON.stringify({
+                relation: "narrower",
+                passage: "S1.1",
+                questionTopic: "mijn ogen beschermen",
+                sourceTopic: "Schutzbrille",
+                questionLimit: bedingung,
+                sourceLimit: "beim Arbeiten an den Maschinen",
+              });
+            if (system.startsWith("The question names a circumstance"))
+              return JSON.stringify({ bedingungen: paar });
+            return JSON.stringify(
+              direkteAuswahl
+                ? { stellen: ["S1.1"], bedingungen: paar, lesefassung: { "S1.1": lesung } }
+                : { stellen: [], themenstelle: "S1.1" },
+            );
+          },
+        });
+        const ergebnis = await modell.answer(
+          frage,
+          [quelleOhneOrtsnamenImTitel],
+          "nl",
+          false,
+          [],
+          undefined,
+          "quellenfrage_lesefassung",
+        );
+        expect(ergebnis.answered).toBe(erwartet);
+        expect(ergebnis.citedSources).toEqual(erwartet ? [quelle.id] : []);
+        if (erwartet) {
+          expect(ergebnis.answer).toBe(`${regel} [1]`);
+          expect(ergebnis.lesefassung?.text).toBe(`${lesung} [1]`);
+          expect(nachfragen).toBe(direkteAuswahl ? 0 : 1);
+        }
+      }
+    },
+  );
   it.each([
     ["Do I need to protect my eyes when painting?", "when painting"],
     [
