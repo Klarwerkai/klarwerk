@@ -2354,7 +2354,8 @@ const en: typeof de = {
   "ask.themenquelle": "Approved source on this topic",
   "ask.offeneQuellenfrage": "This question still needs evidence.",
   "ask.scopeSuchumfang": "Search scope",
-  "ask.pruefrahmen.einEintrag": "One matching entry was checked against {{umfang}}. It does not answer this question.",
+  "ask.pruefrahmen.einEintrag":
+    "One matching entry was checked against {{umfang}}. It does not answer this question.",
   "ask.scopeRegel": "What the source establishes",
   "ask.scopeOffen": "Whether the rule also applies in the situation you asked about is still open.",
   "ask.scopeOriginal": "Open original passage",

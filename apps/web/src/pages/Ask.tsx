@@ -849,7 +849,8 @@ export function Ask(): JSX.Element {
     konto,
     !pruefrahmen && result?.answered === false && konto === standFuer ? themenbezug : undefined,
   );
-  const themenquelle: AskPruefrahmen["themenquelle"] = pruefrahmen?.themenquelle ?? aufgenommeneQuelle ?? undefined;
+  const themenquelle: AskPruefrahmen["themenquelle"] =
+    pruefrahmen?.themenquelle ?? aufgenommeneQuelle ?? undefined;
   // REF-02 (Ben nacharbeit-3): das Ergebnis der Referenzprüfung DIESER Antwort samt dem Text je
   // Aussage — an genau eine Frage gebunden wie Antwort und Receipt und mit ihr im Arbeitsstand, damit
   // es nach dem Rückweg von einer Fundstelle wieder an der Antwort steht.

@@ -3007,7 +3007,8 @@ const de = {
   "ask.themenquelle": "Freigegebene Quelle zum Thema",
   "ask.offeneQuellenfrage": "Für diese Frage fehlt ein Beleg.",
   "ask.scopeSuchumfang": "Suchumfang",
-  "ask.pruefrahmen.einEintrag": "Ein passender Eintrag wurde im Suchumfang „{{umfang}}“ geprüft. Er enthält keine Antwort auf diese Frage.",
+  "ask.pruefrahmen.einEintrag":
+    "Ein passender Eintrag wurde im Suchumfang „{{umfang}}“ geprüft. Er enthält keine Antwort auf diese Frage.",
   "ask.scopeRegel": "Was die Quelle belegt",
   "ask.scopeOffen": "Ob die Regel auch für den erfragten Fall gilt, bleibt offen.",
   "ask.scopeOriginal": "Originalstelle öffnen",

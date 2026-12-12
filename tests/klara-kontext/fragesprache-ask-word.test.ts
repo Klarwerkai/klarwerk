@@ -13,8 +13,8 @@ import {
   antwortLesefassung,
   lesefassungDerAntwort,
 } from "../../services/app/src/antwort-lesefassung";
-import { KlaraGespraechAusgabe } from "../../services/app/src/klara-gespraech-ausgabe";
 import type { KlaraGespraech } from "../../services/app/src/klara-gespraech";
+import { KlaraGespraechAusgabe } from "../../services/app/src/klara-gespraech-ausgabe";
 import { askRoutes, klaraAusfuehrungRoutes } from "../../services/app/src/routes/ask-routes";
 import { KlaraSessionService } from "../../services/app/src/services/klara-session-service";
 import { AskService, InMemoryAnswerSnapshotRepo, InMemoryGapRepo } from "../../services/ask";

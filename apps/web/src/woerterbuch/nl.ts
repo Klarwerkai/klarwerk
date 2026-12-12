@@ -2347,7 +2347,8 @@ const nl: typeof de = {
   "ask.themenquelle": "Goedgekeurde bron over dit onderwerp",
   "ask.offeneQuellenfrage": "Voor deze vraag ontbreekt nog een onderbouwing.",
   "ask.scopeSuchumfang": "Zoekbereik",
-  "ask.pruefrahmen.einEintrag": "Binnen {{umfang}} is één passend artikel gecontroleerd. Het beantwoordt deze vraag niet.",
+  "ask.pruefrahmen.einEintrag":
+    "Binnen {{umfang}} is één passend artikel gecontroleerd. Het beantwoordt deze vraag niet.",
   "ask.scopeRegel": "Wat de bron bevestigt",
   "ask.scopeOffen": "Of de regel ook geldt in de situatie waarnaar je vraagt, is nog onzeker.",
   "ask.scopeOriginal": "Oorspronkelijke passage openen",
