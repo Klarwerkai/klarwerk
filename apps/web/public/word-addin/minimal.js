@@ -512,7 +512,8 @@
           if (available && available !== version.textContent)
             settings.append(
               button("update", () => {
-                if (!config.input.value.trim() || root.confirm(t("newInfo"))) root.location.reload();
+                if (!config.input.value.trim() || root.confirm(t("newInfo")))
+                  root.location.reload();
               }),
             );
         })
