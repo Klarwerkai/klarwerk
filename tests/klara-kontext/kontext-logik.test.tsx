@@ -79,9 +79,11 @@ import {
   anKontoBinden,
 } from "../../apps/web/src/components/klara-vorschau/zustand";
 import i18n from "../../apps/web/src/i18n";
+import { zitatAusFragment, zitatFragment } from "../../apps/web/src/lib/belegstelle";
 import { leseobjektJetzt, meldeLeseobjekt } from "../../apps/web/src/lib/leseobjekt";
 import { meldeGelesenenStand } from "../../apps/web/src/lib/objektbezug";
 import klarakontext from "../../apps/web/src/texte/klarakontext";
+import { bindeAussagen } from "../../services/ask";
 import { undVerknuepfteFragebegriffe } from "../../services/reasoner/src/provider";
 
 const t = i18n.getFixedT("de");
@@ -379,7 +381,35 @@ describe("K3 · Quellen mit Fassung und Prüfstatus; fehlende Grundlage in Worte
     } satisfies KlaraAskAntwort;
   }
 
-  it("Titel, Fassung (wie gelesen) und Prüfstatus je Quelle; ohne Titel keine Angabe", () => {
+  it("Klickbarer Datumsbeleg aus derselben Fassung erscheint vollständig im Klara-Quellenlink", () => {
+    const original =
+      "In der Schleiferei ist am 17. Juni beim Arbeiten an den Maschinen eine Schutzbrille zu tragen.";
+    const vor = "Die Vorschrift für den 16. Juni ist archiviert.";
+    const nach = "Die Folgeregel für den 18. Juni ist in Prüfung.";
+    const quelle = {
+      id: "q",
+      version: 2,
+      statement: [vor, original, nach].join(" "),
+      originalAuthor: "Prüfperson",
+    };
+    const ausgabe = `${original} [1]`;
+    const aussagen = bindeAussagen({
+      antwort: ausgabe,
+      sources: [quelle.id],
+      citedSources: [quelle.id],
+      quellen: new Map([[quelle.id, quelle]]),
+    });
+    const wire = JSON.parse(JSON.stringify(aussagen)) as NonNullable<KlaraAskAntwort["aussagen"]>;
+    const frage = antwort(
+      { answer: ausgabe, sources: [quelle.id], citedSources: [quelle.id] },
+      { aussagen: wire, quellenStand: { q: 2 } },
+    );
+    const [angabe] = quellenAngabenAus(frage, [quelle.id]);
+    expect(angabe).toMatchObject({ fassung: 2, originalstelle: original });
+    expect(zitatAusFragment(zitatFragment(angabe?.originalstelle ?? ""))).toBe(original);
+  });
+
+  it("zeigt Titel, gelesene Fassung und Prüfstatus; bei fehlenden Angaben bleibt die Quellen-ID sichtbar", () => {
     const a = antwort(
       {
         belastbarkeit: {
@@ -394,6 +424,7 @@ describe("K3 · Quellen mit Fassung und Prüfstatus; fehlende Grundlage in Worte
     expect(quellenAngabenAus(a, ["ko-1", "ko-2", "ko-3"])).toEqual([
       { koId: "ko-1", titel: "Dichtung", fassung: 2, geprueft: true },
       { koId: "ko-2", titel: "Ventil", fassung: 7, geprueft: false },
+      { koId: "ko-3", titel: "ko-3", fassung: null, geprueft: null },
     ]);
   });
 

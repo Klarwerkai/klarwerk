@@ -95,6 +95,7 @@ export {
   // vom Fragedienst (Tor 1, `ask/src/service.ts`) und von `ModelProvider.answer` (Tor 2). Vor
   // Runde 2 stand die Titelnormalisierung dafür zweimal im Haus; hier ist sie einmal.
   waehleKandidaten,
+  aussageSaetze,
   // Antwort in Fragesprache: dieselbe Spracherkennung, die die Lesefassung des Modells bindet.
   textsprache,
 } from "./src/provider-model";

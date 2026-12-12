@@ -91,6 +91,7 @@ interface WordErgebnis {
   lesefassung?: { sprache: string; original?: string; fehlt?: boolean };
   quellenStand?: Record<string, number>;
   quellenZitate?: Record<string, string>;
+  originalstelle?: { id: string; zitierteFassung: number; passage: string };
   lueckeId?: string;
   themenquelle?: { id: string; titel: string; fassung: number; originalstelle?: string };
 }
@@ -1471,6 +1472,74 @@ describe("Datumsordinal im vollständigen Originalbeleg", () => {
     });
     expect(teile).toHaveLength(2);
   });
+});
+
+describe("Klickbarer Datumsbeleg aus derselben Fassung", () => {
+  const vor = "Für den 16. Juni gibt es eine gesonderte Regel.";
+  const original = BRILLE.replace("beim Arbeiten", "am 17. Juni beim Arbeiten");
+  const nach = "Am 18. Juni gelten andere Vorgaben.";
+  const quelltext = [vor, original, nach].join(" ");
+  let umgebung: Awaited<ReturnType<typeof aufbau>>;
+  let id: string;
+  beforeAll(async () => {
+    umgebung = await aufbau();
+    const erste = await umgebung.ko.create({
+      title: "Arbeitsschutz im Juni am Nordkai",
+      statement: vor,
+      category: "Betrieb",
+      type: "best_practice",
+      author: "peter",
+      confidentiality: "intern",
+    });
+    id = erste.id;
+    await umgebung.ko.revise(id, { statement: quelltext }, "peter", { expectedVersion: 1 });
+    await umgebung.ko.setValidationState(id, { status: "validiert", trust: 90 });
+  });
+  afterAll(() => umgebung?.app.close());
+  it.each([
+    ["de", "Ist am 17. Juni in der Schleiferei am Nordkai Augenschutz erforderlich?", original],
+    [
+      "en",
+      "Is eye protection required in the grinding shop at Nordkai on June 17?",
+      WIEDERGABE.en.replace("when working", "on June 17 when working"),
+    ],
+    [
+      "nl",
+      "Moet je op 17 juni in de slijperij op de Nordkai oogbescherming dragen?",
+      WIEDERGABE.nl.replace("bij het werken", "op 17 juni bij het werken"),
+    ],
+  ] as const)(
+    "Ask und Word übergeben der Quellenansicht das volle Original bei einer Frage auf %s",
+    async (sprache, frage, lesung) => {
+      lage.satz = original;
+      lage.wiedergabe = lesung;
+      const { draht, anzeige } = await umgebung.seite(frage, {}, sprache);
+      expect(draht.result.citedSources).toEqual([id]);
+      expect(draht.quellenStand?.[id]).toBe(2);
+      expect(anzeige.lesefassung?.text ?? anzeige.answer).toContain(lesung);
+      const fund = draht.aussagen?.aussagen
+        .flatMap((a) => a.teile.flatMap((teil) => teil.fundstellen))
+        .find((f) => f.art === "intern" && f.koId === id && f.koVersion === 2);
+      expect(fund).toMatchObject({
+        auszug: original,
+        start: vor.length + 1,
+        ende: vor.length + 1 + original.length,
+        kontextVor: vor,
+        kontextNach: nach,
+      });
+      const fenster = await umgebung.word(true);
+      try {
+        const sicht = await fenster.fragen(frage, sprache);
+        expect(sicht).toMatchObject({
+          kind: "answered",
+          answer: lesung,
+          originalstelle: { id, zitierteFassung: 2, passage: original },
+        });
+      } finally {
+        await fenster.app.close();
+      }
+    },
+  );
 });
 
 describe("Geltungsabgleich nach einer leeren Modellwahl", () => {

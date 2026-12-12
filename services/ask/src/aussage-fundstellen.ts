@@ -24,6 +24,7 @@
 // Referenz-KI (eigener Auftrag). Kein Schreiben in den Wissensbestand, keine neue Ablage.
 // (Bewusst nicht das Wort „ungeprueft": es ist im Add-on-Antwortkörper verboten, mega77.)
 import { createHash } from "node:crypto";
+import { aussageSaetze } from "../../reasoner";
 
 /** Fassung dieses Vertrags — geht in den Belegfingerabdruck ein, damit ein Formatwechsel sichtbar ist. */
 export const AUSSAGEN_BELEG_SCHEMA = 1;
@@ -329,19 +330,14 @@ interface Abschnitt {
 
 /** Die Sätze eines Quelltextes mit ihren Zeichenbereichen (führender Leerraum ausgenommen). */
 function saetzeMitBereich(text: string): Abschnitt[] {
-  const bereiche: Abschnitt[] = [];
-  // Ein Punkt OHNE folgenden Leerraum („1.5 bar", „z.B.") beendet keinen Satz.
-  for (const m of text.matchAll(/(?:[^.!?\n]|[.!?](?=\S))+[.!?]*/g)) {
-    const roh = m[0];
-    const vorn = roh.length - roh.trimStart().length;
-    const inhalt = roh.trim();
-    if (inhalt.length === 0) {
-      continue;
-    }
-    const start = (m.index ?? 0) + vorn;
-    bereiche.push({ start, ende: start + inhalt.length });
-  }
-  return bereiche;
+  let ende = 0;
+  return aussageSaetze(text).map((satz) => {
+    // The shared splitter returns literal source slices. Continue after the preceding
+    // occurrence so repeated sentences keep their own offsets in the original UTF-16 text.
+    const start = text.indexOf(satz, ende);
+    ende = start + satz.length;
+    return { start, ende };
+  });
 }
 
 /**
@@ -520,8 +516,7 @@ function saetzeVon(absatz: string): Satz[] {
   const roh = absatz
     .split(/\n/)
     .map((zeile) => zeile.replace(/^\s*[-*•]\s+/, ""))
-    .flatMap((zeile) => zeile.split(/(?<=[.!?])\s+/))
-    .filter((s) => s.trim() !== "");
+    .flatMap(aussageSaetze);
   const saetze: { text: string; marken: string[] }[] = [];
   for (const stueck of roh) {
     const marken = markenVon(stueck);

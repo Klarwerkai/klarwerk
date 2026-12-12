@@ -979,13 +979,27 @@ const DATUMSTAG =
 const MONATSNAME =
   /(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)(?![\p{L}\p{M}\p{N}-])/u;
 const DATUMSABSTAND = `(?<=${DATUMSTAG.source})[\\p{Zs}\\t]+${MONATSNAME.source}`;
-const SATZGRENZE = new RegExp(`(?<=[.!?:;][${SCHLIESSEND}]*)(?!${DATUMSABSTAND})\\s+|\\n+`, "iu");
+function satzgrenze(zeichen: string): RegExp {
+  return new RegExp(`(?<=[${zeichen}][${SCHLIESSEND}]*)(?!${DATUMSABSTAND})\\s+|\\n+`, "iu");
+}
+const PASSAGENGRENZE = satzgrenze(".!?:;");
+// The evidence binder keeps colons and semicolons inside the claim. Its subclaim parser
+// handles them there; quotes, dates, and actual sentence and paragraph ends use the same rule.
+const AUSSAGENGRENZE = satzgrenze(".!?");
 
-export function saetze(text: string): string[] {
+function trenneSaetze(text: string, grenze: RegExp): string[] {
   return text
-    .split(SATZGRENZE)
+    .split(grenze)
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
+}
+
+export function saetze(text: string): string[] {
+  return trenneSaetze(text, PASSAGENGRENZE);
+}
+
+export function aussageSaetze(text: string): string[] {
+  return trenneSaetze(text, AUSSAGENGRENZE);
 }
 
 /**
