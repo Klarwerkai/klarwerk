@@ -619,10 +619,12 @@
     #ask-vorbehalt { margin: 10px 16px 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
     #ask-vorbehalt.hidden { display: none; }
     #ask-scope:not([hidden]) { display: grid; gap: .6rem; padding: 1rem; text-align: start; }
-    #ask-scope blockquote { margin: 0; border-inline-start: 2px solid var(--hairline); padding-inline-start: .7rem; }
+    #ask-scope blockquote, .mini-scope blockquote { margin: 0; border-inline-start: 2px solid var(--hairline); padding-inline-start: .7rem; }
     #ask-scope p, #ask-vorbehalt details p { margin: .25rem 0; }
     #ask-vorbehalt summary { cursor: pointer; }
-    #ask-scope a, #ask-originalstelle { color: var(--brand-text, var(--text)); text-underline-offset: .15em; }
+    #ask-scope a, .mini-scope a, #ask-originalstelle { color: var(--brand-text, var(--text)); text-underline-offset: .15em; }
+    .mini-scope { display: grid; gap: .5rem; padding-block: .4rem; }
+    .mini-scope p { margin: 0; }
     /* JOB 3092 S6 (W5): die Herkunft an der Antwort — je tragender Quelle eine Zeile, der Titel ein
        Link (Linkfarbe des Fensters); darunter, nur im Fall, der Ungeprueft-Satz. Beides Kinder der
        Karte (Flex-Spalte, 14px Luecke); verborgen nehmen sie keinen Platz. Farben NUR an den

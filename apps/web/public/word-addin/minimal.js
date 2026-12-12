@@ -52,6 +52,9 @@
       working: "Frage wird bearbeitet",
       details: "Details",
       storageError: "Antwort sichtbar, Speicherung nicht bestätigt. Erneut laden.",
+      noEvidence: "Für diesen Fall liegt keine belegte Antwort vor.",
+      unavailableMessage: "Dieser gespeicherte Inhalt ist derzeit nicht verfügbar.",
+      questionFailed: "Die Frage konnte nicht abgeschlossen werden.",
       account: "Konto",
       language: "Sprache",
       display: "Darstellung",
@@ -165,6 +168,9 @@
       stopped: "Stopped. Steps already performed are not undone.",
       details: "Details",
       storageError: "Answer is visible, but saving was not confirmed. Reload to check.",
+      noEvidence: "No source confirms this particular case.",
+      unavailableMessage: "This saved content is currently unavailable.",
+      questionFailed: "The question could not be completed.",
       account: "Account",
       language: "Language",
       display: "Appearance",
@@ -278,6 +284,9 @@
       working: "Vraag verwerken",
       details: "Details",
       storageError: "Antwoord zichtbaar, maar opslag niet bevestigd. Laad opnieuw.",
+      noEvidence: "Er is geen onderbouwd antwoord voor deze situatie.",
+      unavailableMessage: "Deze opgeslagen inhoud is momenteel niet beschikbaar.",
+      questionFailed: "De vraag kon niet worden afgerond.",
       account: "Account",
       language: "Taal",
       display: "Weergave",
@@ -387,6 +396,7 @@
     let account = null;
     let generation = 0;
     let conversation = null;
+    let initialConversation = null;
     let conversationCreation = 0;
     let profile = null;
     let beforeTurn = Number.POSITIVE_INFINITY;
@@ -688,12 +698,18 @@
           return;
         }
         if (history) room("history").replaceChildren(node("p", "", t("loading")));
+        if (history && initialConversation) {
+          await initialConversation;
+          if (stamp === generation) renderHistory();
+          return;
+        }
         const data = await request(`${base}/gespraech`);
-        if (stamp !== generation) return;
+        if (stamp !== generation || (!history && conversation)) return;
         conversation = data.gespraech;
         renderFeed();
         renderData();
         if (history) renderHistory();
+        return conversation;
       });
     }
     function renderMessages(parent, messages) {
@@ -703,8 +719,28 @@
         article.append(
           node("strong", "", message.von === "du" ? t("you") : profile?.name || t("name")),
         );
-        article.append(node("p", "mini-message-text", message.text));
-        if (message.grund) article.append(node("p", "mini-meta", message.grund));
+        const language = Object.hasOwn(TEXT, message.lesesprache) ? message.lesesprache : locale;
+        const open =
+          message.modus === "ohne_ki" &&
+          !message.quellen?.length &&
+          message.grund === "keine_belegte_antwort";
+        const unavailable = message.grund === "inhalt_nicht_verfuegbar";
+        if (open) {
+          const scope = node("div", "mini-scope");
+          scope.lang = language;
+          if (!message.themenquelle || !config.renderOpenQuestion)
+            scope.append(node("p", "mini-message-text", TEXT[language].noEvidence));
+          config.renderOpenQuestion?.(scope, message, language);
+          article.append(scope);
+        } else {
+          article.append(
+            node(
+              "p",
+              "mini-message-text",
+              unavailable ? TEXT[language].unavailableMessage : message.text,
+            ),
+          );
+        }
         if (message.quellenAngaben?.length) {
           const details = node("details", "mini-sources");
           details.append(node("summary", "", t("sources")));
@@ -732,7 +768,7 @@
           });
           article.append(details);
         }
-        if (message.von === "klara") {
+        if (message.von === "klara" && !open && !unavailable) {
           article.append(
             button(
               "note",
@@ -778,8 +814,15 @@
       const el = room("history");
       renderMessages(el, conversation?.nachrichten || []);
       if (!conversation?.nachrichten?.length) el.append(node("p", "mini-meta", t("noEntries")));
-      if (conversation?.letzterSchritt)
-        el.append(node("p", "mini-meta", conversation.letzterSchritt.stand));
+      const step = conversation?.letzterSchritt?.stand;
+      if (step === "laeuft" || step === "abgebrochen" || step === "fehlgeschlagen") {
+        const label = {
+          laeuft: "working",
+          abgebrochen: "stopped",
+          fehlgeschlagen: "questionFailed",
+        }[step];
+        el.append(node("p", "mini-meta", t(label)));
+      }
       el.append(button("finish", () => show("home")));
     }
     async function ensureConversation() {
@@ -790,6 +833,8 @@
         error.status = 401;
         throw error;
       }
+      if (!conversation && initialConversation) await initialConversation;
+      if (stamp !== generation || owner !== account) return null;
       if (conversation) return conversation;
       const operation = ++conversationCreation;
       const data = await request(`${base}/gespraeche`, "POST", { objektbezug: reference() });
@@ -992,6 +1037,8 @@
       account = id;
       root.dispatchEvent(new root.Event("kw-office-kontowechsel"));
       conversation = null;
+      initialConversation = null;
+      writeQueue = Promise.resolve();
       profile = null;
       beforeTurn = Number.POSITIVE_INFINITY;
       feedWindow = null;
@@ -1016,27 +1063,45 @@
       renderData();
       paint();
       if (!account) return;
-      void loadConversation(false);
+      const loading = loadConversation(false);
+      initialConversation = loading;
+      void loading.finally(() => {
+        if (initialConversation === loading) initialConversation = null;
+      });
       void refreshProfile();
     }
-    function turn(text) {
+    function turn(text, language) {
       clearArticles();
-      beforeTurn = conversation?.nachrichten?.length || 0;
+      beforeTurn = conversation?.nachrichten?.length ?? Number.POSITIVE_INFINITY;
       renderFeed();
       const snapshot = {
         generation,
         feedWindow,
-        id: conversation?.id,
-        consent: !!conversation?.einwilligungAm,
+        id: null,
+        consent: null,
         reference: reference(),
         text,
+        language: Object.hasOwn(TEXT, language) ? language : locale,
         saved: false,
       };
-      if (snapshot.consent) {
+      // Bind even a fast first question to the consent that was already in force when it was asked.
+      // The answer can be shown while that account's initial history request is still in flight.
+      const target = conversation || initialConversation;
+      if (account && target) {
         writeQueue = writeQueue
           .catch(() => {})
           .then(async () => {
+            const atStart = await target;
             if (snapshot.generation !== generation) return;
+            if (
+              !atStart?.einwilligungAm ||
+              atStart.id !== conversation?.id ||
+              atStart.einwilligungAm !== conversation.einwilligungAm
+            )
+              return;
+            snapshot.id = atStart.id;
+            snapshot.consent = atStart.einwilligungAm;
+            if (beforeTurn === Number.POSITIVE_INFINITY) beforeTurn = atStart.nachrichten.length;
             const path = `${base}/gespraeche/${encodeURIComponent(snapshot.id)}`;
             const posted = await request(`${path}/nachrichten`, "POST", {
               von: "du",
@@ -1044,6 +1109,7 @@
               text,
               objektbezug: snapshot.reference,
             });
+            if (snapshot.generation !== generation) return;
             if (snapshot.feedWindow && !snapshot.feedWindow.firstMessage)
               snapshot.feedWindow.firstMessage = posted.nachricht?.id;
             await request(`${path}/schritt`, "PUT", {
@@ -1062,20 +1128,28 @@
       return snapshot;
     }
     function answer(snapshot, result) {
-      if (!snapshot || snapshot.generation !== generation || !snapshot.consent)
-        return Promise.resolve();
+      if (!snapshot || snapshot.generation !== generation) return Promise.resolve();
       writeQueue = writeQueue
         .then(async () => {
-          if (!snapshot.saved || snapshot.generation !== generation) return;
+          if (
+            !snapshot.saved ||
+            snapshot.generation !== generation ||
+            snapshot.id !== conversation?.id ||
+            snapshot.consent !== conversation.einwilligungAm
+          )
+            return;
           const path = `${base}/gespraeche/${encodeURIComponent(snapshot.id)}`;
           if (result.answerId) {
+            const open = result.kind === "gap";
             await request(`${path}/nachrichten`, "POST", {
               von: "klara",
-              modus: result.aiGenerated ? "ki" : "ohne_ki",
-              text: result.answer || "",
+              modus: !open && result.aiGenerated ? "ki" : "ohne_ki",
+              text: open ? TEXT[snapshot.language].noEvidence : result.answer || "",
               objektbezug: snapshot.reference,
               antwortId: result.answerId,
-              quellen: result.sources || [],
+              quellen: open ? [] : result.sources || [],
+              ...(open ? { lesesprache: snapshot.language } : {}),
+              ...(open && result.lueckeId ? { lueckeId: result.lueckeId } : {}),
             });
           }
           const data = await request(`${path}/schritt`, "PUT", {

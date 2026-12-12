@@ -775,8 +775,9 @@
             // mega77 A: die Wissensluecke durchsucht den Koerper NICHT nach einer Bestandszahl; sie traegt nur die betrachtergefilterte Liste (JOB 3092 S6 / JOB 1591).
             // R-0310/R-0325: nichts belegt UND keine tragende Quelle → die Luecke nennt die unbekannte Zuordnung.
             var unbekannt = !!absaetze && absaetze.length === 0 && !(cited || []).some(function (x) { return sources.indexOf(x) !== -1; });
-            var luecke = Object.assign(unbekannt ? { kind: "gap", ungeprueft: ungeprueft, zuordnungUnbekannt: true } : { kind: "gap", ungeprueft: ungeprueft }, typeof body.answerId === "string" ? { answerId: body.answerId } : {});
+            var luecke = unbekannt ? { kind: "gap", ungeprueft: ungeprueft, zuordnungUnbekannt: true } : { kind: "gap", ungeprueft: ungeprueft };
             if (result.answered === false) {
+              if (!abgeschnitten && !result.ersatzGrund && typeof body.answerId === "string" && body.answerId.trim()) luecke.answerId = body.answerId;
               if (body.gap && typeof body.gap.id === "string" && body.gap.id.trim()) luecke.lueckeId = body.gap.id;
               var thema = body.pruefrahmen && body.pruefrahmen.themenquelle;
               if (thema && typeof thema.id === "string" && thema.id.trim() && Number.isSafeInteger(thema.fassung) && thema.fassung > 0 && typeof thema.titel === "string" && thema.titel.trim()) luecke.themenquelle = thema;
@@ -6732,7 +6733,12 @@
       eintrag.hidden = !thema && !fall;
       var allgemeinerSatz = document.getElementById("ask-luecke-satz");
       if (allgemeinerSatz) allgemeinerSatz.hidden = !!thema;
-      if (eintrag.hidden) return;
+      if (!eintrag.hidden) askOffeneFrageZeigen(eintrag, thema, fall, sprache);
+    }
+
+    // Beim Wiederöffnen stammen Quelle und Vorgang aus der neu geprüften Gesprächsansicht.
+    function askOffeneFrageZeigen(eintrag, thema, fall, sprache) {
+      var wort = function (key) { return t(key, undefined, sprache); };
       if (thema) {
         var satz = typeof thema.originalstelle === "string" && thema.originalstelle.length <= 600 ? thema.originalstelle.trim() : "";
         var kopf = document.createElement("strong");
@@ -7553,14 +7559,15 @@
         }
         currentAskQuestion = prep.question;
         lauf.mitDokument = Boolean(prep.selection) || prep.from === "selection";
-        askMinimalTurn = window.kwWordUi ? window.kwWordUi.turn(prep.question) : null;
-        var minimalTurn = askMinimalTurn;
         // Eine GETIPPTE Frage wird in ihrer eigenen Sprache beantwortet; die Fenstersprache entscheidet nur bei kurzer oder mehrdeutiger Eingabe. Eine Markierung als Frage und die
         // Begleitfrage (mit ihrer eigenen Sprache) bleiben wie bisher.
         var inFragesprache = !begleitfrage && prep.from === "manual";
+        var fragesprache = inFragesprache ? wordFragesprache(prep.question, askLocale(sprache)) : askLocale(sprache);
+        askMinimalTurn = window.kwWordUi ? window.kwWordUi.turn(prep.question, fragesprache) : null;
+        var minimalTurn = askMinimalTurn;
         performAsk(
           prep.question,
-          inFragesprache ? wordFragesprache(prep.question, askLocale(sprache)) : askLocale(sprache),
+          fragesprache,
           function (url, init) { return fetch(url, init); },
           restfrist,
           // KW-KA4: die Bindung wird HIER geholt und hineingereicht — der Ask-Block selbst bleibt

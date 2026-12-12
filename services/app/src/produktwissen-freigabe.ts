@@ -1,9 +1,10 @@
 // The release attests the exact confidential file without publishing its contents.
 export const ATLAS_PAKET_SHA256 =
-  "1e8747613b10b3f911c1a3bb1962f477852184e5dacd8c3faa84b8df7d15abf1";
+  "36177c9e5b287f237def99e82a382f9883c33b7a7b718115bd2515a3b85587dc";
 
 // An installed, previously approved reading edition stays available until its owner imports the update.
 export const ATLAS_LESBARE_VORFASSUNGEN: readonly string[] = [
+  "1e8747613b10b3f911c1a3bb1962f477852184e5dacd8c3faa84b8df7d15abf1",
   "4e7b4a885199fa3352527b9b54ac96997a02d0467ad187b3874f0c6f3671e4ec",
   "1bd17cb5683f0406b41a1600a1f9f96569afb17e39d1db68ee32202f9bb795f2",
   "d3ced565a41b4cea45f6a9fad352fde975c91d596a9db841125867499cbfad70",

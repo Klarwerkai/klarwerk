@@ -4,9 +4,17 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { type Browser, type BrowserServer, type Page, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildApp, buildServices } from "../../services/app/src/build-app";
+import {
+  assembleServices,
+  buildApp,
+  buildServices,
+  inMemoryRepos,
+} from "../../services/app/src/build-app";
+import { AskService } from "../../services/ask";
 import { ROLE_PERMISSIONS } from "../../services/rbac";
-import { anfrage, fachbereich } from "../teamassistenten/aufbau";
+import { ModelProvider, Reasoner } from "../../services/reasoner";
+import { mitKiFreigabe } from "../../services/reasoner/src/testhelfer-ki-freigabe";
+import { anfrage } from "../teamassistenten/aufbau";
 
 const folder = join(process.cwd(), "apps/web/public/word-addin");
 const images = join(tmpdir(), `klarwerk-word-ui-min-${process.pid}`);
@@ -2131,6 +2139,279 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
       await page.close();
     }
   });
+  it.each([
+    [
+      "de",
+      "Muss ich am Nordkai auch beim Schleifen von Hand im Freien eine Schutzbrille tragen?",
+      "Was die Quelle belegt",
+      "Originalstelle öffnen",
+      "Fachperson fragen",
+    ],
+    [
+      "en",
+      "Do I need safety goggles at Nordkai when grinding by hand outdoors?",
+      "What the source establishes",
+      "Open original passage",
+      "Ask a specialist",
+    ],
+    [
+      "nl",
+      "Moet ik op de Nordkai ook buiten een veiligheidsbril dragen als ik met de hand slijp?",
+      "Wat de bron bevestigt",
+      "Oorspronkelijke passage openen",
+      "Vraag een deskundige",
+    ],
+  ] as const)(
+    "speichert eine offene Frage am echten Gesprächsserver und öffnet sie wieder (%s)",
+    async (sprache, frage, reichweite, original, fachperson) => {
+      const repos = inMemoryRepos();
+      const services = assembleServices(repos);
+      const app = buildApp(services);
+      await app.ready();
+      const kontodaten = (name: string) => ({
+        name,
+        email: `${name}@verlauf.test`,
+        password: "NurImLokalenTest",
+      });
+      const autor = await services.auth.register(kontodaten("redaktion"));
+      const konto = await services.auth.register(kontodaten("fachbereich"));
+      await services.auth.approveUser(konto.id, autor.id);
+      const verwaltung = anfrage(app, (await services.auth.login(kontodaten("redaktion"))).token);
+      const leser = anfrage(app, (await services.auth.login(kontodaten("fachbereich"))).token);
+      const satz =
+        "In der Schleiferei am Nordkai ist beim Arbeiten an den Maschinen eine Schutzbrille zu tragen.";
+      const ko = await services.ko.create({
+        title: "Schleiferei am Nordkai",
+        statement: satz,
+        category: "Betrieb",
+        type: "technik",
+        author: autor.id,
+        confidentiality: "intern",
+      });
+      await services.ko.setValidationState(ko.id, { trust: 90, status: "validiert" });
+      const reasoner = new Reasoner(
+        new ModelProvider({
+          name: "cloud:openai:test",
+          complete: async (_system, input) => {
+            if (input === frage)
+              return JSON.stringify({ terms: ["Schutzbrille", "Schleiferei", "Nordkai"] });
+            const stelle = input
+              .split("\n")
+              .find((zeile) => zeile.endsWith(`| ${satz}`))
+              ?.split(" | ")[0];
+            return JSON.stringify({ stellen: [], bedingungen: [], themenstelle: stelle });
+          },
+        }),
+      );
+      await reasoner.setTaskConfig(mitKiFreigabe({ global: "openai", perTask: {} }));
+      const ask = new AskService({
+        reasoner,
+        koService: services.ko,
+        gaps: repos.gaps,
+        answerSnapshots: repos.answerSnapshots,
+      });
+      const aus = await ask.ask(
+        frage,
+        konto.id,
+        sprache,
+        { validatedOnly: true, titelfrageMitModell: true },
+        (objekt) => objekt.id === ko.id,
+      );
+      expect(aus.result.answered).toBe(false);
+      expect(aus.pruefrahmen?.themenquelle).toMatchObject({
+        id: ko.id,
+        fassung: 1,
+        originalstelle: satz,
+      });
+      if (!aus.gap || !aus.answerId) throw new Error("Offene Frage ohne eigenen Antwortbeleg");
+      const id = aus.gap.id;
+      const seitenSprache = sprache === "en" ? "de-DE" : "en-US";
+      const posts: Record<string, unknown>[] = [];
+      let anfangsabfrage: Promise<void> | undefined;
+      let eintreffenLassen: (() => void) | undefined;
+      const page = await open(
+        "taskpane.html",
+        false,
+        "",
+        seitenSprache,
+        { paragraphs: [""], index: 0 },
+        async (p) => {
+          await p.route("**/api/me/klara/gespraech**", async (route) => {
+            const r = route.request();
+            const method = r.method() as "GET" | "PUT" | "POST" | "DELETE";
+            const path = new URL(r.url()).pathname;
+            const data = r.postDataJSON() ?? undefined;
+            if (path.endsWith("/nachrichten")) posts.push(data);
+            const antwort = await leser(method, path, data);
+            if (method === "GET" && path === "/api/me/klara/gespraech") await anfangsabfrage;
+            return route.fulfill({
+              status: antwort.statusCode,
+              contentType: "application/json",
+              body: antwort.body,
+            });
+          });
+          await p.route("**/sessions/*/execute", (route) => {
+            expect(route.request().postDataJSON().locale).toBe(sprache);
+            return route.fulfill({ json: aus });
+          });
+        },
+      );
+      try {
+        const fragen = async () => {
+          await page.locator("#ask-input").fill(frage);
+          await page.locator("#ask-btn").click();
+          await page.locator("#ask-gap-block").waitFor();
+        };
+        await fragen();
+        expect(posts).toHaveLength(0);
+        await choose(page, "settings");
+        await page.locator('#mini-data button[data-mini-text="consent"]').click();
+        await page.locator('#mini-data button[data-mini-text="revoke"]').waitFor();
+        anfangsabfrage = new Promise((resolve) => {
+          eintreffenLassen = resolve;
+        });
+        await page.reload();
+        await fragen();
+        expect(await page.evaluate("window.kwWordUi.conversationId")).toBeNull();
+        expect(posts).toHaveLength(0);
+        const abgelegt = page.waitForResponse(
+          (r) => r.url().endsWith("/nachrichten") && r.request().postDataJSON()?.von === "klara",
+          { timeout: 3500 },
+        );
+        eintreffenLassen?.();
+        const echo = await abgelegt;
+        const antwortStatus = echo.status();
+        const fehlermeldung = echo.ok() ? undefined : await echo.text();
+        if (echo.ok()) {
+          await expect
+            .poll(
+              async () =>
+                (await leser("GET", "/api/me/klara/gespraech")).json().gespraech?.letzterSchritt
+                  ?.stand,
+            )
+            .toBe("beantwortet");
+        }
+        await page.reload();
+        await page.locator("#mini-feed .mini-du").waitFor();
+        expect(antwortStatus, fehlermeldung).toBe(201);
+        expect(posts.at(-1)).toMatchObject({
+          antwortId: aus.answerId,
+          lueckeId: id,
+          modus: "ohne_ki",
+          quellen: [],
+          lesesprache: sprache,
+        });
+        expect(posts.at(-1)?.text).toBeTruthy();
+        expect(posts.at(-1)).not.toHaveProperty("themenquelle");
+        for (const selector of ["#mini-feed", "#mini-page-history"]) {
+          if (selector.endsWith("history")) await choose(page, "history");
+          const antwort = page.locator(`${selector} .mini-klara`);
+          await antwort.getByText(reichweite, { exact: true }).waitFor();
+          expect(await antwort.locator("blockquote").innerText()).toBe(satz);
+          const href = new URL(
+            (await antwort
+              .getByRole("link", { name: new RegExp(original) })
+              .getAttribute("href")) ?? "",
+            origin,
+          );
+          expect(href.pathname).toBe(`/wissen/${ko.id}`);
+          expect(href.searchParams.get("fassung")).toBe("1");
+          expect(href.searchParams.get("ansicht")).toBe("gespeichert");
+          expect(new URLSearchParams(href.hash.slice(1)).get("zitat")).toBe(satz);
+          const weg = new URL(
+            (await antwort.getByRole("link", { name: fachperson }).getAttribute("href")) ?? "",
+            origin,
+          );
+          expect(weg.pathname).toBe(`/luecke/${id}`);
+          expect(await antwort.innerText()).not.toContain("keine_belegte_antwort");
+        }
+        expect((await leser("GET", `/api/kos/${ko.id}?belegfassung=1`)).statusCode).toBe(200);
+        expect((await leser("GET", `/api/gaps/${id}/vorgang`)).statusCode).toBe(200);
+        const privat = await verwaltung("POST", "/api/spaces", {
+          name: "Prüfraum",
+          zweck: "Schulung",
+          verantwortlich: autor.id,
+          zugang: "mitglieder",
+          mitglieder: [],
+          ansichten: [],
+        });
+        expect(privat.statusCode, privat.body).toBe(201);
+        await services.ko.setLeadingSpace(ko.id, privat.json().id, autor.id, null);
+        expect((await leser("GET", `/api/kos/${ko.id}`)).statusCode).toBe(404);
+        await page.reload();
+        const jetzt = page.locator("#mini-feed .mini-klara");
+        await jetzt.waitFor();
+        expect(await jetzt.locator("a").count()).toBe(0);
+        expect(await jetzt.innerText()).not.toContain(satz);
+        expect(await jetzt.innerText()).not.toContain("inhalt_nicht_verfuegbar");
+      } finally {
+        eintreffenLassen?.();
+        await page.close();
+        await app.close();
+      }
+    },
+  );
+  it.each(["ohne Einwilligung", "Kontowechsel", "Lesefehler"] as const)(
+    "Schnellstart wartet auf den eigenen Verlauf und speichert bei %s nichts",
+    async (fall) => {
+      const wechsel = fall === "Kontowechsel";
+      const alt = {
+        id: "erstes-gespraech",
+        einwilligungAm: wechsel ? "2026-01-03T08:00:00Z" : null,
+        nachrichten: [],
+      };
+      const neu = { ...alt, id: "anderes-gespraech" };
+      const schreibvorgaenge: string[] = [];
+      let einlass!: () => void;
+      const gesperrt = new Promise<void>((resolve) => {
+        einlass = resolve;
+      });
+      let neuesKonto = false;
+      const page = await open("taskpane.html", false, "", "de-DE", undefined, async (p) => {
+        await p.route("**/api/me/klara/gespraech", async (route) => {
+          if (neuesKonto) return route.fulfill({ json: { gespraech: neu } });
+          await gesperrt;
+          return fall === "Lesefehler"
+            ? route.fulfill({ status: 503, json: { message: "Dienst derzeit nicht erreichbar" } })
+            : route.fulfill({ json: { gespraech: alt } });
+        });
+        p.on("request", (r) => {
+          if (r.method() !== "GET" && new URL(r.url()).pathname.includes("/api/me/klara/gespraech"))
+            schreibvorgaenge.push(new URL(r.url()).pathname);
+        });
+      });
+      try {
+        await page.locator("#ask-input").fill("Was gilt bei der Wartung?");
+        await page.locator("#ask-btn").click();
+        await page.locator("#ask-answer-block").waitFor();
+        expect(await page.evaluate("window.kwWordUi.conversationId")).toBeNull();
+        if (wechsel) {
+          neuesKonto = true;
+          await page.route("**/api/auth/me", (route) =>
+            route.fulfill({ json: { id: "anderes-konto", name: "Leserin", role: "viewer" } }),
+          );
+          await page.evaluate("checkSession()");
+          await page.waitForFunction("window.kwWordUi.conversationId === 'anderes-gespraech'");
+        }
+        const gelesen = page.waitForResponse(
+          (response) => new URL(response.url()).pathname === "/api/me/klara/gespraech",
+        );
+        einlass();
+        await (await gelesen).finished();
+        // Der Netzwerkabschluss selbst liegt vor der Verarbeitung im Seitenleisten-Skript.
+        await page.evaluate(
+          "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
+        );
+        expect(await page.evaluate("window.kwWordUi.conversationId")).toBe(
+          wechsel ? neu.id : fall === "Lesefehler" ? null : alt.id,
+        );
+        expect(schreibvorgaenge).toEqual([]);
+      } finally {
+        einlass();
+        await page.close();
+      }
+    },
+  );
   it("Clear leert Entwurf, Antwort, Quellen und Lücke direkt im Word-Fenster; der Verlauf bleibt abrufbar", async () => {
     conversation = null;
     const page = await open();

@@ -40,6 +40,8 @@
         .join(" · ");
     },
     sourceHref: (id) => koDetailUrl(window.location.origin, id),
+    renderOpenQuestion: (parent, message, language) =>
+      askOffeneFrageZeigen(parent, message.themenquelle, message.lueckeId, language),
     request: (path, method, body) =>
       fetch(path, {
         method,
