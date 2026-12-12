@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // @vitest-environment jsdom
 // ================================================================================================
 // JOB 2699 D1 — DER DIALOG BIETET AN, WAS DAS PROGRAMM ABLEHNT (Befund R2-27) — an der Seite
@@ -6,7 +7,7 @@
 // Gemountet an der ECHTEN CaptureArbeitsraum-Seite (Gerueste wie discard-reset-mounted). Gemessen wird an den
 // Datei-Eingaengen, die der Mensch benutzt: was der Dialog „Text aus Datei einfuegen" anbietet, was
 // er bei einer gewaehlten Datei tut — und dass der Anhang-Dialog daneben unveraendert bleibt.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderCapture } from "./render-capture";
 
 vi.mock("../../apps/web/src/api/auth", () => ({
   authApi: {
@@ -36,24 +37,13 @@ vi.mock("../../apps/web/src/api/endpoints", () => {
     },
   };
 });
-
-import {
-  QueryClient,
-  QueryClientProvider,
-} from "../../apps/web/node_modules/@tanstack/react-query";
-import { act, createElement } from "../../apps/web/node_modules/react";
+import { act } from "../../apps/web/node_modules/react";
 import { createRoot } from "../../apps/web/node_modules/react-dom/client";
-import { MemoryRouter, Route, Routes } from "../../apps/web/node_modules/react-router-dom";
-import { AuthProvider } from "../../apps/web/src/app/AuthContext";
-import { NavGuardProvider } from "../../apps/web/src/app/NavGuardContext";
-import { RoleProvider } from "../../apps/web/src/app/RoleContext";
-import { ToastProvider } from "../../apps/web/src/app/ToastContext";
 import i18n from "../../apps/web/src/i18n";
 import {
   FILE_CAPTURE_ACCEPT,
   FILE_TEXT_INSERT_ACCEPT,
 } from "../../apps/web/src/lib/captureFromFile";
-import { CaptureArbeitsraum } from "../../apps/web/src/pages/Capture";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 Element.prototype.scrollIntoView = () => {};
@@ -74,45 +64,7 @@ async function mount(): Promise<void> {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  await act(async () => {
-    root.render(
-      createElement(
-        QueryClientProvider,
-        { client: qc },
-        createElement(
-          AuthProvider,
-          null,
-          createElement(
-            RoleProvider,
-            null,
-            createElement(
-              ToastProvider,
-              null,
-              createElement(
-                NavGuardProvider,
-                null,
-                createElement(
-                  MemoryRouter,
-                  { initialEntries: ["/erfassen"] },
-                  createElement(
-                    Routes,
-                    null,
-                    createElement(Route, {
-                      path: "/erfassen",
-                      element: createElement(CaptureArbeitsraum),
-                    }),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await flush();
-  });
-  await act(flush);
+  await renderCapture(root, flush);
 }
 
 beforeEach(async () => {

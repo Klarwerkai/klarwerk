@@ -274,6 +274,21 @@ export class FreigabeRegelDienst {
     return { ...lage, kreis };
   }
 
+  /** Read-only counterpart of the release gate for the source-impact preview. */
+  async darfPruefbezugSehen(user: SessionUser, ko: KnowledgeObject): Promise<boolean> {
+    const lage = await this.kreisFuer(ko);
+    if (!lage) return true;
+    if (istEigenerBeitrag(ko, user.id))
+      return user.role === "admin" && this.deps.demoEigeneAdminfreigabe === true;
+    if (user.role === "admin") return true; // admin-validate
+    return entscheidungsurteil(
+      ko,
+      lage.kreis,
+      user.id,
+      await this.deps.validation.zuweisungenZu([ko.id]),
+    ).erlaubt;
+  }
+
   /**
    * Für das Prüfbrett: je Objekt die Regel seines führenden Space — Kennung, Name, Regelfassung und
    * Mindestzahl. Objekte ohne Regel fehlen in der Karte.

@@ -182,8 +182,8 @@ export interface AssistenzUebersetzung {
   i18n: ReturnType<typeof useTranslation>["i18n"];
 }
 
-export function useAssistenzT(): AssistenzUebersetzung {
-  const { t, i18n } = useTranslation();
+export function useAssistenzT(sprache?: string): AssistenzUebersetzung {
+  const { t, i18n } = useTranslation(undefined, sprache ? { lng: sprache } : {});
   const { anzeigename, titel } = useAssistenzAnzeige();
   const gebunden = useMemo(() => {
     const roh = t as unknown as RohT;

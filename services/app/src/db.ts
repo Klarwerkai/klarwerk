@@ -127,6 +127,7 @@ import { VORLAGEN_SCHEMA } from "./vorlagen";
 import { PERSOENLICHE_ROUTINEN_SCHEMA } from "./vormachen";
 // R-1656: der Co-Reading-Zähler der Empfehlung „Du solltest auch wissen…" — je Paar nur eine Zahl.
 import { MITGELESEN_SCHEMA } from "./wissensempfehlung";
+import { WORD_QUELLENBINDUNGEN_SCHEMA } from "./word-quellenbindungen";
 
 // Querschnitt-Infrastruktur: ein Pool, geteilt von allen Modul-Adaptern.
 // R-0798: mit Zeitgrenzen — begrenztes Warten auf eine freie Verbindung (Notbremse für den Vorrat)
@@ -459,6 +460,7 @@ export const schemas = [
   TEAMASSISTENTEN_SCHEMA,
   TEAMWORKFLOWS_SCHEMA,
   WORKFLOW_LAEUFE_SCHEMA,
+  WORD_QUELLENBINDUNGEN_SCHEMA,
 ];
 
 // ================================================================================================

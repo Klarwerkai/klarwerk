@@ -16,12 +16,15 @@ const bestand = vi.hoisted(() => ({
   kos: [] as unknown[],
 }));
 
+vi.mock("../../apps/web/src/app/AuthContext", () => ({
+  useSession: () => ({ user: { id: "prueferin", role: "experte" } }),
+}));
 vi.mock("../../apps/web/src/app/RoleContext", () => ({
   useRole: () => ({ role: "experte" }),
 }));
 vi.mock("../../apps/web/src/api/endpoints", () => ({
   endpoints: {
-    ko: { list: vi.fn(async () => bestand.kos) },
+    ko: { list: vi.fn(async () => bestand.kos), belegfassung: vi.fn(async () => null) },
     conflicts: { list: vi.fn(async () => []) },
     directory: { list: vi.fn(async () => []) },
     reasoner: {

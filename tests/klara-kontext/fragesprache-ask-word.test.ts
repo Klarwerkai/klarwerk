@@ -1,0 +1,1079 @@
+// Antwort in der Sprache der Frage — an beiden Flächen des Prüfprotokolls (P-04): der Fragenseite
+// (`POST /api/ask`, `selectAnswer`) und der Word-Seitenleiste (`performAsk` des ausgelieferten
+// Fensters über `POST /api/klara/sessions/{id}/execute`). Echter Fragedienst, echte Routen, echte
+// Auswahl der Originalstelle; nur der Modelltransport und der lokale Lesedienst antworten
+// kontrolliert. Die Tests behaupten damit keine Übersetzungsgüte eines echten Modells.
+import { readFileSync } from "node:fs";
+import Fastify from "fastify";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AskResponse } from "../../apps/web/src/api/types";
+import { selectAnswer, vorlesesprache } from "../../apps/web/src/lib/askResponse";
+import { type ReasonerLocale, spracheDerFrage } from "../../apps/web/src/lib/reasonerLocale";
+import {
+  antwortLesefassung,
+  lesefassungDerAntwort,
+} from "../../services/app/src/antwort-lesefassung";
+import { KlaraGespraechAusgabe } from "../../services/app/src/klara-gespraech-ausgabe";
+import type { KlaraGespraech } from "../../services/app/src/klara-gespraech";
+import { askRoutes, klaraAusfuehrungRoutes } from "../../services/app/src/routes/ask-routes";
+import { KlaraSessionService } from "../../services/app/src/services/klara-session-service";
+import { AskService, InMemoryAnswerSnapshotRepo, InMemoryGapRepo } from "../../services/ask";
+import { InMemoryKoRepo, KoService } from "../../services/knowledge-object";
+import { InMemoryKlaraSessionRepo, ModelProvider, Reasoner } from "../../services/reasoner";
+import { sindSuchbedingungenBelegt } from "../../services/reasoner/src/suchbedingungen";
+import { mitKiFreigabe } from "../../services/reasoner/src/testhelfer-ki-freigabe";
+import { panelQuelleAus } from "../support/panelquelle";
+
+const PROBEZEIT = "Die Probezeit beträgt sechs Monate.";
+const BRILLE =
+  "In der Schleiferei am Nordkai ist beim Arbeiten an den Maschinen eine Schutzbrille zu tragen.";
+const WIEDERGABE = {
+  en: "Safety goggles must be worn in the grinding shop at Nordkai when working on the machines.",
+  nl: "In de slijperij aan de Nordkai is bij het werken aan de machines een veiligheidsbril verplicht.",
+} as const;
+const THEMA = [
+  "goggles",
+  "Schutzbrille",
+  "veiligheidsbril",
+  "grinding",
+  "Schleiferei",
+  "slijperij",
+];
+
+// Die sieben Fragen des Prüfprotokolls, je mit der erwarteten Quelle.
+const FRAGEN = [
+  ["de", "Was ist die Probezeit?", PROBEZEIT],
+  ["de", "Muss ich am Nordkai beim Schleifen meine Augen schützen?", BRILLE],
+  ["de", "Muss ich beim Schleifen meine Augen schützen?", BRILLE],
+  ["en", "Is eye protection required in the grinding shop at Nordkai?", BRILLE],
+  ["en", "Is eye protection required in the grinding shop?", BRILLE],
+  ["nl", "Moet je in de slijperij van Nordkai oogbescherming dragen?", BRILLE],
+  ["nl", "Moet je in de slijperij oogbescherming dragen?", BRILLE],
+] as const;
+const EN_OHNE_ORT = "Is eye protection required in the grinding shop?";
+// Eine englische Titelfrage, die auch die Enge ohne Modell wörtlich aus der deutschen Regel belegt.
+const HALLE =
+  "Die Halle ist nach der Arbeit zu fegen und das Tor ist mit dem Schlüssel zu schließen.";
+const EN_TITELFRAGE = "What is the Hallenordnung?";
+
+const panelQuelle = panelQuelleAus("apps/web/public/word-addin/taskpane.html");
+function schnitt(von: string, bis: string): string {
+  const start = panelQuelle.indexOf(von);
+  const ende = panelQuelle.indexOf(bis, start);
+  expect(start).toBeGreaterThan(0);
+  expect(ende).toBeGreaterThan(start);
+  return panelQuelle.slice(start, ende);
+}
+const fragesprachBlock = schnitt("// KW-FRAGESPRACHE-START", "// KW-FRAGESPRACHE-END");
+const wordFragesprache = new Function(`${fragesprachBlock}; return wordFragesprache;`)() as (
+  frage: string,
+  oberflaeche: ReasonerLocale,
+) => ReasonerLocale;
+const frageweg = [
+  schnitt(
+    "    function stripAskAnswerMarkdown(answer) {",
+    "    // R-0310 (Spiegel von wordAddin.ts#askAbsaetzeLesen):",
+  ),
+  schnitt("    function askAbsaetzeLesen(body, cited) {", "    // AUFTRAG-JOB507-D4 — Retry-After"),
+  schnitt("// KW-KLARA-AI-MARK-START", "// KW-KLARA-AI-MARK-END"),
+  schnitt("    function askGradeOf(evidence) {", "    // AUFTRAG-mega34 B2: DERSELBE Hinweis"),
+  schnitt("// KW-KLARA-ASK-FETCH-START", "// KW-KLARA-ASK-FETCH-END"),
+].join("\n");
+
+interface WordErgebnis {
+  kind: string;
+  answer?: string;
+  absaetze?: { text: string; quellen: string[] }[];
+  sources?: string[];
+  citedSources?: string[];
+  snippet?: string;
+  lesefassung?: { sprache: string; original?: string; fehlt?: boolean };
+  quellenStand?: Record<string, number>;
+  quellenZitate?: Record<string, string>;
+  lueckeId?: string;
+  themenquelle?: { id: string; titel: string; fassung: number; originalstelle?: string };
+}
+const performAsk = new Function(`${frageweg}; return performAsk;`)() as (
+  frage: string,
+  locale: string,
+  fetchFn: (url: string, init: { headers: Record<string, string>; body: string }) => unknown,
+  frist: number,
+  kopf: Record<string, string>,
+  markierung: string | undefined,
+  herkunft: string,
+  abbruch: undefined,
+  inFragesprache: boolean,
+) => Promise<WordErgebnis>;
+
+// Das Modell: wählt die Originalstelle und gibt sie — nur wenn darum gebeten — in der
+// Lesesprache wieder. `wiedergeben = false` ist ein Modell, das keine Lesefassung liefert.
+const modell = vi.fn(async (_system: string, _eingabe: string): Promise<string> => "");
+const lage = {
+  satz: BRILLE as string,
+  wiedergeben: true,
+  // Was das Modell statt der treuen Wiedergabe schreibt (Bens Befunde), sonst `undefined`.
+  wiedergabe: undefined as string | undefined,
+  // Bens Paarnachfrage: das Modell kopiert in der Klärung den ganzen Fragezusatz.
+  vollesPaar: false,
+  vorschlag: undefined as "passend" | "erfunden" | "keiner" | undefined,
+};
+const PROBEZEIT_WIEDERGABE = {
+  en: "The probationary period is six months.",
+  nl: "De proeftijd bedraagt zes maanden.",
+} as const;
+// Die gezielte Klärung: das Modell paart den Umstand der Frage mit dem Bedingungssatz des Originals.
+const UMSTAND = /when grinding(?: at Nordkai)?|als ik (?:op de Nordkai )?slijp/u;
+// Der lokale Lesedienst: kennt die beiden Wiedergaben, gibt Text in der Zielsprache unverändert
+// zurück (wie `services/leseuebersetzer/server.py`) und fällt mit `an = false` aus.
+const lesedienst = { an: true };
+const lesen = vi.fn(async (text: string, sprache: ReasonerLocale): Promise<string | null> => {
+  if (!lesedienst.an) return null;
+  if (sprache === "de") return text;
+  return text === BRILLE
+    ? WIEDERGABE[sprache]
+    : text === PROBEZEIT
+      ? PROBEZEIT_WIEDERGABE[sprache]
+      : text;
+});
+
+async function aufbau() {
+  const ko = new KoService({ repo: new InMemoryKoRepo() });
+  await ko.activateSearchProjectionV2();
+  const ids = new Map<string, string>();
+  for (const [title, statement] of [
+    ["Probezeit", PROBEZEIT],
+    ["Nordkai – Schutzbrille in der Schleiferei", BRILLE],
+    ["Fahrkarte", "Für den Arbeitsweg stellt die Firma eine Monatskarte für die Bahn bereit."],
+    ["Hallenordnung", HALLE],
+  ] as const) {
+    const angelegt = await ko.create({
+      title,
+      statement,
+      type: "best_practice",
+      category: "Betrieb",
+      author: "peter",
+      confidentiality: "intern",
+    });
+    await ko.setValidationState(angelegt.id, { status: "validiert", trust: 90 });
+    ids.set(statement, angelegt.id);
+  }
+  const reasoner = new Reasoner(
+    new ModelProvider({ name: "cloud:openai:test", complete: (s, e) => modell(s, e) }),
+  );
+  await reasoner.setTaskConfig(mitKiFreigabe({ global: "openai", perTask: {} }));
+  const snapshots = new InMemoryAnswerSnapshotRepo();
+  const ask = new AskService({
+    reasoner,
+    koService: ko,
+    gaps: new InMemoryGapRepo(),
+    answerSnapshots: snapshots,
+  });
+  const guards = {
+    requireUser: async () => ({ id: "peter", role: "admin" }),
+    requirePermission: async () => ({ id: "peter", role: "admin" }),
+  } as never;
+  const policy = () => ({
+    choice: "cloud" as const,
+    source: "db" as const,
+    effectiveAnswerProvider: "cloud" as const,
+    cloudConfigured: true,
+    localConfigured: false,
+    providerLabel: "openai",
+    modelLabel: "test",
+    zentralFreigegeben: true,
+  });
+  const deps = {
+    ask,
+    ko,
+    conflicts: { unresolved: async () => [] } as never,
+    leseantwort: (antwort: string, sprache: ReasonerLocale) =>
+      antwortLesefassung(antwort, sprache, lesen),
+  };
+  // Zwei Word-Sitzungen: mit freigegebener externer KI und ohne (die Enge, ohne Modell).
+  async function word(externeKi: boolean) {
+    const sessions = new KlaraSessionService({
+      repo: new InMemoryKlaraSessionRepo(),
+      policy,
+      ...(externeKi ? { externeKiStandardAn: true } : {}),
+    });
+    const sicht = await sessions.createSession("peter", "word-test", {
+      kind: "saved",
+      hostDocumentId: "dokument-fragesprache",
+    });
+    const app = Fastify();
+    app.register(klaraAusfuehrungRoutes({ ...deps, klaraSessions: sessions }, guards));
+    await app.ready();
+    const koerper: Record<string, unknown>[] = [];
+    // Der getippte Frageweg des Fensters: Sprache aus der Frage, Bitte um die Lesefassung.
+    const fragen = (frage: string, fenster: ReasonerLocale = "de") =>
+      performAsk(
+        frage,
+        wordFragesprache(frage, fenster),
+        async (url, init) => {
+          koerper.push(JSON.parse(init.body));
+          const antwort = await app.inject({
+            method: "POST",
+            url,
+            headers: init.headers,
+            payload: init.body,
+          });
+          return {
+            ok: antwort.statusCode === 200,
+            status: antwort.statusCode,
+            json: async () => antwort.json(),
+          };
+        },
+        5000,
+        {
+          "x-klara-session": sicht.sessionId,
+          "x-klara-instance": "word-test",
+          "x-klara-document": sicht.documentContextId,
+        },
+        undefined,
+        "manual",
+        undefined,
+        true,
+      );
+    return { app, fragen, koerper };
+  }
+  const app = Fastify();
+  app.register(askRoutes(deps, guards));
+  await app.ready();
+  // Die Fragenseite: Sprache aus der Frage (`spracheDerFrage`), Bitte um die Lesefassung, dann
+  // dieselbe Auswahl belegter Absätze, die Anzeige, Kopieren und Vorlesen lesen (`selectAnswer`).
+  async function seite(frage: string, zusatz: Record<string, unknown> = {}, flaeche = "de") {
+    const antwort = await app.inject({
+      method: "POST",
+      url: "/api/ask",
+      payload: {
+        question: frage,
+        locale: spracheDerFrage(frage, flaeche as ReasonerLocale),
+        antwortInFragesprache: true,
+        ...zusatz,
+      },
+    });
+    expect(antwort.statusCode, antwort.body).toBe(200);
+    const draht = antwort.json() as AskResponse;
+    return { draht, anzeige: selectAnswer(draht) };
+  }
+  return { app, ids, seite, word, ko, ask, snapshots };
+}
+
+let probe: Awaited<ReturnType<typeof aufbau>>;
+beforeAll(async () => {
+  probe = await aufbau();
+});
+afterAll(() => probe?.app.close());
+beforeEach(() => {
+  lage.satz = BRILLE;
+  lage.wiedergeben = true;
+  lage.wiedergabe = undefined;
+  lage.vollesPaar = false;
+  lage.vorschlag = undefined;
+  lesedienst.an = true;
+  lesen.mockClear();
+  modell.mockReset();
+  modell.mockImplementation(async (system, eingabe) => {
+    // Die Suchbegriffe zur bloßen Frage.
+    if (!eingabe.includes("\n")) return JSON.stringify({ terms: THEMA });
+    if (system.startsWith("The question names a circumstance")) {
+      const umstand = (lage.vollesPaar ? /(?:when|als ik) [^?\n]*/u : UMSTAND).exec(eingabe)?.[0];
+      return JSON.stringify({
+        bedingungen: umstand ? [{ frage: umstand, beleg: "beim Arbeiten an den Maschinen" }] : [],
+      });
+    }
+    const stelle = eingabe
+      .split("\n")
+      .find((zeile) => zeile.endsWith(`| ${lage.satz}`))
+      ?.split(" | ")[0];
+    if (!stelle) return JSON.stringify({ stellen: [], bedingungen: [] });
+    if (lage.vorschlag)
+      return JSON.stringify({
+        stellen: [],
+        bedingungen: [],
+        ...(lage.vorschlag === "keiner"
+          ? {}
+          : { themenstelle: lage.vorschlag === "passend" ? stelle : "S999.999" }),
+      });
+    const sprache = system.includes("in Dutch") ? "nl" : system.includes("in English") ? "en" : "";
+    const treu = sprache && (lage.satz === BRILLE ? WIEDERGABE : PROBEZEIT_WIEDERGABE)[sprache];
+    return JSON.stringify({
+      stellen: [stelle],
+      bedingungen: [],
+      ...(lage.wiedergeben && treu && system.includes("lesefassung")
+        ? { lesefassung: { [stelle]: lage.wiedergabe ?? treu } }
+        : {}),
+    });
+  });
+});
+
+describe("Fragesprache: Word entscheidet wie die Web-Ansicht", () => {
+  it("dieselben Wortlisten und dieselbe Sprache für jede Frage und jede Fenstersprache", () => {
+    const web = readFileSync("apps/web/src/lib/reasonerLocale.ts", "utf8");
+    for (const sprache of ["de", "en", "nl"] as const) {
+      const liste = new RegExp(`${sprache}: "([^"]+)"`).exec(fragesprachBlock)?.[1] ?? "";
+      expect(liste.split(" ").length).toBeGreaterThan(30);
+      expect(web).toContain(`"${liste}"`);
+    }
+    for (const frage of [...FRAGEN.map(([, f]) => f), "ISO 9001?", "Nordkai", ""]) {
+      for (const fenster of ["de", "en", "nl"] as const) {
+        expect(wordFragesprache(frage, fenster), frage).toBe(spracheDerFrage(frage, fenster));
+      }
+    }
+    for (const [sprache, frage] of FRAGEN) {
+      expect(wordFragesprache(frage, "de"), frage).toBe(sprache);
+    }
+  });
+});
+
+describe("Fragenseite: Antwort in der Fragesprache, Beleg im Original", () => {
+  it.each(FRAGEN)("%s · %s", async (sprache, frage, satz) => {
+    lage.satz = satz;
+    const { draht, anzeige } = await probe.seite(frage);
+    const id = probe.ids.get(satz) ?? "";
+    // Die richtige Quelle, belegt und unverändert im Original.
+    expect(draht.result).toMatchObject({ answered: true, citedSources: [id] });
+    expect(draht.result.answer).toContain(satz);
+    expect(draht.absaetze).toEqual([{ text: draht.result.answer, quellen: [id] }]);
+    expect(draht.quellenStand?.[id]).toBe(1);
+    expect(anzeige.answer).toBe(draht.result.answer);
+    // Der Sprung an die Belegstelle liest die Fundstelle, nicht den Lesetext.
+    expect(anzeige.steps.every((s) => !s.snippet || !s.snippet.includes(WIEDERGABE.en))).toBe(true);
+    if (sprache === "de") {
+      // Deutsch gefragt: die deutsche Antwort, keine Lesefassung und kein Hinweis.
+      expect(anzeige.lesefassung).toBeUndefined();
+      return;
+    }
+    // Englisch oder Niederländisch gefragt: angezeigt wird die Lesefassung — mit derselben
+    // Quellenmarke am selben Absatz.
+    const lesetext = (draht.result.answer ?? "").replace(BRILLE, WIEDERGABE[sprache]);
+    expect(lesetext).toContain(WIEDERGABE[sprache]);
+    expect(draht.result.lesefassung).toEqual({
+      sprache,
+      text: lesetext,
+      absaetze: [{ text: lesetext, quellen: [id] }],
+    });
+    expect(anzeige.lesefassung).toEqual({ sprache, text: lesetext });
+  });
+
+  it("dieselbe englische Frage ohne Ort: je Absenden genau eine Antwort", async () => {
+    for (let lauf = 0; lauf < 3; lauf += 1) {
+      const { draht, anzeige } = await probe.seite(EN_OHNE_ORT);
+      expect(draht.absaetze).toHaveLength(1);
+      expect(draht.result.lesefassung?.absaetze).toHaveLength(1);
+      expect(anzeige.lesefassung?.text?.split(WIEDERGABE.en)).toHaveLength(2);
+      expect(anzeige.answer?.split(BRILLE)).toHaveLength(2);
+    }
+  });
+
+  it("liefert das Modell keine Wiedergabe, liest der lokale Lesedienst die belegte Antwort", async () => {
+    lage.wiedergeben = false;
+    const { draht, anzeige } = await probe.seite(EN_OHNE_ORT);
+    const id = probe.ids.get(BRILLE) ?? "";
+    expect(draht.result).toMatchObject({ answered: true, citedSources: [id] });
+    expect(draht.result.answer).toContain(BRILLE);
+    expect(lesen).toHaveBeenCalledWith(BRILLE, "en");
+    expect(anzeige.lesefassung).toEqual({
+      sprache: "en",
+      text: (draht.result.answer ?? "").replace(BRILLE, WIEDERGABE.en),
+    });
+    // Eine deutsche Frage bleibt wortgleich: kein Lesetext neben dem Original.
+    lesen.mockClear();
+    const deutsch = await probe.seite("Muss ich beim Schleifen meine Augen schützen?");
+    expect(deutsch.anzeige.lesefassung).toBeUndefined();
+    expect(deutsch.anzeige.answer).toContain(BRILLE);
+    expect(lesen).not.toHaveBeenCalled();
+  });
+
+  it("fehlt die Übersetzung, bleibt die belegte Antwort im Original stehen — keine Lücke", async () => {
+    lage.wiedergeben = false;
+    lesedienst.an = false;
+    const { draht, anzeige } = await probe.seite(EN_OHNE_ORT);
+    const id = probe.ids.get(BRILLE) ?? "";
+    expect(draht.result).toMatchObject({ answered: true, citedSources: [id] });
+    expect(draht.gap).toBeNull();
+    expect(draht.result.lesefassung).toEqual({ sprache: "en", text: null });
+    expect(anzeige).toMatchObject({ answered: true, lesefassung: { sprache: "en", text: null } });
+    expect(anzeige.answer).toContain(BRILLE);
+  });
+
+  it("eine Lesefassung, die nicht Absatz für Absatz am Original hängt, wird nicht angezeigt", () => {
+    const result = {
+      answered: true,
+      answer: `${BRILLE} [1]`,
+      sources: ["a"],
+      citedSources: ["a"],
+      steps: [],
+    } as unknown as AskResponse["result"];
+    const absaetze = [{ text: `${BRILLE} [1]`, quellen: ["a"] }];
+    const zeige = (lesefassung: AskResponse["result"]["lesefassung"]) =>
+      selectAnswer({ result: { ...result, lesefassung }, absaetze } as AskResponse);
+    for (const ungebunden of [
+      { sprache: "en", text: WIEDERGABE.en } as const,
+      { sprache: "en", text: WIEDERGABE.en, absaetze: [] } as const,
+      { sprache: "en", text: WIEDERGABE.en, absaetze: [{ text: WIEDERGABE.en, quellen: [] }] },
+      { sprache: "en", text: "x\n\ny", absaetze: [...absaetze, ...absaetze] } as const,
+    ]) {
+      const anzeige = zeige(ungebunden as AskResponse["result"]["lesefassung"]);
+      expect(anzeige.lesefassung).toBeUndefined();
+      expect(anzeige.answer).toBe(`${BRILLE} [1]`);
+    }
+  });
+
+  it("ohne die Bitte und in der Enge ohne Modell entsteht keine Lesefassung", async () => {
+    const ohneBitte = await probe.app.inject({
+      method: "POST",
+      url: "/api/ask",
+      payload: { question: EN_OHNE_ORT, locale: "en" },
+    });
+    expect(ohneBitte.json().result.lesefassung).toBeUndefined();
+    expect(lesen).not.toHaveBeenCalled();
+    modell.mockClear();
+    // `retrieval-only`: kein Modell, kein Lesedienst — die deutsche Regel bleibt deutsch, und die
+    // Antwort sagt, dass die Übersetzung fehlt.
+    const { draht, anzeige } = await probe.seite(EN_TITELFRAGE, { mode: "retrieval-only" });
+    expect(draht.result).toMatchObject({ answered: true, answer: HALLE });
+    expect(draht.result.lesefassung).toEqual({ sprache: "en", text: null });
+    expect(anzeige.answer).toBe(HALLE);
+    expect(modell).not.toHaveBeenCalled();
+    expect(lesen).not.toHaveBeenCalled();
+  });
+});
+
+describe("Word-Seitenleiste: Antwort in der Fragesprache, Beleg im Original", () => {
+  it.each(FRAGEN)("%s · %s", async (sprache, frage, satz) => {
+    lage.satz = satz;
+    const fenster = await probe.word(true);
+    const sicht = await fenster.fragen(frage);
+    await fenster.app.close();
+    const id = probe.ids.get(satz) ?? "";
+    // Die Frage geht in ihrer Sprache hinaus, obwohl das Fenster deutsch ist.
+    expect(fenster.koerper).toEqual([
+      {
+        question: frage,
+        locale: sprache,
+        mode: "retrieval-only",
+        questionSource: "manual",
+        antwortInFragesprache: true,
+      },
+    ]);
+    // Vorgelegt werden darf mehr als eine Quelle; getragen wird die Antwort von genau der einen.
+    expect(sicht).toMatchObject({ kind: "answered", citedSources: [id] });
+    expect(sicht.sources).toContain(id);
+    if (sprache === "de") {
+      expect(sicht.answer).toBe(satz);
+      expect(sicht.lesefassung).toBeUndefined();
+      return;
+    }
+    // Antwortfeld (Anzeige, Kopieren, Einfügen) und Absatz tragen die Lesefassung; die Quelle
+    // am Absatz und das Original bleiben.
+    expect(sicht.answer).toBe(WIEDERGABE[sprache]);
+    expect(sicht.absaetze).toEqual([{ text: WIEDERGABE[sprache], quellen: [id] }]);
+    expect(sicht.lesefassung).toEqual({ sprache, original: BRILLE });
+  });
+
+  it("dieselbe englische Frage ohne Ort: je Absenden genau eine Antwort", async () => {
+    const fenster = await probe.word(true);
+    for (let lauf = 0; lauf < 3; lauf += 1) {
+      const sicht = await fenster.fragen(EN_OHNE_ORT);
+      expect(sicht.answer).toBe(WIEDERGABE.en);
+      expect(sicht.absaetze).toHaveLength(1);
+    }
+    expect(fenster.koerper).toHaveLength(3);
+    await fenster.app.close();
+  });
+
+  it("ohne Modellwiedergabe liest der lokale Lesedienst; fällt er aus, steht das Original da", async () => {
+    lage.wiedergeben = false;
+    const fenster = await probe.word(true);
+    expect(await fenster.fragen(EN_OHNE_ORT)).toMatchObject({
+      kind: "answered",
+      answer: WIEDERGABE.en,
+      lesefassung: { sprache: "en", original: BRILLE },
+    });
+    lesedienst.an = false;
+    expect(await fenster.fragen(EN_OHNE_ORT)).toMatchObject({
+      kind: "answered",
+      answer: BRILLE,
+      lesefassung: { sprache: "en", fehlt: true },
+    });
+    await fenster.app.close();
+  });
+
+  it("ohne freigegebene KI bleibt die Enge: kein Modell, kein Lesedienst, Original mit Hinweis", async () => {
+    const fenster = await probe.word(false);
+    const sicht = await fenster.fragen(EN_TITELFRAGE);
+    await fenster.app.close();
+    expect(fenster.koerper[0]).toMatchObject({ locale: "en", antwortInFragesprache: true });
+    expect(sicht).toMatchObject({
+      kind: "answered",
+      answer: HALLE,
+      lesefassung: { sprache: "en", fehlt: true },
+    });
+    expect(modell).not.toHaveBeenCalled();
+    expect(lesen).not.toHaveBeenCalled();
+  });
+});
+
+// Bens Nachstellung: das Modell gibt als „englische“ Wiedergabe das deutsche Original oder eine
+// deutsche Umschreibung zurück. Beides ist keine Lesefassung in der Fragesprache.
+describe("Eine Wiedergabe in der falschen Sprache ist keine Lesefassung", () => {
+  const UMSCHREIBUNG =
+    "Im Betrieb der Maschinen in der Schleiferei am Nordkai ist die Schutzbrille vorgeschrieben.";
+
+  it.each([
+    ["das unveränderte Original", BRILLE],
+    ["eine deutsche Umschreibung", UMSCHREIBUNG],
+  ])("%s: der lokale Lesedienst liest, sonst steht das Original mit Hinweis", async (_, text) => {
+    const id = probe.ids.get(BRILLE) ?? "";
+    lage.wiedergabe = text;
+    const gelesen = await probe.seite(EN_OHNE_ORT, {}, "nl");
+    expect(lesen).toHaveBeenCalledWith(BRILLE, "en");
+    expect(gelesen.draht.result.answer).toContain(BRILLE);
+    expect(gelesen.draht.result.lesefassung).toMatchObject({ sprache: "en" });
+    expect(gelesen.draht.result.lesefassung?.absaetze).toEqual([
+      { text: expect.stringContaining(WIEDERGABE.en), quellen: [id] },
+    ]);
+    expect(gelesen.anzeige.lesefassung?.text).toContain(WIEDERGABE.en);
+    expect(JSON.stringify(gelesen.draht.result.lesefassung)).not.toContain("Schutzbrille");
+
+    lesedienst.an = false;
+    const ohne = await probe.seite(EN_OHNE_ORT, {}, "nl");
+    expect(ohne.draht.result).toMatchObject({ answered: true, citedSources: [id] });
+    expect(ohne.draht.result.lesefassung).toEqual({ sprache: "en", text: null });
+    expect(ohne.anzeige.answer).toContain(BRILLE);
+    expect(ohne.anzeige.lesefassung).toEqual({ sprache: "en", text: null });
+
+    const fenster = await probe.word(true);
+    const sicht = await fenster.fragen(EN_OHNE_ORT, "nl");
+    lesedienst.an = true;
+    const wieder = await fenster.fragen(EN_OHNE_ORT, "nl");
+    await fenster.app.close();
+    expect(sicht).toMatchObject({ answer: BRILLE, lesefassung: { sprache: "en", fehlt: true } });
+    expect(wieder).toMatchObject({
+      answer: WIEDERGABE.en,
+      lesefassung: { sprache: "en", original: BRILLE },
+      citedSources: [id],
+    });
+  });
+
+  it("eine Lesefassung mit falscher Absatzbindung reist nicht roh mit", async () => {
+    lage.wiedergeben = false;
+    lesen.mockImplementationOnce(async () => `${WIEDERGABE.en}\n\nExtra paragraph.`);
+    const { draht, anzeige } = await probe.seite(EN_OHNE_ORT);
+    expect(draht.result.answer).toContain(BRILLE);
+    expect(draht.result.lesefassung).toEqual({ sprache: "en", text: null });
+    expect(anzeige.answer).toContain(BRILLE);
+    expect(JSON.stringify(draht)).not.toContain("Extra paragraph");
+  });
+
+  const absaetze = [{ text: `${BRILLE} [2]`, quellen: ["q"] }];
+  const fassung = (modellText: string | undefined, lokal?: string | null) =>
+    lesefassungDerAntwort({
+      original: `${BRILLE} [2]`,
+      absaetze,
+      sprache: "en",
+      modell: modellText,
+      ...(lokal === undefined ? {} : { lokal: async () => ({ text: lokal }) }),
+    });
+
+  it.each([
+    ["Kopie des Originals", `${BRILLE} [2]`],
+    ["deutsche Umschreibung", `${UMSCHREIBUNG} [2]`],
+    ["zusätzlicher Absatz", `${WIEDERGABE.en} [2]\n\nExtra paragraph. [1]`],
+    ["andere Quellenmarke", `${WIEDERGABE.en} [1]`],
+    ["keine Wiedergabe", undefined],
+  ])("%s: geprüfte lokale Fassung oder `text: null`, nie die Rohfassung", async (_, roh) => {
+    expect(await fassung(roh)).toEqual({ sprache: "en", text: null });
+    expect(await fassung(roh, null)).toEqual({ sprache: "en", text: null });
+    expect(await fassung(roh, `${BRILLE} [2]`)).toEqual({ sprache: "en", text: null });
+    expect(await fassung(roh, `${WIEDERGABE.en} [2]`)).toEqual({
+      sprache: "en",
+      text: `${WIEDERGABE.en} [2]`,
+      absaetze: [{ text: `${WIEDERGABE.en} [2]`, quellen: ["q"] }],
+    });
+  });
+
+  it("eine gebundene Wiedergabe in der Fragesprache gilt; ein Original in ihr braucht keine", async () => {
+    expect(await fassung(`${WIEDERGABE.en} [2]`)).toMatchObject({ text: `${WIEDERGABE.en} [2]` });
+    const englisch = `${WIEDERGABE.en} [1]`;
+    expect(
+      await lesefassungDerAntwort({
+        original: englisch,
+        absaetze: [{ text: englisch, quellen: ["q"] }],
+        sprache: "en",
+        modell: "Etwas ganz anderes. [1]",
+        lokal: async () => ({ text: "Noch etwas. [1]" }),
+      }),
+    ).toBeUndefined();
+    // Kurzes Original unbekannter Sprache, vom Modell unverändert wiederholt: kein Hinweis.
+    const kurz = `${PROBEZEIT} [1]`;
+    expect(
+      await lesefassungDerAntwort({
+        original: kurz,
+        absaetze: [{ text: kurz, quellen: ["q"] }],
+        sprache: "de",
+        modell: kurz,
+      }),
+    ).toBeUndefined();
+  });
+});
+
+describe("Vorlesen folgt der Sprache der Antwort, nicht der Oberfläche", () => {
+  it("deutsche Frage, deutsche Antwort, englische Oberfläche: deutsch", async () => {
+    lage.satz = PROBEZEIT;
+    const { draht, anzeige } = await probe.seite("Was ist die Probezeit?", {}, "en");
+    expect(draht.result.answer).toContain(PROBEZEIT);
+    expect(anzeige.lesefassung).toBeUndefined();
+    // Die Fragenseite hält die Sprache der Frage beim Eintreffen an der Antwort fest.
+    const frage = spracheDerFrage("Was ist die Probezeit?", "en");
+    expect(frage).toBe("de");
+    expect(vorlesesprache({ ...anzeige, fragesprache: frage })).toBe("de");
+    // Ein älterer gespeicherter Stand ohne die Angabe folgt wie bisher der Oberfläche.
+    expect(vorlesesprache(anzeige)).toBeUndefined();
+  });
+
+  it("gezeigte Lesefassung: ihre Sprache", async () => {
+    const gelesen = await probe.seite(EN_OHNE_ORT, {}, "de");
+    expect(vorlesesprache({ ...gelesen.anzeige, fragesprache: "en" })).toBe("en");
+  });
+
+  // Bens Rückfall: die Übersetzung fehlt, gezeigt wird das deutsche Original. Es wird deutsch
+  // vorgelesen — nicht in der Sprache der Frage und nicht in der des Fensters.
+  it.each([
+    ["en", EN_OHNE_ORT],
+    ["nl", "Moet je in de slijperij oogbescherming dragen?"],
+  ] as const)(
+    "fehlende Lesefassung (%s): das erkannte Original in seiner Sprache",
+    async (sprache, frage) => {
+      lage.wiedergeben = false;
+      lesedienst.an = false;
+      const ohne = await probe.seite(frage, {}, "nl");
+      expect(ohne.anzeige.lesefassung).toEqual({ sprache, text: null });
+      expect(ohne.anzeige.answer).toContain(BRILLE);
+      expect(vorlesesprache({ ...ohne.anzeige, fragesprache: sprache })).toBe("de");
+      // Ein Original, dessen Sprache nicht sicher erkennbar ist, überlässt die Wahl der Oberfläche.
+      expect(
+        vorlesesprache({ ...ohne.anzeige, answer: "Nordkai 42 [1]", fragesprache: sprache }),
+      ).toBeUndefined();
+      expect(
+        vorlesesprache({ ...ohne.anzeige, answer: "The Halle is de regel. [1]" }),
+      ).toBeUndefined();
+    },
+  );
+});
+
+// Bens Paarnachfrage: in der Klärung kopiert das Modell den GANZEN Fragezusatz und paart ihn mit
+// einem echten Auszug des Bedingungssatzes. Das Paar allein ist das Wort des Modells; jede Angabe
+// des Umstands muss zusätzlich im Original oder in seiner Wiedergabe in der Fragesprache stehen.
+describe("Ein Modellpaar ohne Stütze begründet keine Tätigkeit und keinen Umstand", () => {
+  const geklaert = () =>
+    modell.mock.calls.filter(([system]) => system.startsWith("The question names a circumstance"))
+      .length;
+
+  it.each([
+    "Do I need to protect my eyes when grinding by hand outdoors?",
+    "Moet ik mijn ogen beschermen als ik op de Nordkai buiten schilder?",
+    // Der gemeinsame Eigenname stützt keine andere Tätigkeit.
+    "Moet ik mijn ogen beschermen als ik op de Nordkai schilder?",
+    "Do I need to protect my eyes when painting at Nordkai?",
+  ])("offen trotz vollständig kopiertem Paar: %s", async (frage) => {
+    lage.vollesPaar = true;
+    const { draht } = await probe.seite(frage);
+    expect(geklaert(), "die Klärung wurde gefragt").toBe(1);
+    expect(draht.result, frage).toMatchObject({ answered: false, answer: null, citedSources: [] });
+    const fenster = await probe.word(true);
+    const sicht = await fenster.fragen(frage);
+    await fenster.app.close();
+    expect(sicht.kind, JSON.stringify(sicht)).toBe("gap");
+  });
+
+  it.each([
+    ["en", "Do I need to protect my eyes when grinding?"],
+    ["en", "Do I need to protect my eyes when grinding at Nordkai?"],
+    ["nl", "Moet ik mijn ogen beschermen als ik slijp?"],
+    ["nl", "Moet ik mijn ogen beschermen als ik op de Nordkai slijp?"],
+  ] as const)("belegt mit Paar und Wiedergabe (%s): %s", async (sprache, frage) => {
+    lage.vollesPaar = true;
+    const id = probe.ids.get(BRILLE) ?? "";
+    const { draht, anzeige } = await probe.seite(frage);
+    expect(geklaert()).toBe(1);
+    expect(draht.result).toMatchObject({ answered: true, citedSources: [id] });
+    // Der Antwortsatz nennt seinen Geltungsbereich vollständig.
+    expect(draht.result.answer).toContain(BRILLE);
+    expect(anzeige.lesefassung?.text).toContain(WIEDERGABE[sprache]);
+    const fenster = await probe.word(true);
+    const sicht = await fenster.fragen(frage);
+    await fenster.app.close();
+    expect(sicht).toMatchObject({ kind: "answered", answer: WIEDERGABE[sprache] });
+  });
+
+  it("ohne Wiedergabe in der Fragesprache wird kein zweites Modellvotum eingeholt", async () => {
+    lage.vollesPaar = true;
+    lage.wiedergeben = false;
+    const { draht } = await probe.seite("Do I need to protect my eyes when grinding?");
+    expect(geklaert()).toBe(0);
+    expect(draht.result).toMatchObject({ answered: false, citedSources: [] });
+  });
+
+  it("eine Wiedergabe, die den Zusatz der Frage nicht enthält, stützt ihn nicht (Einzelprüfung)", () => {
+    const paar = (frage: string) => [{ frage, beleg: "beim Arbeiten an den Maschinen" }];
+    const belegt = (frage: string, zusatz: string, stuetze: string[] | undefined) =>
+      sindSuchbedingungenBelegt(frage, [BRILLE], paar(zusatz), true, stuetze);
+    const hand = "Do I need to protect my eyes when grinding by hand outdoors?";
+    const malen = "Moet ik mijn ogen beschermen als ik op de Nordkai buiten schilder?";
+    expect(belegt(hand, "when grinding by hand outdoors", [WIEDERGABE.en])).toBe(false);
+    expect(belegt(malen, "als ik op de Nordkai buiten schilder", [WIEDERGABE.nl])).toBe(false);
+    expect(belegt("Must I wear goggles when grinding?", "when grinding", [WIEDERGABE.en])).toBe(
+      true,
+    );
+    expect(
+      belegt("Moet ik een bril op als ik op de Nordkai slijp?", "als ik op de Nordkai slijp", [
+        WIEDERGABE.nl,
+      ]),
+    ).toBe(true);
+    // Keine Wiedergabe: das Paar allein trägt am Weg der Fragesprache nichts.
+    expect(belegt("Must I wear goggles when grinding?", "when grinding", [])).toBe(false);
+    // Die Wiedergabe allein, ohne geprüftes Paar, ebenso wenig.
+    expect(
+      sindSuchbedingungenBelegt("Must I wear goggles when grinding?", [BRILLE], [], true, [
+        WIEDERGABE.en,
+      ]),
+    ).toBe(false);
+  });
+});
+
+// Bens Nachstellung mit der kurzen Prüfquelle: ihre Sprache ist nicht sicher erkennbar, und das
+// Modell wiederholt den Originalsatz. Wo erlaubt, entscheidet die lokale Lesung.
+describe("Kurzes Original unklarer Sprache: die lokale Lesung entscheidet", () => {
+  const kurz = `${PROBEZEIT} [1]`;
+  const fassung = (
+    sprache: "de" | "en" | "nl",
+    modellText: string | undefined,
+    lokal?: ReturnType<typeof vi.fn<() => Promise<{ text: string | null }>>>,
+    original = kurz,
+  ) =>
+    lesefassungDerAntwort({
+      original,
+      absaetze: [{ text: original, quellen: ["q"] }],
+      sprache,
+      modell: modellText,
+      ...(lokal ? { lokal } : {}),
+    });
+  const leser = (text: string | null) => vi.fn(async () => ({ text }));
+
+  it.each([
+    ["en", undefined],
+    ["en", kurz],
+    ["nl", undefined],
+    ["nl", kurz],
+  ] as const)("%s, Modellwiedergabe %s: die gebundene lokale Übersetzung", async (sprache, roh) => {
+    const text = `${PROBEZEIT_WIEDERGABE[sprache]} [1]`;
+    const lokal = leser(text);
+    expect(await fassung(sprache, roh, lokal)).toEqual({
+      sprache,
+      text,
+      absaetze: [{ text, quellen: ["q"] }],
+    });
+    expect(lokal).toHaveBeenCalledTimes(1);
+  });
+
+  it("bestätigte Gleichsprache und sprachneutrale Kennung: das Original, ohne Hinweis", async () => {
+    const gleich = leser(kurz);
+    expect(await fassung("de", kurz, gleich)).toBeUndefined();
+    expect(gleich).toHaveBeenCalledTimes(1);
+    expect(await fassung("en", undefined, leser("XQ-42 [1]"), "XQ-42 [1]")).toBeUndefined();
+  });
+
+  it("veränderte Zitatmarke: keine Lesefassung, sondern der Hinweis", async () => {
+    const andereMarke = leser(`${PROBEZEIT_WIEDERGABE.en} [2]`);
+    expect(await fassung("en", kurz, andereMarke)).toEqual({ sprache: "en", text: null });
+  });
+
+  it("Abrufverbot oder ausgefallener Lesedienst: nichts wird gelesen, nichts behauptet", async () => {
+    expect(await fassung("en", kurz)).toBeUndefined();
+    expect(await fassung("en", kurz, leser(null))).toBeUndefined();
+  });
+
+  it("an beiden Flächen: die kurze Regel kommt übersetzt, wenn das Modell sie nur wiederholt", async () => {
+    lage.satz = PROBEZEIT;
+    lage.wiedergabe = PROBEZEIT;
+    const id = probe.ids.get(PROBEZEIT) ?? "";
+    const { draht, anzeige } = await probe.seite("What is the probationary period?", {}, "de");
+    expect(lesen).toHaveBeenCalledWith(PROBEZEIT, "en");
+    expect(draht.result.answer).toContain(PROBEZEIT);
+    expect(draht.result.lesefassung?.absaetze).toEqual([
+      { text: expect.stringContaining(PROBEZEIT_WIEDERGABE.en), quellen: [id] },
+    ]);
+    expect(anzeige.lesefassung?.text).toContain(PROBEZEIT_WIEDERGABE.en);
+    const fenster = await probe.word(true);
+    const sicht = await fenster.fragen("Wat is de proeftijd?", "de");
+    await fenster.app.close();
+    expect(sicht).toMatchObject({
+      answer: PROBEZEIT_WIEDERGABE.nl,
+      lesefassung: { sprache: "nl", original: PROBEZEIT },
+    });
+    // Deutsche Frage: die Lesung bestätigt das Original, es bleibt ohne Hinweis stehen.
+    const deutsch = await probe.seite("Was ist die Probezeit?", {}, "en");
+    expect(deutsch.draht.result.lesefassung).toBeUndefined();
+    expect(deutsch.anzeige.answer).toContain(PROBEZEIT);
+  });
+});
+
+// Die 7×3 Fälle des Prüfprotokolls (`FAELLE.json`): jede Frage in jeder der drei Sprachen, mit
+// und ohne Ort, an beiden Flächen. Belegt wird immer derselbe Originalsatz.
+describe("Dieselbe Frage in drei Sprachen: belegt, in der Fragesprache", () => {
+  const MATRIX = [
+    ["de", "Was ist die Probezeit?", PROBEZEIT],
+    ["en", "What is the probationary period?", PROBEZEIT],
+    ["nl", "Wat is de proeftijd?", PROBEZEIT],
+    ["de", "Muss ich am Nordkai beim Schleifen meine Augen schützen?", BRILLE],
+    ["en", "Do I need to protect my eyes when grinding at Nordkai?", BRILLE],
+    ["nl", "Moet ik mijn ogen beschermen als ik op de Nordkai slijp?", BRILLE],
+    ["de", "Muss ich beim Schleifen meine Augen schützen?", BRILLE],
+    ["en", "Do I need to protect my eyes when grinding?", BRILLE],
+    ["nl", "Moet ik mijn ogen beschermen als ik slijp?", BRILLE],
+    ["de", "Ist in der Schleiferei am Nordkai Augenschutz erforderlich?", BRILLE],
+    ["en", "Is eye protection required in the grinding shop at Nordkai?", BRILLE],
+    ["nl", "Is oogbescherming verplicht in de slijperij van Nordkai?", BRILLE],
+    ["de", "Ist in der Schleiferei Augenschutz erforderlich?", BRILLE],
+    ["en", "Is eye protection required in the grinding shop?", BRILLE],
+    ["nl", "Is oogbescherming verplicht in de slijperij?", BRILLE],
+    ["de", "Muss man in der Schleiferei am Nordkai einen Augenschutz tragen?", BRILLE],
+    ["en", "Do you have to wear eye protection in the grinding shop at Nordkai?", BRILLE],
+    ["nl", "Moet je in de slijperij van Nordkai oogbescherming dragen?", BRILLE],
+    ["de", "Muss man in der Schleiferei einen Augenschutz tragen?", BRILLE],
+    ["en", "Do you have to wear eye protection in the grinding shop?", BRILLE],
+    ["nl", "Moet je in de slijperij oogbescherming dragen?", BRILLE],
+  ] as const;
+  const treu = (satz: string, sprache: "en" | "nl") =>
+    (satz === BRILLE ? WIEDERGABE : PROBEZEIT_WIEDERGABE)[sprache];
+
+  it.each(MATRIX)("%s · %s", async (sprache, frage, satz) => {
+    lage.satz = satz;
+    const id = probe.ids.get(satz) ?? "";
+    // Die Oberfläche steht in einer anderen Sprache als die Frage.
+    const flaeche = sprache === "nl" ? "de" : "nl";
+    expect(spracheDerFrage(frage, flaeche), "Sprache der Frage").toBe(sprache);
+    const { draht, anzeige } = await probe.seite(frage, {}, flaeche);
+    expect(draht.result, frage).toMatchObject({ answered: true, citedSources: [id] });
+    expect(draht.result.answer).toContain(satz);
+    expect(draht.quellenStand?.[id]).toBe(1);
+    const fenster = await probe.word(true);
+    const sicht = await fenster.fragen(frage, flaeche);
+    await fenster.app.close();
+    expect(fenster.koerper).toHaveLength(1);
+    expect(fenster.koerper[0]).toMatchObject({ locale: sprache, antwortInFragesprache: true });
+    expect(sicht, JSON.stringify(sicht)).toMatchObject({ kind: "answered", citedSources: [id] });
+    // Fassung und damaliger Wortlaut der Quelle reisen an der Antwort (zitierte Fassung).
+    expect(sicht.quellenStand?.[id]).toBe(1);
+    expect(sicht.quellenZitate?.[id]).toBe(satz);
+    if (sprache === "de") {
+      expect(anzeige.lesefassung).toBeUndefined();
+      expect(anzeige.answer).toContain(satz);
+      expect(sicht.answer).toBe(satz);
+      expect(sicht.lesefassung).toBeUndefined();
+      return;
+    }
+    expect(anzeige.lesefassung).toEqual({
+      sprache,
+      text: expect.stringContaining(treu(satz, sprache)),
+    });
+    expect(anzeige.answer).toContain(satz);
+    expect(sicht.answer).toBe(treu(satz, sprache));
+    expect(sicht.lesefassung).toEqual({ sprache, original: satz });
+  });
+
+  it.each([
+    ["en", "Do I need to protect my eyes when grinding at Southport?"],
+    ["nl", "Moet ik mijn ogen beschermen als ik op de Zuidhaven slijp?"],
+    ["de", "Ist in der Lackiererei Augenschutz erforderlich?"],
+    ["de", "Ist in der Schleiferei am Südkai Augenschutz erforderlich?"],
+    ["en", "May we waive eye protection during maintenance in the grinding shop?"],
+    ["en", "Do I need to protect my eyes when grinding by hand outdoors?"],
+    ["nl", "Moet ik mijn ogen beschermen als ik met de hand buiten slijp?"],
+  ] as const)(
+    "anderer Ort oder zusätzliche Einschränkung bleibt offen: %s · %s",
+    async (_, frage) => {
+      const { draht } = await probe.seite(frage);
+      expect(draht.result, frage).toMatchObject({
+        answered: false,
+        answer: null,
+        citedSources: [],
+      });
+      const fenster = await probe.word(true);
+      const sicht = await fenster.fragen(frage);
+      await fenster.app.close();
+      expect(sicht.kind, JSON.stringify(sicht)).toBe("gap");
+    },
+  );
+});
+
+// Bens Gegenprobe: zwischen Antwort und Quellenklick wird Fassung 3 freigegeben. Die stehende
+// Antwort zitiert Fassung 2 und ihren damaligen Satz — nicht den heutigen.
+describe("Word: der Quellenklick öffnet die zitierte gespeicherte Fassung", () => {
+  const stellenweg = new Function(
+    "koDetailUrl",
+    "window",
+    `${schnitt("    function askStelleHref(q) {", "    // R-0325: TRAGEND sind nur Kennungen")}
+     return { askStelleHref, askQuellenAmAntwortstand };`,
+  )((origin: string, id: string) => `${origin}/wissen/${id}`, {
+    location: { origin: "https://klarwerk.test" },
+  }) as {
+    askStelleHref: (q: object) => string;
+    askQuellenAmAntwortstand: (
+      geladen: object[],
+      outcome: object,
+    ) => { version: number | null; passage: string | null }[];
+  };
+  const SPAETER = "Der neue Prüfstand im Hallenteil Nordkai wurde gesondert abgezeichnet.";
+  const heute = { id: "q1", geladen: true, version: 3, passage: SPAETER, title: "Nordkai" };
+
+  it("Fassung 2 mit dem damaligen Original, nie der Satz aus Fassung 3", () => {
+    const [quelle] = stellenweg.askQuellenAmAntwortstand([heute], {
+      quellenStand: { q1: 2 },
+      quellenZitate: { q1: BRILLE },
+    });
+    expect(quelle).toMatchObject({ version: 2, passage: BRILLE });
+    const adresse = new URL(stellenweg.askStelleHref(quelle ?? {}));
+    expect(adresse.pathname).toBe("/wissen/q1");
+    expect(Object.fromEntries(adresse.searchParams)).toEqual({
+      fassung: "2",
+      ansicht: "gespeichert",
+    });
+    expect(new URLSearchParams(adresse.hash.slice(1)).get("zitat")).toBe(BRILLE);
+    expect(decodeURIComponent(adresse.href)).not.toContain("Prüfstand");
+  });
+
+  it("ohne damaliges Zitat wird kein späterer Satz als Beleg gezeigt", () => {
+    const [quelle] = stellenweg.askQuellenAmAntwortstand([heute], { quellenStand: { q1: 2 } });
+    expect(quelle).toMatchObject({ version: 2, passage: null });
+    expect(stellenweg.askStelleHref(quelle ?? {})).toBe(
+      "https://klarwerk.test/wissen/q1?fassung=2&ansicht=gespeichert",
+    );
+  });
+
+  it("ohne Angabe des Servers und für nicht geladene Quellen bleibt alles wie geladen", () => {
+    expect(stellenweg.askQuellenAmAntwortstand([heute], {})).toEqual([heute]);
+    const fremd = { id: "q2", geladen: false, version: null, passage: null };
+    expect(stellenweg.askQuellenAmAntwortstand([fremd], { quellenStand: { q2: 2 } })).toEqual([
+      fremd,
+    ]);
+    expect(stellenweg.askStelleHref(heute)).toBe(
+      `https://klarwerk.test/wissen/q1?stelle=${encodeURIComponent(SPAETER)}&fassung=3`,
+    );
+  });
+});
+
+const AUSSERHALB = [
+  ["de", "Muss ich meine Augen auch schützen, wenn ich am Nordkai draußen von Hand schleife?"],
+  ["en", "Do I need to protect my eyes at Nordkai when grinding by hand outdoors?"],
+  ["nl", "Moet ik mijn ogen beschermen als ik op de Nordkai buiten met de hand slijp?"],
+] as const;
+
+describe("Eine engere Regel ist ein Lesehinweis für die offene Frage", () => {
+  it.each(AUSSERHALB)(
+    "%s: Ask und Word liefern Originalstelle und eigenen Klärungsweg",
+    async (sprache, frage) => {
+      lage.vorschlag = "passend";
+      const { draht } = await probe.seite(frage);
+      expect(draht.result).toMatchObject({
+        answered: false,
+        answer: null,
+        citedSources: [],
+        sources: [],
+      });
+      const ref = { id: probe.ids.get(BRILLE), fassung: 1, originalstelle: BRILLE };
+      expect(draht.pruefrahmen?.themenquelle).toMatchObject(ref);
+      expect(draht.gap?.id).toBeTruthy();
+      const fenster = await probe.word(true);
+      try {
+        const aus = await fenster.fragen(frage, sprache);
+        expect(aus).toMatchObject({ kind: "gap", themenquelle: ref, lueckeId: draht.gap?.id });
+      } finally {
+        await fenster.app.close();
+      }
+    },
+  );
+
+  it.each(["erfunden", "keiner"] as const)(
+    "%s: kein Vorschlag aus einem fehlenden oder erfundenen Beleg",
+    async (wert) => {
+      lage.vorschlag = wert;
+      const { draht } = await probe.seite(AUSSERHALB[1][1]);
+      expect(draht.result.answered).toBe(false);
+      expect(draht.pruefrahmen?.themenquelle).toBeUndefined();
+    },
+  );
+
+  it("Klara belegt die Navigation aus dem eigenen Lauf und prüft das heutige Leserecht erneut", async () => {
+    lage.vorschlag = "passend";
+    const { draht } = await probe.seite(AUSSERHALB[1][1]);
+    const { draht: andere } = await probe.seite(AUSSERHALB[2][1]);
+    if (!draht.answerId || !draht.gap || !andere.gap) throw Error("Missing recorded test run");
+    const objektbezug = { pfad: "/fragen", seitenName: "Ask", objekt: "Klara" };
+    const zeit = new Date().toISOString();
+    const g: KlaraGespraech = {
+      id: "dialog",
+      kontoId: "peter",
+      objektbezug,
+      letzterSchritt: null,
+      einwilligungAm: zeit,
+      angelegtAm: zeit,
+      geaendertAm: zeit,
+      fassung: 1,
+      nachrichten: [
+        {
+          von: "klara",
+          modus: "ohne_ki",
+          grund: null,
+          wissensklasse: null,
+          id: "beitrag",
+          text: "injected answer",
+          objektbezug,
+          antwortId: draht.answerId,
+          quellen: [],
+          lueckeId: draht.gap.id,
+          angelegtAm: zeit,
+          lesesprache: "en",
+        },
+      ],
+    };
+    let sichtbar = true;
+    const sicht = new KlaraGespraechAusgabe({
+      ko: probe.ko,
+      antworten: probe.snapshots,
+      eigeneOffeneFrage: (id, konto, hash) => probe.ask.eigeneOffeneFrage(id, konto, hash),
+      rechte: {
+        nutzer: async (id) => ({ id, role: "admin" }),
+        lies: async () => (sichtbar ? ({ quelle: { id: probe.ids.get(BRILLE) } } as never) : null),
+      },
+    });
+    const eigene = (await sicht.sicht(g)).nachrichten[0];
+    expect(eigene).toMatchObject({
+      quellen: [],
+      grund: "keine_belegte_antwort",
+      lueckeId: draht.gap.id,
+      themenquelle: { originalstelle: BRILLE, id: probe.ids.get(BRILLE), fassung: 1 },
+    });
+    expect(eigene?.text).not.toContain("injected");
+    const anderesZiel = (
+      await sicht.sicht({
+        ...g,
+        nachrichten: g.nachrichten.map((n) => ({ ...n, lueckeId: andere.gap?.id ?? "invalid" })),
+      })
+    ).nachrichten[0];
+    expect(anderesZiel?.lueckeId).toBeUndefined();
+    sichtbar = false;
+    for (const kontoId of ["peter", "zweiter"]) {
+      const verborgen = (await sicht.sicht({ ...g, kontoId })).nachrichten[0];
+      expect(verborgen).toMatchObject({
+        grund: "inhalt_nicht_verfuegbar",
+        quellen: [],
+        antwortId: null,
+      });
+      expect(verborgen?.themenquelle).toBeUndefined();
+      expect(verborgen?.lueckeId).toBeUndefined();
+    }
+  });
+});

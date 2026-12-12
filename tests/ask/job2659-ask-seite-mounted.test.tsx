@@ -1,3 +1,4 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
 // @vitest-environment jsdom
 // ================================================================================================
 // JOB 2659 · D2 — DIE DECKUNG, DIE AUCH NACH DER MARKE GILT: gemessen DORT, WO DER MENSCH HANDELT.
@@ -18,7 +19,7 @@
 //   U3 · Halluzination mit Marke (DIN 99999, 1234 bar) — Quellenwortlaut, nirgends die Erfindung.
 //   U4 · `KEINE_DECKUNG` — die sichtbare Wissenslücke, nirgends das rohe Wort.
 //   U5 · Text ohne Marke — ebenfalls die Wissenslücke, nicht die Prosa.
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { flush, mountAsk } from "./mount-ask";
 
 import { InMemoryGapRepo } from "../../services/ask/src/repo";
 import { AskService } from "../../services/ask/src/service";
@@ -58,17 +59,8 @@ vi.mock("../../apps/web/src/api/endpoints", () => ({
     },
   },
 }));
-
-import {
-  QueryClient,
-  QueryClientProvider,
-} from "../../apps/web/node_modules/@tanstack/react-query";
-import { act, createElement } from "../../apps/web/node_modules/react";
-import { createRoot } from "../../apps/web/node_modules/react-dom/client";
-import { MemoryRouter } from "../../apps/web/node_modules/react-router-dom";
-import { ToastProvider } from "../../apps/web/src/app/ToastContext";
+import { act } from "../../apps/web/node_modules/react";
 import i18n from "../../apps/web/src/i18n";
-import { Ask } from "../../apps/web/src/pages/Ask";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 Element.prototype.scrollIntoView = () => {};
@@ -108,43 +100,6 @@ async function verdrahten(modell: ModelClient, statement: string = QUELLENWORTLA
   });
   kette.kos = await koService.list();
   kette.ask = (frage) => ask.ask(frage, "pedi");
-}
-
-const flush = async (): Promise<void> => {
-  for (let i = 0; i < 20; i++) {
-    await new Promise((r) => setTimeout(r, 0));
-  }
-};
-
-async function mountAsk(): Promise<{ container: HTMLElement; unmount: () => void }> {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  const root = createRoot(container);
-  await act(async () => {
-    root.render(
-      createElement(
-        QueryClientProvider,
-        { client },
-        createElement(
-          MemoryRouter,
-          { initialEntries: ["/fragen"] },
-          createElement(ToastProvider, null, createElement(Ask)),
-        ),
-      ),
-    );
-    await flush();
-  });
-  await act(flush);
-  return {
-    container,
-    unmount: () => {
-      act(() => root.unmount());
-      container.remove();
-    },
-  };
 }
 
 /** Eine Frage tippen und absenden — der Weg, den auch Pedi geht. */

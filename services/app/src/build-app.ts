@@ -687,6 +687,7 @@ import { wissensauskunftRoutes } from "./routes/wissensauskunft-routes";
 import { wissensempfehlungRoutes } from "./routes/wissensempfehlung-routes";
 // ADMIN-11: Wissenskennzahlen mit Grundmenge, Datenstand und Weg in die Arbeitsliste.
 import { wissenskennzahlenRoutes } from "./routes/wissenskennzahlen-routes";
+import { wordQuellenbindungRoutes } from "./routes/word-quellenbindung-routes";
 // G27 R2 (Entscheidung 15 §A): der EINE kanonische Startupvertrag der Suchprojektion — von
 // App-Ready hier und von `runSeed()` in `seed.ts` gemeinsam benutzt.
 import {
@@ -804,6 +805,11 @@ import {
 import type { WissenspaketQuellen } from "./wissenspaket";
 // R-0554 / R-2128: die Wissensübergabe beim Ausscheiden (Kompositionswurzel, vier Module).
 import { Wissensuebergabe } from "./wissensuebergabe";
+import {
+  MemoryWordSourceRepo,
+  PgWordSourceRepo,
+  type WordSourceRepo,
+} from "./word-quellenbindungen";
 
 // ================================================================================================
 // JOB 3776 — WO DER STARTVERTRAG GERUFEN WIRD: AM EINSTIEGSPUNKT. HIER NICHT MEHR.
@@ -1190,6 +1196,7 @@ export interface AppServices {
   // R-0162 (Runde 3): das dauerhafte Quellabgleichsergebnis je Lauf (`quellabgleich-ablage.ts`).
   // Eine eigene Ablage neben der eingefrorenen Laufablage (FREEZE-144).
   quellabgleich: QuellabgleichRepo;
+  wordSources: WordSourceRepo;
   // R-0169 (Nacharbeit 5): die interne Dokumentakte — Word-Weg und JSON ohne externalId.
   dokumente: DokumentaktenService;
   mailer: Mailer;
@@ -1265,6 +1272,7 @@ export interface AppRepos {
   importRuns: ImportRunRepo;
   externalSources: ExternalSourceRepo;
   quellabgleich: QuellabgleichRepo;
+  wordSources: WordSourceRepo;
   // R-0169 (Nacharbeit 5): die Fassungen der internen Dokumentakte (eigene Tabelle).
   dokumente: DokumentaktenRepo;
   modelRuns: ModelRunRepo;
@@ -1987,6 +1995,7 @@ export function assembleServices(
   const klaraNotizenBasis = opts.klaraNotizen ?? new InMemoryKlaraNotizRepo();
   const klaraGespraeche = opts.klaraGespraeche ?? new InMemoryKlaraGespraechRepo();
   const klaraAntwortAusgabe = new KlaraGespraechAusgabe({
+    eigeneOffeneFrage: (id, konto, hash) => ask.eigeneOffeneFrage(id, konto, hash),
     antworten: repos.answerSnapshots,
     rechte: new KlaraFristenQuellen({
       auth,
@@ -2285,6 +2294,7 @@ export function assembleServices(
     importRuns: repos.importRuns,
     externalSources: repos.externalSources,
     quellabgleich: repos.quellabgleich,
+    wordSources: repos.wordSources,
     // R-0169 (Nacharbeit 5): DIESELBE Instanz, die oben in den `LibraryService` gereicht wurde.
     dokumente,
     ko,
@@ -2594,6 +2604,7 @@ export function inMemoryRepos(): AppRepos {
     importRuns: new InMemoryAuflistbareImportRunRepo(),
     externalSources: new InMemoryExternalSourceRepo(),
     quellabgleich: new InMemoryQuellabgleichRepo(),
+    wordSources: new MemoryWordSourceRepo(),
     dokumente: new InMemoryDokumentaktenRepo(),
     modelRuns: new InMemoryModelRunRepo(),
     notificationSeen: new InMemoryNotificationSeenRepo(),
@@ -2684,6 +2695,7 @@ export function buildPgServices(rohPool: Pool): AppServices {
       importRuns: new PgAuflistbareImportRunRepo(pool),
       externalSources: new PgExternalSourceRepo(pool),
       quellabgleich: new PgQuellabgleichRepo(pool),
+      wordSources: new PgWordSourceRepo(pool),
       // R-0169 (Nacharbeit 5): die Fassungen der internen Dokumentakte (DOKUMENTAKTE_SCHEMA).
       dokumente: new PgDokumentaktenRepo(pool),
       // SCRUM-164: ModelRun-Protokoll persistent (KI-Aufrufe nachvollziehbar).
@@ -4443,6 +4455,7 @@ export function buildApp(
     spaces: services.spaces,
   });
   const gespraechAusgabe = new KlaraGespraechAusgabe({
+    eigeneOffeneFrage: (id, konto, hash) => services.ask.eigeneOffeneFrage(id, konto, hash),
     antworten: services.answerSnapshots,
     modellLauf: (id) => services.modelRuns.findById(id),
     rechte: fristenQuellen,
@@ -5689,6 +5702,11 @@ export function buildApp(
   // AW03-K02: derselbe Bestand und heutige Leserechte wie an der KO-Fassungsroute.
   app.register(
     quellrevisionRoutes({ ko: services.ko, externalSources: services.externalSources, guards }),
+  );
+  app.register(
+    wordQuellenbindungRoutes(services.ko, services.wordSources, guards, (user, source) =>
+      freigaberegeln.darfPruefbezugSehen(user, source),
+    ),
   );
   app.register(gesamtanweisungRoutes, {
     dienst: new GesamtanweisungDienst({

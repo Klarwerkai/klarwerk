@@ -89,6 +89,12 @@ export function sindSuchbedingungenBelegt(
   frage: string,
   belegsaetze: readonly string[],
   bindungen: unknown,
+  // Question and cited sentences are reliably written in different languages.
+  anderssprachig = false,
+  // Where the answer is given in the language of the question: the renderings of the cited
+  // sentences in that language (the bound reading view; empty if there is none). They were
+  // written without the pairing below and never count as evidence by themselves.
+  stuetze?: readonly string[],
 ): boolean {
   const umstaende = frage.replace(rollenangabe, " ").replace(quellenfreigabe, " ");
   if (!bedingungssatz.test(umstaende) && !ausdruecke.some((wort) => wort.test(umstaende)))
@@ -96,6 +102,7 @@ export function sindSuchbedingungenBelegt(
   const normal = (s: string) => s.normalize("NFC").toLowerCase().replace(/\s+/gu, " ").trim();
   const frageNormal = normal(frage);
   const saetze = belegsaetze.map(normal);
+  const stuetzen = stuetze?.map(normal);
   // Bindings are optional model metadata. A malformed or unsupported one proves nothing and is
   // ignored; it cannot remove what the cited sentence itself states, and nothing below passes
   // on the model's word alone.
@@ -131,14 +138,30 @@ export function sindSuchbedingungenBelegt(
   return umstandsbegriffe(umstaende).every(({ nominal, begriffe }) => {
     // Where the original uses the question's own word for the circumstance, no model claim can
     // stand in for a modifier the original does not contain ("von Hand", "im Freien").
-    const kopf = begriffe[0];
-    if (kopf !== undefined && saetze.some((satz) => nennt(satz, kopf)))
-      return woertlichGenannt([begriffe], saetze);
+    // Across languages the original shares only names with the question ("op de Nordkai"). The
+    // circumstance is then the first word it does not contain, wherever the clause puts its verb.
+    const genannt = (wort: string) => saetze.some((satz) => nennt(satz, wort));
+    const kopf = anderssprachig
+      ? (begriffe.find((wort) => !genannt(wort)) ?? begriffe[0])
+      : begriffe[0];
+    if (kopf !== undefined && genannt(kopf)) return woertlichGenannt([begriffe], saetze);
     // In another wording a verified binding must name this circumstance, and for a clause all
     // of it, not just its unmodified core.
     if (kopf === undefined) return belegt > 0;
+    // A pairing is the model's word: it can copy the whole clause of the question next to a real
+    // but unrelated span of the sentence. Every term of the circumstance (the activity and each
+    // added manner, place or condition) must therefore also stand in the cited sentence or in
+    // its rendering in the language of the question. The activity itself is the term the
+    // original lacks, so a name both share never supports it. The known equivalents above are
+    // such a support of their own.
+    const gestuetzt = (wort: string) =>
+      !stuetzen ||
+      genannt(wort) ||
+      stuetzen.some((satz) => nennt(satz, wort)) ||
+      ausdruecke.some((gleich) => gleich.test(wort) && saetze.some((satz) => gleich.test(satz)));
     return (
       gebunden.has(kopf) &&
+      begriffe.every(gestuetzt) &&
       (nominal ||
         begriffe.every((wort) => gebunden.has(wort) || saetze.some((satz) => nennt(satz, wort))))
     );

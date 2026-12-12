@@ -405,11 +405,14 @@ export function Belastbarkeit({ b }: { b: AntwortBelastbarkeit }): JSX.Element {
 }
 
 /** R-0284: der Rahmen einer Wissenslücke — wogegen geprüft wurde, statt einer nackten Null. */
-export function PruefrahmenSatz({ rahmen }: { rahmen: AskPruefrahmen }): JSX.Element {
-  const { t } = useTranslation();
+export function PruefrahmenSatz({
+  rahmen,
+  sprache,
+}: { rahmen: AskPruefrahmen; sprache?: string }): JSX.Element {
+  const { t } = useTranslation(undefined, sprache ? { lng: sprache } : {});
   return (
     <p data-testid="ask-pruefrahmen" className="mt-1 text-[12.5px] text-muted">
-      {t("ask.pruefrahmen.satz", {
+      {t(rahmen.verglichen === 1 ? "ask.pruefrahmen.einEintrag" : "ask.pruefrahmen.satz", {
         umfang: t(`ask.pruefrahmen.umfang.${rahmen.umfang}`),
         verglichen: rahmen.verglichen,
         hoechstens: rahmen.hoechstens,

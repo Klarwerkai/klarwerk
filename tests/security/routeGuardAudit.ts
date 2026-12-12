@@ -974,6 +974,13 @@ export interface ExpectedRoute {
 }
 
 export const ROUTE_GUARD_MATRIX: Record<string, ExpectedRoute> = {
+  "POST /api/office/word-quellenbindungen": { protection: "ko.read" },
+  "GET /api/office/word-quellenbindungen/:documentId": { protection: "ko.read" },
+  "POST /api/office/word-quellenbindungen/:documentId/:stepId/uebernehmen": {
+    protection: "ko.read",
+  },
+  "GET /api/kos/:id/word-checklisten": { protection: "ko.validate" },
+  "POST /api/kos/:id/word-checklisten": { protection: "ko.validate" },
   // WOPI: markenRiegel verwirft die importierte Tokenprüfung im onRequest mit 401.
   "GET /wopi/files/:anhangId": { protection: "wopi-zugangsmarke" },
   "GET /wopi/files/:anhangId/contents": { protection: "wopi-zugangsmarke" },
@@ -1159,6 +1166,16 @@ export const ROUTE_GUARD_MATRIX: Record<string, ExpectedRoute> = {
   // R-1165: die gestempelte Seite des Klara-Aufgabenfensters (web-static.ts, JOB 1077). Registriert
   // NUR mit gebauter Oberfläche (`server.ts` → `registerWebStatic`), nicht in `buildApp` — und mit
   // Konstantenpfad, deshalb sah sie bis hierher keiner der beiden Routen-Wächter.
+  "GET /word-addin/anmeldung.html": {
+    protection: "public",
+    reason:
+      "Statische Word-Anmeldeseite aus dem festen Add-in-Bundle. Keine Kontodaten oder Anmeldesitzung in der HTML-Antwort.",
+  },
+  "GET /word-addin/quellrueckkehr.html": {
+    protection: "public",
+    reason:
+      "Statische Office-Rückkehrseite. Geschützte Quellen werden erst über den separaten angemeldeten Leseweg angezeigt.",
+  },
   "GET /word-addin/taskpane.html": {
     protection: "public",
     reason:

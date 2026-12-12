@@ -65,6 +65,7 @@ import {
   type Verwendung,
   chipPunkt,
 } from "../components/fragen/Quellenplaketten";
+import { Quellreichweite } from "../components/fragen/Quellreichweite";
 // REF-02 (Ben nacharbeit-3): das Ergebnis der Referenzprüfung an der stehenden Antwort.
 import {
   QuellenStatusMarke,
@@ -118,11 +119,11 @@ import {
   readAskQuestion,
   shouldAutoAskFromSearch,
 } from "../lib/askQuestion";
-import { selectAnswer } from "../lib/askResponse";
+import { selectAnswer, vorlesesprache } from "../lib/askResponse";
 import { stepsBeyondSources, stepsWorthShowing } from "../lib/askSteps";
 import { answerReviewGuard, evidenzWiederholtStatus } from "../lib/askView";
 import { AskAbgebrochen, abbrechbar, askWartestand } from "../lib/askWartezustand";
-import { belegstelleHref } from "../lib/belegstelle";
+import { belegstelleHref, zitatFragment } from "../lib/belegstelle";
 import { captureGapHref, gapPrivacyNoticeKey } from "../lib/captureFromGap";
 import { demoHref, isDemoContext } from "../lib/demoPilotPath";
 // JOB 3267 Q1: der Prüfstand einer Quelle kommt aus der EINEN Ableitung, die auch Bibliothek und
@@ -184,7 +185,7 @@ import {
   wegAbrufAus,
 } from "../lib/problemloesungsweg";
 import { type ReasonerBadgeTone, reasonerBadge } from "../lib/reasonerBadge";
-import { toReasonerLocale } from "../lib/reasonerLocale";
+import { spracheDerFrage, toReasonerLocale } from "../lib/reasonerLocale";
 import { anfrageEpoche, aufRechtekontextwechsel } from "../lib/rechtekontext";
 import { istIosGeraet } from "../lib/speechSupport";
 import { useAiAvailable } from "../lib/useAiAvailable";
@@ -346,6 +347,34 @@ const GUIDE_TONE: Record<KnowledgeGuidanceTone, string> = {
 // eine Klasse für eine Antwort findet, die es nicht gibt.
 // R-0310: „Unter der Antwort … höchstens drei Quellen, weitere als Chip '+N'."
 const QUELLEN_CHIPS_SICHTBAR = 3;
+
+/**
+ * Antwort in Fragesprache: über der Antwort der Satz, wenn die Übersetzung gerade fehlt (dann
+ * steht dort das Original); unter einer Lesefassung der Hinweis, dass der Beleg im Original steht.
+ */
+function LesefassungHinweis({
+  lesefassung,
+  fehlt = false,
+}: {
+  lesefassung: AnswerResult["lesefassung"];
+  fehlt?: boolean;
+}): JSX.Element | null {
+  const { t } = useTranslation();
+  if (!lesefassung || (lesefassung.text === null) !== fehlt) {
+    return null;
+  }
+  return (
+    <p
+      data-testid={fehlt ? "ask-lesefassung-fehlt" : "ask-lesefassung"}
+      data-sprache={lesefassung.sprache}
+      className="m-0 text-[12.5px] leading-relaxed text-muted"
+    >
+      {t(fehlt ? "klaragespraech.lesefehlt" : "klaragespraech.originalbeleg", {
+        lng: lesefassung.sprache,
+      })}
+    </p>
+  );
+}
 
 function leereAntwortAlsLuecke(result: AnswerResult): AnswerResult {
   if (!result.answered) {
@@ -820,7 +849,7 @@ export function Ask(): JSX.Element {
     konto,
     !pruefrahmen && result?.answered === false && konto === standFuer ? themenbezug : undefined,
   );
-  const themenquelle = pruefrahmen?.themenquelle ?? aufgenommeneQuelle;
+  const themenquelle: AskPruefrahmen["themenquelle"] = pruefrahmen?.themenquelle ?? aufgenommeneQuelle ?? undefined;
   // REF-02 (Ben nacharbeit-3): das Ergebnis der Referenzprüfung DIESER Antwort samt dem Text je
   // Aussage — an genau eine Frage gebunden wie Antwort und Receipt und mit ihr im Arbeitsstand, damit
   // es nach dem Rückweg von einer Fundstelle wieder an der Antwort steht.
@@ -869,12 +898,23 @@ export function Ask(): JSX.Element {
   // eine Beanstandung gebunden wird. Nicht im Arbeitsstand: nach dem Neuladen bleibt nur die
   // einfache Meldung — der Server prüft die Aussage ohnehin gegen den signierten Beleg.
   const [aussagen, setAussagen] = useState<AntwortAussagenBeleg["aussagen"]>([]);
+  const ersteOriginalstelle = aussagen
+    .flatMap((a) => a.teile.flatMap((teil) => teil.fundstellen))
+    .find(
+      (f) =>
+        f.art !== "extern" &&
+        result?.citedSources?.includes(f.koId) &&
+        f.koVersion === quellenStand?.[f.koId] &&
+        zitatFragment(f.auszug),
+    );
   // REF-04 (K7): der Fingerabdruck DIESER Antwortfassung, wie der Server sie gebunden hat. Eine
   // Prüfung mit anderer Bindung erbt hier keine Bestätigung. Wie `aussagen` nicht im Arbeitsstand —
   // dort bestätigt der Server die Prüfung ohnehin neu.
   const [antwortFingerabdruck, setAntwortFingerabdruck] = useState<string | null>(null);
   // SCRUM-264: zuletzt gestellte Frage festhalten → für die Anzeige des Rescue-Blocks.
   const [asked, setAsked] = useState(anfang?.antwort?.frage ?? anfang?.fragenFaden?.at(-1) ?? "");
+  const antwortSprache = spracheDerFrage(asked, toReasonerLocale(i18n.language));
+  const { t: antwortT } = useTranslation(undefined, { lng: antwortSprache });
   // R-0348: der Gesprächsfaden — die zuletzt beantworteten Fragen dieser Fragestrecke. Eine
   // wiederaufgenommene Antwort beginnt ihn; „Neues Thema" und ein Kontowechsel leeren ihn.
   const [faden, setFaden] = useState<string[]>(
@@ -1209,12 +1249,15 @@ export function Ask(): JSX.Element {
         );
       }
       return abbrechbar(
+        // Geantwortet wird in der Sprache der Frage; die Oberflächensprache entscheidet nur bei
+        // kurzen oder mehrdeutigen Eingaben. Beleg und Sprung bleiben am Original.
         endpoints.ask.ask(
           anfrage.frage,
-          toReasonerLocale(i18n.language),
+          spracheDerFrage(anfrage.frage, toReasonerLocale(i18n.language)),
           anfrage.faden,
           anfrage.kontext,
           lauf.steuerung.signal,
+          true,
         ),
         lauf.steuerung.signal,
       );
@@ -1304,7 +1347,15 @@ export function Ask(): JSX.Element {
       // JOB 2694 D1: eine Antwort ohne Text kommt hier als Lücke an — Begründung am Helfer oben.
       // R-0310: `selectAnswer` lässt nur die belegten Absätze stehen (Marke je Absatz; ohne belegten
       // Absatz die Lücke). Anzeige, Export, Kopieren, Druck und Vorlesen lesen alle diesen Stand.
-      const angekommen = leereAntwortAlsLuecke(selectAnswer(r));
+      const belegt = leereAntwortAlsLuecke(selectAnswer(r));
+      // Die Sprache der Frage bleibt an der Antwort: Vorlesen folgt ihr, nicht der Oberfläche.
+      const angekommen =
+        suchthema === null && belegt.answered
+          ? {
+              ...belegt,
+              fragesprache: spracheDerFrage(question, toReasonerLocale(i18n.language)),
+            }
+          : belegt;
       rechtePruefung.current = null;
       setAntwortRechtePruefen(false);
       bestaetigeNeueAntwort(arbeitskontoJetzt.current.konto);
@@ -2155,7 +2206,9 @@ export function Ask(): JSX.Element {
     });
     return {
       question: asked || q,
-      answer: result.answer ?? "",
+      // Kopieren, Download und Druck tragen den angezeigten Text — die Lesefassung in der
+      // Fragesprache, wo es sie gibt. Fundstellen (`steps`) und Quellen bleiben das Original.
+      answer: result.lesefassung?.text ?? result.answer ?? "",
       // AUFTRAG-mega33 A2: Kopieren und Markdown-Download exportieren die EFFEKTIVE Einstufung.
       // Vorher stand im Export weiter „Gesichert", während die Seite bereits einen Prüfvorbehalt
       // zeigte — der Export ist die Form, die das Haus verlässt und am längsten überlebt.
@@ -3059,12 +3112,14 @@ export function Ask(): JSX.Element {
                   {...(antwortStufe === "entwurf" ? { "data-reasoner-entwurf": "" } : {})}
                 >
                   {/* D-047: die Antwort zuerst — Begründung unmittelbar über dieser Karte. */}
+                  <LesefassungHinweis lesefassung={result.lesefassung} fehlt />
                   <AntwortText
-                    text={result.answer ?? ""}
+                    text={result.lesefassung?.text ?? result.answer ?? ""}
                     quellen={result.sources.length}
                     tragend={tragendeNummern}
                     className="ask-answer-body min-w-0 break-words pr-9 text-[17px] leading-[1.6] text-text"
                   />
+                  <LesefassungHinweis lesefassung={result.lesefassung} />
                   {/* JOB 3366: nur bei belegtem Abbruch (Serverfeld), nie geraten. Begründung an
                     `AbbruchBefund` in api/types.ts. */}
                   {result.abgeschnitten ? (
@@ -3084,85 +3139,6 @@ export function Ask(): JSX.Element {
                       Bestätigung, sonst sichtbar Entwurf mit dem Prüfstand. */}
                     <QuellenStatusMarke gesamt={quellenGesamt} />
                   </p>
-                  {/* ==========================================================================
-                    DIE QUELLEN-CHIPS (Zielbild Z.42) — „n · Titel", getrennt durch eine Linie.
-                    ==========================================================================
-                    Die Ziffer ist KEINE neue Nummerierung: sie ist die Position der Quelle in
-                    `result.sources`, und genau diese Position markiert das Modell im Antworttext
-                    (`citedSourceIds`, services/reasoner/src/provider-model.ts:450 liest `[n]`
-                    gegen dieselbe Reihenfolge zurück). Chip und Fußnote im Text meinen dasselbe.
-                    §6 — DER ZUSTAND HÄNGT AM CHIP, NICHT AN EINEM SATZ: ein ungelöster Konflikt
-                    färbt den Punkt rot, eine nicht validierte Quelle gelb. Ist der Status der
-                    Quelle UNBEKANNT (das Wissensobjekt liegt der Fläche nicht vor), steht KEIN
-                    Punkt — „unbekannt" ist etwas anderes als „in Ordnung", und die volle Auskunft
-                    dazu steht im Info-Blatt unter „Mehr". */}
-                  {chipQuellen.length > 0 ? (
-                    <section
-                      data-testid="ask-quellen-chips"
-                      aria-labelledby="ask-quellen-titel"
-                      className="flex min-w-0 flex-col items-start gap-2 border-t border-hairline pt-3.5"
-                    >
-                      <h2
-                        id="ask-quellen-titel"
-                        data-testid="ask-quellen-ueberschrift"
-                        className="text-[14px] font-semibold text-text"
-                      >
-                        {t(chipQuellen.length === 1 ? "fragenseite.quelle" : "fragenseite.quellen")}
-                      </h2>
-                      <div className="flex w-full min-w-0 flex-wrap gap-2">
-                        {sichtbareChips.map((s) => {
-                          const punkt = chipPunkt(s);
-                          return (
-                            <Link
-                              key={s.id}
-                              // Quellrückweg samt Belegstelle: `quellenHref` (dort begründet).
-                              to={quellenHref(s.id)}
-                              data-testid="ask-quellen-chip"
-                              data-tutorial-ziel={FRAGEN_ZIEL.quellenchip}
-                              className={`${QUELLEN_CHIP_KLASSE} kw-antwort-quelle min-h-11 max-w-full`}
-                            >
-                              {/* JOB 3267 Q1 — DER PUNKT SAGT, WAS ER ZEIGT: er nennt den Prüfstand
-                              mit seinem eigenen Wort; die Verwendung steht daneben in der
-                              Plakette. Seit FE-003 der gemeinsame Baustein `QuellenChipInhalt`
-                              (Begründung dort) — das Tutorial zeigt denselben Chip. */}
-                              <QuellenChipInhalt
-                                punkt={punkt}
-                                punktHinweis={
-                                  s.conflictLimited
-                                    ? t("conflict.impact.hint")
-                                    : s.pruefstandHinweis
-                                }
-                                pruefstand={s.pruefstand}
-                                nummer={s.nummer}
-                                label={s.label}
-                                verwendung={s.verwendung}
-                              />
-                              <Quellenautor
-                                koId={s.id}
-                                fassung={quellenStand?.[s.id] ?? kosById.get(s.id)?.version ?? null}
-                              />
-                              <ArrowRight
-                                size={14}
-                                aria-hidden="true"
-                                className="shrink-0 text-muted-2"
-                              />
-                            </Link>
-                          );
-                        })}
-                        {weitereChips > 0 ? (
-                          <button
-                            type="button"
-                            data-testid="ask-quellen-chip-mehr"
-                            aria-label={t("ask.quellen.weitere", { count: weitereChips })}
-                            onClick={() => setAlleChips(true)}
-                            className={`${QUELLEN_CHIP_KLASSE} min-h-11 max-w-full`}
-                          >
-                            +{weitereChips}
-                          </button>
-                        ) : null}
-                      </div>
-                    </section>
-                  ) : null}
                   {/* ==========================================================================
                     R-0287 / R-0286 — DIE WARNUNG STEHT VOLLSTÄNDIG DIREKT HINTER DER ANTWORT.
                     ==========================================================================
@@ -3241,20 +3217,27 @@ export function Ask(): JSX.Element {
                         viele der herangezogenen Quellen betroffen sind, von wie vielen, und mit
                         welcher Ursache. */}
                       {checkCaveat ? (
-                        <div
+                        <details
                           data-testid="ask-check-caveat"
+                          open={checkCaveat.reason === "incomplete" ? undefined : true}
                           className="rounded-card border border-trust-warn-fill bg-trust-warn-bg px-3 py-2"
                         >
-                          <p className="text-[12.5px] font-semibold text-trust-warn-text">
-                            {t("ask.checkCaveat.title")}
-                          </p>
+                          <summary className="cursor-pointer text-[12.5px] font-semibold text-trust-warn-text">
+                            {antwortT(
+                              checkCaveat.reason === "incomplete"
+                                ? "ask.scopePruefung"
+                                : "ask.checkCaveat.title",
+                            )}
+                          </summary>
                           <p className="mt-0.5 text-[12px] leading-relaxed text-trust-warn-text">
-                            {t(`ask.checkCaveat.${checkCaveat.reason}`, {
+                            {checkCaveat.reason === "incomplete" &&
+                              `${antwortT("ask.checkCaveat.title")} `}
+                            {antwortT(`ask.checkCaveat.${checkCaveat.reason}`, {
                               unproven: checkCaveat.unproven,
                               total: checkCaveat.total,
                             })}
                           </p>
-                        </div>
+                        </details>
                       ) : null}
                       {/* R-1662 „Bekannte Fehler / Was vermeiden?": Negativwissen unter den
                         herangezogenen Quellen ist eine Warnung und steht deshalb hier. */}
@@ -3265,6 +3248,101 @@ export function Ask(): JSX.Element {
                         />
                       ) : null}
                     </div>
+                  ) : null}
+                  {ersteOriginalstelle && (
+                    <Link
+                      className="text-sm font-semibold text-brand-text hover:underline"
+                      to={
+                        demoHref(
+                          gespeicherteFassungHref(
+                            ersteOriginalstelle.koId,
+                            ersteOriginalstelle.koVersion,
+                          ),
+                          params,
+                        ) + zitatFragment(ersteOriginalstelle.auszug)
+                      }
+                    >
+                      {antwortT("ask.scopeOriginal", { lng: antwortSprache })}
+                    </Link>
+                  )}
+                  {/* ==========================================================================
+                    DIE QUELLEN-CHIPS (Zielbild Z.42) — „n · Titel", getrennt durch eine Linie.
+                    ==========================================================================
+                    Die Ziffer ist KEINE neue Nummerierung: sie ist die Position der Quelle in
+                    `result.sources`, und genau diese Position markiert das Modell im Antworttext
+                    (`citedSourceIds`, services/reasoner/src/provider-model.ts:450 liest `[n]`
+                    gegen dieselbe Reihenfolge zurück). Chip und Fußnote im Text meinen dasselbe.
+                    §6 — DER ZUSTAND HÄNGT AM CHIP, NICHT AN EINEM SATZ: ein ungelöster Konflikt
+                    färbt den Punkt rot, eine nicht validierte Quelle gelb. Ist der Status der
+                    Quelle UNBEKANNT (das Wissensobjekt liegt der Fläche nicht vor), steht KEIN
+                    Punkt — „unbekannt" ist etwas anderes als „in Ordnung", und die volle Auskunft
+                    dazu steht im Info-Blatt unter „Mehr". */}
+                  {chipQuellen.length > 0 ? (
+                    <section
+                      data-testid="ask-quellen-chips"
+                      aria-labelledby="ask-quellen-titel"
+                      className="flex min-w-0 flex-col items-start gap-2 border-t border-hairline pt-3.5"
+                    >
+                      <h2
+                        id="ask-quellen-titel"
+                        data-testid="ask-quellen-ueberschrift"
+                        className="text-[14px] font-semibold text-text"
+                      >
+                        {t(chipQuellen.length === 1 ? "fragenseite.quelle" : "fragenseite.quellen")}
+                      </h2>
+                      <div className="flex w-full min-w-0 flex-wrap gap-2">
+                        {sichtbareChips.map((s) => {
+                          const punkt = chipPunkt(s);
+                          return (
+                            <Link
+                              key={s.id}
+                              // Quellrückweg samt Belegstelle: `quellenHref` (dort begründet).
+                              to={quellenHref(s.id)}
+                              data-testid="ask-quellen-chip"
+                              data-tutorial-ziel={FRAGEN_ZIEL.quellenchip}
+                              className={`${QUELLEN_CHIP_KLASSE} kw-antwort-quelle min-h-11 max-w-full`}
+                            >
+                              {/* JOB 3267 Q1 — DER PUNKT SAGT, WAS ER ZEIGT: er nennt den Prüfstand
+                              mit seinem eigenen Wort; die Verwendung steht daneben in der
+                              Plakette. Seit FE-003 der gemeinsame Baustein `QuellenChipInhalt`
+                              (Begründung dort) — das Tutorial zeigt denselben Chip. */}
+                              <QuellenChipInhalt
+                                punkt={punkt}
+                                punktHinweis={
+                                  s.conflictLimited
+                                    ? t("conflict.impact.hint")
+                                    : s.pruefstandHinweis
+                                }
+                                pruefstand={s.pruefstand}
+                                nummer={s.nummer}
+                                label={s.label}
+                                verwendung={s.verwendung}
+                              />
+                              <Quellenautor
+                                koId={s.id}
+                                fassung={quellenStand?.[s.id] ?? kosById.get(s.id)?.version ?? null}
+                              />
+                              <ArrowRight
+                                size={14}
+                                aria-hidden="true"
+                                className="shrink-0 text-muted-2"
+                              />
+                            </Link>
+                          );
+                        })}
+                        {weitereChips > 0 ? (
+                          <button
+                            type="button"
+                            data-testid="ask-quellen-chip-mehr"
+                            aria-label={t("ask.quellen.weitere", { count: weitereChips })}
+                            onClick={() => setAlleChips(true)}
+                            className={`${QUELLEN_CHIP_KLASSE} min-h-11 max-w-full`}
+                          >
+                            +{weitereChips}
+                          </button>
+                        ) : null}
+                      </div>
+                    </section>
                   ) : null}
                   {/* AUFNAHME 20260922 · R-0318/R-0321/R-0322/R-0335: die Belastbarkeit VOM SERVER
                     direkt an der Antwort — Lage, Begründung, Vertrauenswert mit Herleitung, je
@@ -3657,7 +3735,12 @@ export function Ask(): JSX.Element {
                       type="button"
                       data-testid="ask-vorlesen"
                       aria-pressed={vorlesen.liest}
-                      onClick={() => vorlesen.umschalten(result.answer ?? "")}
+                      onClick={() =>
+                        vorlesen.umschalten(
+                          result.lesefassung?.text ?? result.answer ?? "",
+                          vorlesesprache(result),
+                        )
+                      }
                       className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline bg-surface px-5 py-2.5 text-[14px] text-text hover:bg-hairline-soft"
                     >
                       <Volume2 size={14} aria-hidden="true" />
@@ -3766,27 +3849,17 @@ export function Ask(): JSX.Element {
             ) : (
               <Card className="mt-3 border-dashed" data-testid="ask-gap">
                 {themenquelle ? (
-                  <div className="mb-3" data-testid="ask-themenquelle">
-                    <p className="text-[15px] font-semibold text-text">
-                      {t("ask.offeneQuellenfrage")}
-                    </p>
-                    <p className="mt-2 text-sm text-muted">{t("ask.themenquelle")}</p>
-                    <Link
-                      to={demoHref(
-                        gespeicherteFassungHref(themenquelle.id, themenquelle.fassung),
-                        params,
-                      )}
-                      className="font-semibold text-brand-text hover:underline"
-                    >
-                      {themenquelle.titel}
-                    </Link>
-                  </div>
+                  <Quellreichweite
+                    quelle={themenquelle}
+                    sprache={antwortSprache}
+                    href={(weg) => demoHref(weg, params)}
+                  />
                 ) : null}
                 {/* R-0310/R-0325 (Ben zu 8e6c9d73): die Antwort ist zurückgehalten, weil sich keine
                   tragende Quelle zuordnen ließ — das wird gesagt, der unbelegte Text nicht gezeigt. */}
                 {result.zuordnungUnbekannt ? (
                   <p data-testid="ask-zuordnung-unbekannt" className="mb-3 text-sm text-muted">
-                    {t("ask.zuordnungUnbekannt")}
+                    {antwortT("ask.zuordnungUnbekannt")}
                   </p>
                 ) : null}
                 {verschlossen.length > 0 ? (
@@ -3960,16 +4033,26 @@ export function Ask(): JSX.Element {
                 {!themenquelle ? (
                   <>
                     <span className="rounded-pill bg-trust-warn-bg px-2 py-0.5 font-mono text-klein font-semibold uppercase text-trust-warn-text">
-                      {t("ask.gapBadge")}
+                      {antwortT("ask.gapBadge")}
                     </span>
                     <p className="mt-2 text-[15px] font-semibold text-text">
-                      {t("ask.noBasisTitle")}
+                      {antwortT("ask.noBasisTitle")}
                     </p>
-                    <p className="mt-1 text-sm text-muted">{t("ask.noBasisBody")}</p>
+                    <p className="mt-1 text-sm text-muted">{antwortT("ask.noBasisBody")}</p>
                   </>
                 ) : null}
                 {/* R-0284: wogegen geprüft wurde — sonst weiss niemand, ob die Null etwas bedeutet. */}
-                {pruefrahmen ? <PruefrahmenSatz rahmen={pruefrahmen} /> : null}
+                {pruefrahmen &&
+                  (themenquelle?.originalstelle ? (
+                    <details className="mt-2 text-xs text-muted">
+                      <summary className="cursor-pointer">
+                        {antwortT("ask.scopeSuchumfang")}
+                      </summary>
+                      <PruefrahmenSatz rahmen={pruefrahmen} sprache={antwortSprache} />
+                    </details>
+                  ) : (
+                    <PruefrahmenSatz rahmen={pruefrahmen} sprache={antwortSprache} />
+                  ))}
                 {/* KORREKTURPFLICHT 1 (Ben, Runde 5) / Auftrag §6: DIESE KARTE TRÄGT DEN
                     LÜCKENSATZ, DEN GRUND UND DEN KNOPF. Die Rettungs-Geschichte (Story,
                     Beitragswert, „keine Antwort erfunden", Schrittfolge), der Datenschutzsatz, der
@@ -3986,7 +4069,7 @@ export function Ask(): JSX.Element {
                   {/* SCRUM-264: direkt Wissen erfassen — die gestellte Frage als Capture-Kontext (kein Auto-KO). */}
                   {/* AUFTRAG-mega71 BLOCK E (Stelle 4): /erfassen verlangt experte — die Expertin
                       der Vortest-Aufgabe geht hier durch, die Betrachterin sieht die Lage. */}
-                  {gapId ? (
+                  {gapId && !themenquelle?.originalstelle ? (
                     <RoleLink
                       to={captureGapHref(gapId)}
                       testId="ask-luecke-erfassen"
@@ -4008,9 +4091,13 @@ export function Ask(): JSX.Element {
                     <Link
                       to={`/luecke/${encodeURIComponent(gapId)}`}
                       data-testid="ask-luecke-vorgang"
-                      className="text-[13px] font-semibold text-brand-text hover:underline"
+                      className={
+                        themenquelle?.originalstelle
+                          ? "inline-flex min-h-11 items-center rounded-btn bg-ink px-3 py-1.5 text-[13px] font-semibold text-white hover:opacity-90"
+                          : "text-[13px] font-semibold text-brand-text hover:underline"
+                      }
                     >
-                      {t("lueckenvorgang.frage.vorgangOeffnen")}
+                      {antwortT("ask.scopeFachperson", { lng: antwortSprache })}
                     </Link>
                   ) : null}
                 </div>

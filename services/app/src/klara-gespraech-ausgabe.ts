@@ -4,7 +4,12 @@ import {
   hashAnswerSnapshot,
   modelAnswerTextHash,
 } from "../../ask";
-import type { KoService } from "../../knowledge-object";
+import {
+  type KoService,
+  inSchutzdatenQuarantaene,
+  isConfidential,
+  visibleTextFromBodyHtml,
+} from "../../knowledge-object";
 import type { ModelRunRecord } from "../../model-runs";
 import type { ReferenzRolle } from "../../reasoner";
 import type { KlaraFristenQuellen } from "./klara-fristen-quellen";
@@ -28,6 +33,7 @@ export type KlaraGespraechSicht = Pick<
 >;
 
 interface AusgabeDeps {
+  readonly eigeneOffeneFrage?: (id: string, konto: string, frageHash: string) => Promise<boolean>;
   readonly antworten: Pick<AnswerSnapshotRepo, "findRecord" | "latestSnapshot" | "findSnapshot">;
   readonly modellLauf?: (id: string) => Promise<ModelRunRecord | undefined>;
   readonly rechte: Pick<KlaraFristenQuellen, "nutzer" | "lies">;
@@ -106,7 +112,7 @@ export class KlaraGespraechAusgabe {
     ) {
       return null;
     }
-    return snapshot;
+    return { snapshot, record };
   }
 
   /** [] ist ein gültiger, quellloser Lauf. null bezeichnet fehlende oder unvereinbare Belege. */
@@ -114,30 +120,32 @@ export class KlaraGespraechAusgabe {
     kontoId: string,
     antwortId: string | null,
     hinweise?: Pick<KlaraNachricht, "quellen" | "quellenAngaben">,
-  ): Promise<Quelle[] | null> {
-    const snapshot = await this.eigenerAntwortbeleg(kontoId, antwortId, hinweise);
-    if (!snapshot) return null;
+  ) {
+    const beleg = await this.eigenerAntwortbeleg(kontoId, antwortId, hinweise);
+    if (!beleg) return null;
+    const { snapshot, record } = beleg;
     // Auch tatsächlich herangezogene, nicht zitierte Mischquellen gehören zur Herkunft.
     // Eine spätere Belegrevision kann die Zugriffskontrolle für den ursprünglichen Wortlaut
     // erweitern, aber keine seiner damaligen Quellen aus ihr herausnehmen.
     const original =
       snapshot.snapshotRevision === 1
         ? snapshot
-        : await this.eigenerAntwortbeleg(kontoId, antwortId, undefined, true);
+        : (await this.eigenerAntwortbeleg(kontoId, antwortId, undefined, true))?.snapshot;
     if (!original || original.snapshotRevision !== 1) return null;
     if (original.evidence.length === 0 || snapshot.evidence.length === 0) {
       return [original, snapshot].every(
         (s) => s.evidence.length === 0 && s.status === "PENDING_EVIDENCE" && !s.modelAnswer,
       )
-        ? []
+        ? { quellen: [] as Quelle[], original, record }
         : null;
     }
     const evidence =
       original === snapshot ? snapshot.evidence : [...original.evidence, ...snapshot.evidence];
-    return evidence.map((q) => ({
+    const quellen: Quelle[] = evidence.map((q) => ({
       id: q.knowledgeObjectId,
       fassung: Number(q.knowledgeObjectVersion),
     }));
+    return { quellen, original, record };
   }
 
   /** Eine quelllose Statusmeldung darf keinen frei übermittelten Wortlaut einer Kopie beglaubigen. */
@@ -146,7 +154,7 @@ export class KlaraGespraechAusgabe {
     antwortId: string | null,
     hinweise?: Pick<KlaraNachricht, "quellen" | "quellenAngaben">,
   ): Promise<Quelle[] | null> {
-    const quellen = await this.gebundeneQuellen(kontoId, antwortId, hinweise);
+    const quellen = (await this.gebundeneQuellen(kontoId, antwortId, hinweise))?.quellen;
     return quellen?.length ? quellen : null;
   }
 
@@ -160,7 +168,8 @@ export class KlaraGespraechAusgabe {
       n.wissensHerkunft
     )
       return undefined;
-    const snapshot = await this.eigenerAntwortbeleg(n.kontoId, n.antwortId, undefined, true);
+    const snapshot = (await this.eigenerAntwortbeleg(n.kontoId, n.antwortId, undefined, true))
+      ?.snapshot;
     if (
       !snapshot?.modelAnswer ||
       !snapshot.evidence.length ||
@@ -278,20 +287,69 @@ export class KlaraGespraechAusgabe {
         nachrichten.push({ n, herkunft: true, quellen: ids });
         continue;
       }
-      const qs = await this.gebundeneQuellen(g.kontoId, n.antwortId, n);
+      const beleg = await this.gebundeneQuellen(g.kontoId, n.antwortId, n);
+      const qs = beleg?.quellen;
       if (qs?.length === 0 && n.von === "klara" && n.modus === "ohne_ki") {
-        // Nur den Serverstatus ausgeben. Ein leerer Snapshot trägt weder Clienttext noch Metadaten.
+        // The snapshot is empty. Source navigation is separate and comes exclusively from this
+        // account's immutable record. The original quotation must still exist in the exact version.
+        const offen = beleg?.record.offeneFrage;
+        const bezug = offen?.quelle;
+        const ko = bezug ? await this.d.ko.get(bezug.id) : undefined;
+        let thema: KlaraNachricht["themenquelle"];
+        if (
+          ko &&
+          bezug &&
+          ko.version === bezug.fassung &&
+          ko.status === "validiert" &&
+          !ko.deletedAt &&
+          !ko.mergedInto &&
+          !isConfidential(ko.confidentiality) &&
+          !inSchutzdatenQuarantaene(ko)
+        ) {
+          ids.push(merke({ id: ko.id, fassung: ko.version }));
+          const a = bezug.auszug;
+          const original =
+            a &&
+            (a.feld === "statement"
+              ? ko.statement
+              : visibleTextFromBodyHtml(ko.bodyHtml ?? "")
+            ).slice(a.start, a.start + a.laenge);
+          thema = {
+            id: ko.id,
+            fassung: ko.version,
+            titel: ko.title,
+            ...(original && a && modelAnswerTextHash(original) === a.hash
+              ? { originalstelle: original }
+              : {}),
+          };
+        }
+        const lueckeId =
+          n.lueckeId &&
+          offen &&
+          (await this.d.eigeneOffeneFrage?.(n.lueckeId, g.kontoId, offen.frageHash))
+            ? n.lueckeId
+            : undefined;
         const hinweis: KlaraNachricht = {
           ...neutraleNachricht(n),
           modus: "ohne_ki",
           grund: "keine_belegte_antwort",
+          ...(thema ? { themenquelle: thema } : {}),
+          ...(lueckeId ? { lueckeId } : {}),
           ...(n.lesesprache ? { lesesprache: n.lesesprache } : {}),
           text: "Klarwerk hat für diese Frage keine belegte Antwort gefunden.",
         };
         nachrichten.push({ n: hinweis, herkunft: true, quellen: ids });
       } else {
+        const stand = beleg?.original;
+        const tragend =
+          stand?.evidence.filter((q) => stand.citedSources.includes(q.knowledgeObjectId)) ?? [];
+        const unvollstaendig = tragend.filter(
+          (q) => q.checkStateAtExecution === "incomplete",
+        ).length;
         nachrichten.push({
-          n,
+          n: unvollstaendig
+            ? { ...n, pruefungUnvollstaendig: { anzahl: unvollstaendig, gesamt: tragend.length } }
+            : n,
           herkunft: !!qs?.length,
           quellen: [...ids, ...(qs ?? []).map(merke)],
         });

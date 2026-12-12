@@ -2353,6 +2353,13 @@ const en: typeof de = {
   "ask.noBasisTitle": "No reliable basis.",
   "ask.themenquelle": "Approved source on this topic",
   "ask.offeneQuellenfrage": "This question still needs evidence.",
+  "ask.scopeSuchumfang": "Search scope",
+  "ask.pruefrahmen.einEintrag": "One matching entry was checked against {{umfang}}. It does not answer this question.",
+  "ask.scopeRegel": "What the source establishes",
+  "ask.scopeOffen": "Whether the rule also applies in the situation you asked about is still open.",
+  "ask.scopeOriginal": "Open original passage",
+  "ask.scopeFachperson": "Ask a specialist",
+  "ask.scopePruefung": "Checks for conflicts and duplicates are incomplete",
   "ask.noBasisBody":
     "No source matches this question closely enough. Instead of a made-up answer, a knowledge gap was created. Both are possible: the knowledge is still missing — or it is recorded under different terms.",
   // SCRUM-369 / AG-12/13/P2-4: the Ask gap as a guided "rescue this knowledge gap" entry (not a chatbot end).

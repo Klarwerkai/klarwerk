@@ -119,12 +119,14 @@ describe("JOB 3056 Nachzug · KA5 am Koerper — Fall A: die getippte Frage gewi
   it("`body.question` ist die getippte Frage, `body.selection` die Markierung", async () => {
     const lauf = await fragen({ markierung: MARKIERUNG, eingabe: FRAGE });
     // R-0639 Runde 3 (Bens Befund B1): die getippte Frage meldet ihre Herkunft ausdrücklich.
+    // Antwort in Fragesprache: die GETIPPTE Frage bittet um die Lesefassung in ihrer Sprache.
     expect(askKoerper(lauf)).toEqual({
       question: FRAGE,
       locale: "de",
       mode: "retrieval-only",
       selection: MARKIERUNG,
       questionSource: "manual",
+      antwortInFragesprache: true,
     });
   });
 
@@ -170,11 +172,14 @@ describe("JOB 3056 Nachzug · KA5 am Koerper — Fall D: ohne Markierung bleibt 
     const lauf = await fragen({ markierung: "", eingabe: FRAGE });
     const koerper = askKoerper(lauf);
     // R-0639 Runde 3 (Bens Befund B1): EIN Feld mehr — die Herkunft `manual`. Sonst unverändert.
+    // Antwort in Fragesprache: dazu die Bitte um die Lesefassung — nur an der getippten Frage; die
+    // Markierung als Frage (Fall C oben) trägt sie nicht.
     expect(koerper).toEqual({
       question: FRAGE,
       locale: "de",
       mode: "retrieval-only",
       questionSource: "manual",
+      antwortInFragesprache: true,
     });
     expect(Object.keys(koerper)).not.toContain("selection");
   });
@@ -186,6 +191,7 @@ describe("JOB 3056 Nachzug · KA5 am Koerper — Fall D: ohne Markierung bleibt 
       locale: "de",
       mode: "retrieval-only",
       questionSource: "manual",
+      antwortInFragesprache: true,
     });
   });
 

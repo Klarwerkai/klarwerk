@@ -31,6 +31,7 @@ import { useAiAvailable } from "../../lib/useAiAvailable";
 import { useAuthorName } from "../../lib/useAuthorName";
 import { type ExternStand, externStand } from "../../shell/ExternStatus";
 import { AnswerMarkdown } from "../AnswerMarkdown";
+import { Quellreichweite } from "../fragen/Quellreichweite";
 import { KlaraQuelllink } from "./BegleiterVergleichsquelle";
 import { KiArbeitsweg } from "./KiArbeitsweg";
 import { KlaraBrowserAuftraege } from "./KlaraBrowserAuftraege";
@@ -149,8 +150,9 @@ function Originalbeleg({
   koId,
   fassung,
   stelle,
-}: { koId: string; fassung: number; stelle: string }): JSX.Element {
-  const { t } = useAssistenzT();
+  sprache,
+}: { koId: string; fassung: number; stelle: string; sprache?: string | undefined }): JSX.Element {
+  const { t } = useAssistenzT(sprache);
   const { user } = useSession();
   const [offen, setOffen] = useState(false);
   const versionen = useQuery({
@@ -168,7 +170,9 @@ function Originalbeleg({
     f && (f.statement.includes(stelle) || htmlToPlainText(f.bodyHtml ?? "").includes(stelle));
   return (
     <details className="mt-1 text-muted" onToggle={(e) => setOffen(e.currentTarget.open)}>
-      <summary className="cursor-pointer">{t("klaragespraech.originalbeleg")}</summary>
+      <summary className="cursor-pointer">
+        {t("ask.scopeOriginal", sprache ? { lng: sprache } : {})}
+      </summary>
       {offen &&
         (belegt ? (
           <blockquote className="mt-1 border-l-2 border-hairline pl-2 text-text">
@@ -189,7 +193,7 @@ function QuellenZeile({
   kompakt = false,
   herkunft,
 }: { n: EchtNachricht; kompakt?: boolean; herkunft: JSX.Element }): JSX.Element {
-  const { t } = useAssistenzT();
+  const { t } = useAssistenzT(n.lesesprache);
   const angaben = new Map((n.quellenAngaben ?? []).map((a) => [a.koId, a]));
   return (
     <ul
@@ -248,7 +252,12 @@ function QuellenZeile({
               ) : null}
             </div>
             {fassung && a?.originalstelle && (
-              <Originalbeleg koId={q} fassung={fassung} stelle={a.originalstelle} />
+              <Originalbeleg
+                koId={q}
+                fassung={fassung}
+                stelle={a.originalstelle}
+                sprache={n.lesesprache}
+              />
             )}
           </li>
         );
@@ -299,7 +308,7 @@ function NachrichtEcht({
   kompakt?: boolean;
 }): JSX.Element {
   // produkt:20261010:assistenz-name-avatar: `t` mit dem persönlichen Namen (`{{assistenz}}`).
-  const { t } = useAssistenzT();
+  const { t, i18n } = useAssistenzT(n.lesesprache);
   const klasse =
     n.wissensklasse && n.wissensklasse !== "gesichert" && n.wissensklasse in KNOWLEDGE_CLASS_META
       ? KNOWLEDGE_CLASS_META[n.wissensklasse as KnowledgeClass]
@@ -315,7 +324,7 @@ function NachrichtEcht({
   const nachrichtentext = wartetAufLesefassung
     ? ""
     : keineBelegteAntwort
-      ? t("klaragespraech.antwort.keine", { lng: n.lesesprache })
+      ? t("klaragespraech.antwort.keine", n.lesesprache ? { lng: n.lesesprache } : {})
       : (n.lesefassung?.text ?? n.text);
   // Der erste Absatz bleibt auch bei kurzen Antworten lesbar, wenn weitere Absätze folgen.
   const absatzende = kurz ? nachrichtentext.search(/\r?\n\s*\n/) : -1;
@@ -358,12 +367,16 @@ function NachrichtEcht({
       {istAntwort && (
         <div data-testid="klara-antworttext" className="text-[14px] leading-relaxed text-text">
           {wartetAufLesefassung && (
-            <output>{t("klaragespraech.lesefassungLaedt", { lng: n.lesesprache })}</output>
+            <output>
+              {t("klaragespraech.lesefassungLaedt", n.lesesprache ? { lng: n.lesesprache } : {})}
+            </output>
           )}
           {(n.lesefassung?.text === null ||
             (n.lesesprache && n.gespeichert === "nein" && n.quellen.length > 0)) && (
             <p className="mb-1 text-[12px] text-muted">
-              {t("klaragespraech.lesefehlt", { lng: n.lesesprache ?? n.lesefassung?.sprache })}
+              {t("klaragespraech.lesefehlt", {
+                lng: n.lesesprache ?? n.lesefassung?.sprache ?? i18n.language,
+              })}
             </p>
           )}
           {wartetAufLesefassung ? null : kurz && !keineBelegteAntwort ? (
@@ -385,6 +398,8 @@ function NachrichtEcht({
                 />
               </details>
             </>
+          ) : keineBelegteAntwort && n.themenquelle ? (
+            <Quellreichweite quelle={n.themenquelle} sprache={n.lesesprache} />
           ) : (
             <AnswerMarkdown className="[&>p:first-child]:font-semibold" text={nachrichtentext} />
           )}
@@ -393,6 +408,28 @@ function NachrichtEcht({
       {istAntwort && n.quellen.length > 0 ? (
         <QuellenZeile n={n} kompakt={kompakt} herkunft={herkunft} />
       ) : null}
+      {keineBelegteAntwort && n.lueckeId && (
+        <Link
+          to={`/luecke/${encodeURIComponent(n.lueckeId)}`}
+          className="mt-2 inline-block font-semibold text-brand-text hover:underline"
+        >
+          {t("ask.scopeFachperson", n.lesesprache ? { lng: n.lesesprache } : {})}
+        </Link>
+      )}
+      {istAntwort && n.pruefungUnvollstaendig && (
+        <details className="mt-2 text-xs text-muted">
+          <summary className="cursor-pointer">
+            {t("ask.scopePruefung", n.lesesprache ? { lng: n.lesesprache } : {})}
+          </summary>
+          <p>
+            {t("ask.checkCaveat.incomplete", {
+              ...(n.lesesprache ? { lng: n.lesesprache } : {}),
+              unproven: n.pruefungUnvollstaendig.anzahl,
+              total: n.pruefungUnvollstaendig.gesamt,
+            })}
+          </p>
+        </details>
+      )}
       <div
         className={`flex flex-wrap items-baseline gap-x-1.5 text-klein text-muted ${istAntwort ? "mt-3" : "mb-0.5"}`}
       >

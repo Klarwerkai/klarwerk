@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // @vitest-environment jsdom
 // ================================================================================================
 // JOB 2692 · D2 — DER CLIENT MUSS DIE KENNUNG MITSCHICKEN (Review-Befund 17, Korrektur zu D1)
@@ -17,7 +18,7 @@
 // Entwurf liegt. Der Spion am `confidential`-Argument des Reasoners zeigt, ob die gespeicherte Stufe
 // gilt. Kein Handwert dazwischen: die `draftId` stammt aus dem Entwurf, den der Server angelegt hat,
 // und reist über die Entwurfsliste in die Seite und von dort in den Aufruf.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderCapture } from "./render-capture";
 
 // Der Entwurfsbestand, den die Seite sieht — gefüllt mit dem Entwurf, den die ECHTE App angelegt hat.
 const db = vi.hoisted(() => ({
@@ -87,20 +88,9 @@ vi.mock("../../apps/web/src/api/endpoints", () => {
     },
   };
 });
-
-import {
-  QueryClient,
-  QueryClientProvider,
-} from "../../apps/web/node_modules/@tanstack/react-query";
-import { act, createElement } from "../../apps/web/node_modules/react";
+import { act } from "../../apps/web/node_modules/react";
 import { createRoot } from "../../apps/web/node_modules/react-dom/client";
-import { MemoryRouter, Route, Routes } from "../../apps/web/node_modules/react-router-dom";
-import { AuthProvider } from "../../apps/web/src/app/AuthContext";
-import { NavGuardProvider } from "../../apps/web/src/app/NavGuardContext";
-import { RoleProvider } from "../../apps/web/src/app/RoleContext";
-import { ToastProvider } from "../../apps/web/src/app/ToastContext";
 import i18n from "../../apps/web/src/i18n";
-import { CaptureArbeitsraum } from "../../apps/web/src/pages/Capture";
 import { buildApp, buildServices } from "../../services/app/src/build-app";
 import type { Confidentiality } from "../../services/knowledge-object";
 import { schreibeBeschreibung } from "./bildbeschreibung-naht";
@@ -154,45 +144,7 @@ async function mount(): Promise<void> {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  await act(async () => {
-    root.render(
-      createElement(
-        QueryClientProvider,
-        { client: qc },
-        createElement(
-          AuthProvider,
-          null,
-          createElement(
-            RoleProvider,
-            null,
-            createElement(
-              ToastProvider,
-              null,
-              createElement(
-                NavGuardProvider,
-                null,
-                createElement(
-                  MemoryRouter,
-                  { initialEntries: ["/erfassen"] },
-                  createElement(
-                    Routes,
-                    null,
-                    createElement(Route, {
-                      path: "/erfassen",
-                      element: createElement(CaptureArbeitsraum),
-                    }),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await flush();
-  });
-  await act(flush);
+  await renderCapture(root, flush);
 }
 
 function buttonByText(part: string): HTMLButtonElement {

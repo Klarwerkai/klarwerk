@@ -138,7 +138,22 @@ export function themenquelleBeiLuecke(
   frage: string,
   kandidaten: readonly KnowledgeRef[],
   fassungen: ReadonlyMap<string, number>,
-): { id: string; titel: string; fassung: number } | undefined {
+  hinweis?: { id: string; satz: string },
+): { id: string; titel: string; fassung: number; originalstelle?: string } | undefined {
+  if (hinweis) {
+    const ref = kandidaten.find((k) => k.id === hinweis.id);
+    const fassung = fassungen.get(hinweis.id);
+    if (
+      ref?.status === "validiert" &&
+      !ref.haltbarkeitAbgelaufen &&
+      fassung &&
+      hinweis.satz.trim() &&
+      hinweis.satz.length <= 600 &&
+      (ref.statement.includes(hinweis.satz) || ref.bodyText?.includes(hinweis.satz))
+    ) {
+      return { id: ref.id, titel: ref.title, fassung, originalstelle: hinweis.satz };
+    }
+  }
   const orte = suchStandorte(frage);
   const ort = orte[0];
   if (!ort || orte.length !== 1 || !gastnetzThema(frage)) return undefined;

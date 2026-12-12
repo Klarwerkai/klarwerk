@@ -1164,12 +1164,15 @@ export const endpoints = {
       thread?: readonly string[],
       fragekontext?: Fragekontext,
       signal?: AbortSignal,
+      // Antwort in Fragesprache: `locale` ist dann die Sprache der Frage (`spracheDerFrage`).
+      inFragesprache?: boolean,
     ) => {
       const body = {
         question,
         ...(locale ? { locale } : {}),
         ...(thread && thread.length > 0 ? { thread } : {}),
         ...(fragekontext ? { fragekontext } : {}),
+        ...(inFragesprache ? { antwortInFragesprache: true } : {}),
       };
       return signal
         ? api.postAbbrechbar<AskResponse>("/ask", body, signal)

@@ -26,7 +26,7 @@ const quelle = (
 const erhebe = (text: string) => erhebeRegistrierungen(DATEI, text);
 
 describe("Unabhaengige Erhebung · feste Tupelschleife", () => {
-  it("liest beliebige feste Tabellenpfade samt Datei, Zeile und Aufruf sowie beide echten Word-Seiten", () => {
+  it("liest beliebige feste Tabellenpfade samt Datei, Zeile und Aufruf sowie alle echten Word-Seiten", () => {
     for (const tabelle of [TABELLE, `${TABELLE} as const`]) {
       const fund = erhebe(quelle(tabelle));
       expect(fund.unlesbar).toEqual([]);
@@ -41,11 +41,14 @@ describe("Unabhaengige Erhebung · feste Tupelschleife", () => {
       );
     }
     const datei = "services/app/src/web-static.ts";
-    const echt = erhebeRegistrierungen(datei, readFileSync(join(REPO_WURZEL, datei), "utf8"));
+    const quelltext = readFileSync(join(REPO_WURZEL, datei), "utf8");
+    const echt = erhebeRegistrierungen(datei, quelltext);
     expect(echt.unlesbar).toEqual([]);
     const word = echt.registrierungen.filter((r) => r.pfad.startsWith("/word-addin/"));
     expect(word.map((r) => r.pfad)).toEqual([
       "/word-addin/taskpane.html",
+      "/word-addin/anmeldung.html",
+      "/word-addin/quellrueckkehr.html",
       "/word-addin/begleitung.html",
     ]);
     expect(
@@ -53,13 +56,15 @@ describe("Unabhaengige Erhebung · feste Tupelschleife", () => {
         (r) =>
           r.methode === "GET" &&
           r.datei === datei &&
-          r.zeile === 95 &&
+          quelltext.split("\n")[r.zeile - 1]?.trimStart().startsWith("app.get(pfad,") &&
           r.aufruf.startsWith("app.get(pfad,") &&
           schutzartVon(r.aufruf) === "public",
       ),
     ).toBe(true);
     expect(echt.registrierungen.map((r) => r.pfad)).toEqual([
       "/word-addin/taskpane.html",
+      "/word-addin/anmeldung.html",
+      "/word-addin/quellrueckkehr.html",
       "/word-addin/begleitung.html",
       "/office-addin/taskpane.html",
     ]);

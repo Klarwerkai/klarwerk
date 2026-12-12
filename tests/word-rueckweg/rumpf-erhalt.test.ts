@@ -18,11 +18,8 @@
 // in `web-einreichweg-mounted.test.tsx` als VORSCHAU zeichnet. Eine zweite Liste könnte auseinander
 // laufen, und genau dann wäre die Vorschau wieder ein Versprechen statt einer Auskunft.
 import { describe, expect, it } from "vitest";
-import { buildApp, buildServices } from "../../services/app/src/build-app";
 import { BESTAND_RUMPF, RUMPF_FAELLE, VORSCHLAG_RUMPF } from "./rumpf-faelle";
-
-type App = ReturnType<typeof buildApp>;
-type Kopf = Record<string, string>;
+import { type App, type Kopf, flaeche } from "./test-anmeldung";
 
 interface Vorschlag {
   id: string;
@@ -37,21 +34,6 @@ interface Stand {
   statement: string;
   bodyHtml?: string | null;
   proposals?: Vorschlag[];
-}
-
-async function flaeche(): Promise<{ app: App; admin: Kopf }> {
-  const app = buildApp(buildServices());
-  await app.inject({
-    method: "POST",
-    url: "/api/auth/register",
-    payload: { name: "Pedi", email: "pedi@klarwerk.test", password: "secret123" },
-  });
-  const login = await app.inject({
-    method: "POST",
-    url: "/api/auth/login",
-    payload: { email: "pedi@klarwerk.test", password: "secret123" },
-  });
-  return { app, admin: { authorization: `Bearer ${(login.json() as { token: string }).token}` } };
 }
 
 /** Ein zweites Konto über den Weg des Produkts — eine gesetzte Rolle im Speicher wäre kein Zustand. */

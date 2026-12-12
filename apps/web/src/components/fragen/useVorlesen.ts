@@ -18,7 +18,8 @@ import { cleanForSpeech, pickVoice, vorlesenMoeglich } from "../../lib/vorlesen"
 export interface Vorlesen {
   moeglich: boolean;
   liest: boolean;
-  umschalten: (text: string) => void;
+  /** `sprache`: die Sprache des Texts, wenn sie von der Oberfläche abweicht (Lesefassung). */
+  umschalten: (text: string, sprache?: string) => void;
   stoppen: () => void;
 }
 
@@ -49,7 +50,7 @@ export function useVorlesen(): Vorlesen {
 
   useEffect(() => () => stoppen(), [stoppen]);
 
-  const umschalten = (text: string): void => {
+  const umschalten = (text: string, textsprache?: string): void => {
     if (!moeglich) {
       return;
     }
@@ -57,7 +58,7 @@ export function useVorlesen(): Vorlesen {
       stoppen();
       return;
     }
-    const sprache = diktatSprache(i18n.language);
+    const sprache = diktatSprache(textsprache ?? i18n.language);
     const u = new SpeechSynthesisUtterance(antwortFuersVorlesen(text));
     u.lang = sprache;
     const stimme = pickVoice(sprache.slice(0, 2).toLowerCase());

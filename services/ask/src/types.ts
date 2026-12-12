@@ -506,6 +506,15 @@ export interface AnswerRecord {
   readonly owner?: AnswerOwner;
   /** `klaraLesefassungHash` der mit dieser Antwort herausgegebenen Lesefassung; nie ihr Text. */
   readonly lesefassungHash?: string;
+  /** Private navigation for a genuine gap. Only identifiers, offsets and digests, no question or quotation. */
+  readonly offeneFrage?: {
+    frageHash: string;
+    quelle?: {
+      id: string;
+      fassung: number;
+      auszug?: { feld: "statement" | "body"; start: number; laenge: number; hash: string };
+    };
+  };
 }
 
 /**

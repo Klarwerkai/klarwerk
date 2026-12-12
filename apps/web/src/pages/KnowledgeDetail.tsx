@@ -15,7 +15,7 @@ import { VorlagenHerkunft } from "../components/VorlagenHerkunft";
 import { ZitierteQuellansicht, ZurWordStelle } from "../components/ZitierteQuellansicht";
 import { BibliothekFlaeche } from "../components/bibliothek/BibliothekFlaeche";
 import { Card, SectionLabel } from "../components/ui";
-import { STELLE_PARAM, zitatAusFragment } from "../lib/belegstelle";
+import { STELLE_PARAM, belegstelleAusAdresse, zitatAusFragment } from "../lib/belegstelle";
 import { sprachcode, useFrischeLesevariante } from "../lib/lesevariante";
 import {
   ANKER_PARAM,
@@ -173,6 +173,29 @@ function Wissenseintrag(): JSX.Element {
       document.title = vorher;
     };
   }, [tabTitel]);
+
+  // Der Beleg einer stehenden Antwort nennt Passage und Fassung (`?stelle=…&fassung=…`). Wurde die
+  // Quelle seither neu freigegeben, öffnet er die zitierte gespeicherte Fassung mit ihrem damaligen
+  // Wortlaut — nicht den heutigen Inhalt. Entschieden wird hier, am frisch gelesenen Stand: die
+  // Antwort kann vor der neuen Freigabe gezeichnet worden sein. Dieselbe geprüfte Ansicht wie
+  // `ansicht=gespeichert` (Leserecht und Fassung prüft ihr Abruf).
+  const belegstelle = belegstelleAusAdresse(params);
+  if (
+    !gespeichert &&
+    belegstelle?.fassung &&
+    typeof aktuelleFassung === "number" &&
+    belegstelle.fassung < aktuelleFassung
+  ) {
+    return (
+      <ZitierteQuellansicht
+        koId={id}
+        fassung={belegstelle.fassung}
+        ankerId={null}
+        zitat={belegstelle.passage}
+        notizbezug={notizbezug}
+      />
+    );
+  }
 
   return (
     <div data-testid="page-wissen">

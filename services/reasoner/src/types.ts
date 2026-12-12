@@ -1,7 +1,7 @@
 // RT-001 (bens Sammel-Review 3): anbieterneutrale, strukturierte Fehlerklasse eines Judge-Versuchs
 // (nur Klasse + optionaler HTTP-Status — nie Rohmeldung/Secret/Provider-Detail) reist bis zum Runner.
 import type { AiGeneratedMark } from "../../model-runs";
-import type { QUELLWORTLAUTE, Quellabsatz } from "./quellwortlaute";
+import type { QUELLWORTLAUTE, Quellabsatz, THEMENSTELLE } from "./quellwortlaute";
 
 // AUFTRAG-mega4 Block D (bens Sammel-Review 4): „unknown" ist der ehrliche Rückfall für einen
 // uneingeordneten geworfenen Fehler. Er darf NICHT als „network" verkleidet werden — sonst meldet die
@@ -180,6 +180,7 @@ export interface AnswerResult {
    */
   lesefassung?: { sprache: ReasonerLocale; text: string };
   [QUELLWORTLAUTE]?: Quellabsatz[];
+  [THEMENSTELLE]?: { id: string; satz: string };
   /** Internal team-source comparison: a valid abstention or a completed passage search. */
   teamPruefstatus?: "offen" | "fundstellen" | "sachfrage";
   /** Lokalisierbarer erster Absatz einer belegten Dokumentprüfung. Quellzitate bleiben im Original. */

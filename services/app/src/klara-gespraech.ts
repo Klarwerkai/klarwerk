@@ -148,6 +148,11 @@ export interface KlaraQuellenAngabe {
 }
 
 export interface KlaraNachricht {
+  /** The gap ID is rechecked against the question and its current participants before display. */
+  readonly lueckeId?: string;
+  /** Read projection from the server-owned record only. */
+  readonly themenquelle?: { id: string; fassung: number; titel: string; originalstelle?: string };
+  readonly pruefungUnvollstaendig?: { anzahl: number; gesamt: number };
   readonly lesesprache?: "de" | "en" | "nl";
   /** Private reading view. Notes, receipts and checks always use the canonical text below. */
   readonly lesefassung?: { sprache: "de" | "en" | "nl"; text: string | null };
@@ -434,6 +439,7 @@ export class KlaraGespraechFehler extends Error {
 }
 
 export interface KlaraNachrichtEingabe {
+  lueckeId?: unknown;
   lesesprache?: unknown;
   modellLesetext?: unknown;
   von?: unknown;
@@ -868,6 +874,13 @@ export class KlaraGespraechDienst {
         text,
         objektbezug,
         antwortId,
+        ...(mitAntwort &&
+        !quellen.length &&
+        typeof eingabe.lueckeId === "string" &&
+        eingabe.lueckeId.length > 0 &&
+        eingabe.lueckeId.length <= 200
+          ? { lueckeId: eingabe.lueckeId }
+          : {}),
         quellen,
         ...(lesesprache ? { lesesprache } : {}),
         ...(lesefassung ? { lesefassung } : {}),

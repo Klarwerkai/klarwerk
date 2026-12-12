@@ -11,8 +11,11 @@ export function standortWoerter(text: string): string {
 
 const ortsname = /\p{Lu}[\p{Ll}\p{M}\d'-]+(?:[ \t]+\p{Lu}[\p{Ll}\p{M}\d'-]+){1,4}/u.source;
 const ortsverbindung = /\s+(?:und|and|en|sowie|versus|vs\.?|&)\s+/u;
+// After a German article the capitalised words are ordinary nouns of the sentence ("in der
+// Schleiferei Augenschutz erforderlich"), not one multi-word name; `ortsangabenBelegt` checks
+// such a place phrase against the original.
 const standortangabe = new RegExp(
-  `\\b(?:[Ss]tandort|[Ll]ocatie|[Ss]ite|[Aa]t|[Ii]n|[Bb]ij)\\s+(?:(?:the|de|het|der|dem)\\s+)?(${ortsname}(?:${ortsverbindung.source}${ortsname})*)`,
+  `\\b(?:[Ss]tandort|[Ll]ocatie|[Ss]ite|[Aa]t|[Ii]n|[Bb]ij)\\s+(?:(?:the|de|het)\\s+)?(${ortsname}(?:${ortsverbindung.source}${ortsname})*)`,
   "gu",
 );
 // English and Dutch capitalise names only. A single capitalised word after a word that

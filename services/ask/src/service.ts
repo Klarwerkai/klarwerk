@@ -33,6 +33,7 @@ import {
   type ReasonerLocale,
   type ReferenzRolle,
   type Relevanztext,
+  THEMENSTELLE,
   type TeamPruefauftrag,
   type ZuordnungsPaar,
   type ZweitmeinungErgebnis,
@@ -122,6 +123,7 @@ import {
   type AnswerEvidenceRef,
   type AnswerEvidenceSnapshot,
   type AnswerNullReason,
+  type AnswerRecord,
   type AskCaller,
   AskError,
   type Gap,
@@ -850,7 +852,7 @@ export interface AskAntwortZuschnitt {
  */
 export interface AskPruefrahmen {
   /** A released topic match which does not establish an answer to this specific question. */
-  themenquelle?: { id: string; titel: string; fassung: number };
+  themenquelle?: { id: string; titel: string; fassung: number; originalstelle?: string };
   /** Wogegen gesucht wurde: nur validiertes Wissen, oder jedes nicht vertrauliche. */
   umfang: "validiert" | "nicht_vertraulich";
   /** Wie viele passende Einträge (alle Fragebegriffe gedeckt) dem Antwortweg vorlagen. */
@@ -1946,7 +1948,12 @@ export class AskService {
     );
     this.vorgelegteQuellstaende.set(result, staende);
     if (!result.answered && bedeutungPruefen && !opts?.zweitmeinung) {
-      const themenquelle = themenquelleBeiLuecke(frageImZusammenhang, candidates, staende);
+      const themenquelle = themenquelleBeiLuecke(
+        frageImZusammenhang,
+        candidates,
+        staende,
+        rawResult[THEMENSTELLE],
+      );
       if (themenquelle) pruefrahmen.themenquelle = themenquelle;
     }
     const quellenStand: Record<string, number> = {};
@@ -2025,6 +2032,43 @@ export class AskService {
     // Identitaet, und keiner kann sie stillschweigend verlieren.
     // D5: nach dem Warten auf die Volltext-Blicke oben — vor dem Beleg, der die Antwort ablegt.
     this.pruefeKiSperre("ergebnis", kiBeginn);
+    const themenbezug = pruefrahmen.themenquelle;
+    const themenKo = themenbezug && prefiltered.find((ko) => ko.id === themenbezug.id);
+    const original = themenbezug?.originalstelle;
+    const feld =
+      original && themenKo?.statement.includes(original)
+        ? ("statement" as const)
+        : ("body" as const);
+    const text =
+      themenKo &&
+      (feld === "statement"
+        ? themenKo.statement
+        : visibleTextFromBodyHtml(themenKo.bodyHtml ?? ""));
+    const start = original && text ? text.indexOf(original) : -1;
+    const offeneFrage: AnswerRecord["offeneFrage"] =
+      !result.answered && aufrufer.kind === "user" && opts?.gapPolicy !== "count_only"
+        ? {
+            frageHash: modelAnswerTextHash(gapCompareKey(frageImZusammenhang)),
+            ...(themenbezug && themenKo
+              ? {
+                  quelle: {
+                    id: themenKo.id,
+                    fassung: themenbezug.fassung,
+                    ...(original && start >= 0
+                      ? {
+                          auszug: {
+                            feld,
+                            start,
+                            laenge: original.length,
+                            hash: modelAnswerTextHash(original),
+                          },
+                        }
+                      : {}),
+                  },
+                }
+              : {}),
+          }
+        : undefined;
     const answerId = await this.schreibeAntwortbeleg(
       result,
       prefiltered,
@@ -2035,6 +2079,7 @@ export class AskService {
       lesefassung && result.answer !== null
         ? klaraLesefassungHash(result.answer, lesefassung.sprache, lesefassung.text)
         : undefined,
+      offeneFrage,
     );
     // REF-01: die Aussage-zu-Passagen-Bindung. Grundlage ist der VOLLSTÄNDIG AUSGELIEFERTE Text —
     // samt der Wörterbucherklärungen des Zuschnitts. Sie sind Teil der Antwort; was keine Fundstelle
@@ -2548,6 +2593,7 @@ export class AskService {
     modelllauf: string | undefined,
     antwortRolle: ReferenzRolle | undefined,
     lesefassungHash?: string,
+    offeneFrage?: AnswerRecord["offeneFrage"],
   ): Promise<string | null> {
     const repo = this.answerSnapshots;
     if (!repo) {
@@ -2703,6 +2749,7 @@ export class AskService {
         // nichts mehr — sie schreibt nieder.
         owner: aufrufer,
         ...(lesefassungHash ? { lesefassungHash } : {}),
+        ...(offeneFrage ? { offeneFrage } : {}),
       });
       // D5 (Runde 3, Bens Befund): zwischen den beiden Schreibaufrufen liegt ein Warten. Wurde
       // inzwischen abgeschaltet, wird der Beleg nicht fortgeschrieben.
@@ -3894,6 +3941,17 @@ export class AskService {
       gelernt,
       sichtbar,
     });
+  }
+
+  /** The conversation may link only the matching open case of this same question and account. */
+  async eigeneOffeneFrage(id: string, konto: string, frageHash: string): Promise<boolean> {
+    const gap = await this.gaps.findById(id);
+    return (
+      !!gap &&
+      gap.status === "offen" &&
+      istFragender(gap, konto) &&
+      modelAnswerTextHash(gap.compareKey ?? gapCompareKey(gap.question)) === frageHash
+    );
   }
 
   /** Der Eintrag einer fachlich gelösten gleichen Frage — wenn er HEUTE für diesen Betrachter trägt. */

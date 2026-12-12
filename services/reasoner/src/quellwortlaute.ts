@@ -6,6 +6,8 @@ export interface Quellabsatz {
 // Der HTTP-Weg liefert die geprüfte Zuordnung als `absaetze` aus. Das Symbol erhält die
 // Bindung bei Objektkopien auf dem Dienstweg, ohne einen zweiten Antworttext in JSON abzulegen.
 export const QUELLWORTLAUTE = Symbol("Quellwortlaute");
+// A reading suggestion for an unanswered question. It is not a citation or an answer.
+export const THEMENSTELLE = Symbol("Themenstelle");
 
 export function formatiereQuellwortlaute(
   stimmen: readonly { ref: { id: string; title: string }; text: string }[],

@@ -25,11 +25,9 @@
 //
 // GEMESSEN WIRD AN DER ECHTEN ROUTE: echtes Login, echte Rollen über `POST /api/users`, echter PUT.
 import { describe, expect, it } from "vitest";
-import { buildApp, buildServices } from "../../services/app/src/build-app";
+import { type App, type Kopf, flaeche } from "./test-anmeldung";
 
-type App = ReturnType<typeof buildApp>;
 type Antwort = Awaited<ReturnType<App["inject"]>>;
-type Kopf = Record<string, string>;
 
 interface Vorschlag {
   id: string;
@@ -42,21 +40,6 @@ interface Vorschlag {
   decidedAt?: string;
   resultVersion?: number;
   note?: string;
-}
-
-async function flaeche(): Promise<{ app: App; admin: Kopf }> {
-  const app = buildApp(buildServices());
-  await app.inject({
-    method: "POST",
-    url: "/api/auth/register",
-    payload: { name: "Pedi", email: "pedi@klarwerk.test", password: "secret123" },
-  });
-  const login = await app.inject({
-    method: "POST",
-    url: "/api/auth/login",
-    payload: { email: "pedi@klarwerk.test", password: "secret123" },
-  });
-  return { app, admin: { authorization: `Bearer ${(login.json() as { token: string }).token}` } };
 }
 
 /**

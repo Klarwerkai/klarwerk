@@ -43,6 +43,11 @@ import { bindeAnbieter, bindeZustimmung, imBindungsrahmen } from "../../../reaso
 import { type AbsatzBeleg, absatzBelege } from "../absatz-belege";
 import { authorizesAsk } from "../addon-principal";
 import { addonRateLimit } from "../addon-rate-limit";
+import {
+  type GebundeneLesefassung,
+  antwortLesefassung,
+  lesefassungDerAntwort,
+} from "../antwort-lesefassung";
 import { artikelLinks } from "../artikel-links";
 import { KI_ABGESCHALTET_MELDUNG } from "../betriebsantworten";
 import { schalterAn } from "../feature-flags";
@@ -250,6 +255,10 @@ const klaraExecuteBodySchema = {
     // Dokumenttext (Bens Befund B1, Runde 2: ältere Fenster melden nichts). Begründung an
     // `frageAusDokument`.
     questionSource: { type: "string" },
+    // Antwort in Fragesprache: `locale` ist dann die Sprache der Frage, und neben dem Original
+    // reist die gebundene Lesefassung. Öffnet nichts: Enge, Einwilligung und Dokumenttextschutz
+    // entscheiden unverändert, ob überhaupt ein Modell oder der lokale Lesedienst arbeitet.
+    antwortInFragesprache: { type: "boolean" },
   },
 } as const;
 
@@ -347,6 +356,8 @@ export interface AskRouteDeps {
    * die Verfügbarkeit unbekannt.
    */
   fachzustaendigkeit?: ((personId: string) => Promise<boolean | null>) | undefined;
+  /** Der lokale Lesedienst für die Antwort in Fragesprache; ohne Angabe `antwortLesefassung`. */
+  leseantwort?: typeof antwortLesefassung | undefined;
 }
 
 /**
@@ -1078,6 +1089,12 @@ export async function antwortLauf(
     readonly bereich?: Sichtbarkeitsfilter;
     /** REF-04 (K1/K6): welcher Zugang — fürs Prüfprotokoll. Ohne Angabe der allgemeine Frageweg. */
     readonly antwortweg?: "frage" | "klara";
+    /**
+     * Antwort in Fragesprache: `locale` ist die Sprache der Frage. Neben der unveränderten
+     * Originalantwort reist ihre Lesefassung (`result.lesefassung`), Absatz für Absatz an dieselben
+     * Quellen gebunden. Beleg, Fassung, Prüfstatus und Antwortbeleg bleiben am Original.
+     */
+    readonly inFragesprache?: boolean;
   },
 ): Promise<void> {
   const ask = deps.ask;
@@ -1113,6 +1130,7 @@ export async function antwortLauf(
       zweite: ReturnType<typeof referenzSichtFuerFragende> | null;
     };
   } = {};
+  let lesefassung: GebundeneLesefassung | undefined;
   // Die Sicht folgt dem Anmeldeweg dieser Anfrage — der Add-on-Principal hat keinen
   // `SessionUser` und bekommt die enge Sicht (Begründung an `belastbarkeitsSicht`).
   const sicht = belastbarkeitsSicht(
@@ -1224,6 +1242,35 @@ export async function antwortLauf(
       }
       pruefen();
     }
+    // Antwort in Fragesprache. Hat das Modell die gewählten Originalsätze nicht selbst
+    // wiedergegeben, liest der lokale Lesedienst die fertige Antwort — nur wo dieser Weg ein
+    // Modell überhaupt zulässt (nie in der Enge `retrievalOnly`, nie bei vertraulichem
+    // Dokumenttext). Er verlässt den Server nicht und sieht nur den Antworttext, nie die Frage.
+    // Was als Lesefassung hinausgeht, ist Absatz für Absatz an die Belege des Originals gebunden
+    // und nicht erkennbar in einer anderen Sprache geschrieben — auch nicht das Original noch
+    // einmal. Sonst sagt `text: null`, dass sie fehlt. Die Dokumentbeurteilung bleibt unberührt.
+    const original = out.result.answer;
+    const roh = out.result.lesefassung;
+    if (
+      lauf.inFragesprache &&
+      out.result.answered &&
+      original &&
+      out.result.citedSources.length > 0 &&
+      !out.result.dokumentUrteil
+    ) {
+      const leser = deps.leseantwort ?? antwortLesefassung;
+      const lokalErlaubt =
+        optionen?.retrievalOnly !== true && optionen?.dokumenttextVertraulich !== true;
+      lesefassung =
+        (await lesefassungDerAntwort({
+          original,
+          absaetze: zuschnittBelege(absatzBelege(out.result), out.antwortZuschnitt, out.result),
+          sprache: lauf.locale,
+          modell: roh?.text,
+          ...(lokalErlaubt ? { lokal: () => leser(original, lauf.locale) } : {}),
+        })) ?? (roh?.text === original ? roh : undefined);
+      pruefen();
+    }
   } catch (fehler) {
     // D5: beide Zugänge laufen hier durch — die Abschaltauskunft ist überall dieselbe.
     if (kiAbgeschaltetSenden(reply, fehler, lauf.locale)) {
@@ -1236,6 +1283,9 @@ export async function antwortLauf(
   // Abschnitte, die der Zuschnitt wörtlich aus einer tragenden Quelle angehängt hat, tragen diese
   // Quelle ausdrücklich.
   const absaetze = zuschnittBelege(absatzBelege(out.result), out.antwortZuschnitt, out.result);
+  // Mit der Bitte um die Fragesprache ersetzt die geprüfte Lesefassung, was das Modell mitgab;
+  // eine ungebundene Rohfassung reist nie mit. Ohne die Bitte bleibt das Ergebnis, wie es ist.
+  const lesefassungFeld = lauf.inFragesprache ? { lesefassung } : {};
   // REF-01: der Add-on-Schlüssel hat kein allgemeines Leserecht (mega77) — er bekommt die
   // Aussagebindung nur auf den Kernaussagen, die er als Antwort ohnehin erhält; Volltext- und
   // Belegstellenauszüge bleiben dem Sitzungsweg vorbehalten (`aufKernaussagenBeschraenkt`).
@@ -1359,7 +1409,7 @@ export async function antwortLauf(
   reply.code(200).send({
     ...out,
     ...aussagenFeld,
-    result: { ...out.result, evidence, belastbarkeit },
+    result: { ...out.result, ...lesefassungFeld, evidence, belastbarkeit },
     ...(absaetze ? { absaetze } : {}),
     ...referenzFeld,
     ...(lauf.beilage ? lauf.beilage(out) : {}),
@@ -1593,6 +1643,7 @@ export function askRoutes(deps: AskRouteDeps, guards: Guards): FastifyPluginAsyn
             ...(zusatz ? { zusatz } : {}),
             ...(beilage ? { beilage } : {}),
             ...(bereich ? { bereich } : {}),
+            ...(request.body.antwortInFragesprache === true ? { inFragesprache: true } : {}),
             // R-0346: hier kommt eine Klara-Bindung nur noch mit einem Dienst-Schlüssel an (R-0688,
             // Abweisung oben); dann gilt wie bisher der Anlass `dokument`.
             anlass: klaraBindungVorhanden(request.headers) ? "dokument" : "frage",
@@ -2475,6 +2526,7 @@ export function klaraAusfuehrungRoutes(
         selection?: string;
         selectionConfidentiality?: string;
         questionSource?: string;
+        antwortInFragesprache?: boolean;
       };
     }>(
       "/api/klara/sessions/:sessionId/execute",
@@ -2548,6 +2600,7 @@ export function klaraAusfuehrungRoutes(
         // bestandener Dokumenttext-Prüfung. An diesem Zugang ist die Bindung immer da: getippt ist
         // nur, was das Fenster ausdrücklich als `manual` meldet.
         const frageIstDokument = frageAusDokument(request.body.questionSource, true);
+        const inFragesprache = request.body.antwortInFragesprache === true;
         const freigegeben =
           (await ka4Freigabe(deps.klaraSessions, bindungsKopf, user.id, request.log)) &&
           (!frageIstDokument ||
@@ -2597,6 +2650,7 @@ export function klaraAusfuehrungRoutes(
             actorId,
             ...(opts ? { opts } : {}),
             ...(zusatz ? { zusatz } : {}),
+            ...(inFragesprache ? { inFragesprache } : {}),
             // REF-04 (K6): der Zugang im Prüfprotokoll.
             antwortweg: "klara",
             // R-0346: Klaras Zugang ist immer an ein Word-Dokument gebunden.
@@ -2610,7 +2664,12 @@ export function klaraAusfuehrungRoutes(
           // R-0278 (Nacharbeit 3, ben; aus main integriert): die Einwilligung öffnet das MODELL,
           // nicht den Prüfstand — `validatedOnly` bleibt, Ungeprüftes wird auf keinem Weg
           // Antwortgrundlage.
-          await answer(user.id, { validatedOnly: true });
+          // Mit dem Opt-in des Fensters gibt derselbe Modellaufruf die gewählten Originalsätze
+          // zusätzlich in der Fragesprache wieder (wie an der Fragenseite).
+          await answer(user.id, {
+            validatedOnly: true,
+            ...(inFragesprache ? { titelfrageMitModell: true } : {}),
+          });
           return;
         }
         // JOB 1591 D1 (W5): ohne Freigabe die unveränderte Enge — validiert, ohne Modell; dazu

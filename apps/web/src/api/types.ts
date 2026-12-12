@@ -2547,7 +2547,13 @@ export type KiErsatzGrund =
 export interface AnswerResult {
   answered: boolean;
   answer: string | null;
-  lesefassung?: { sprache: "de" | "en" | "nl"; text: string };
+  // Antwort in Fragesprache: die Lesefassung neben dem unveränderten Original (`answer`).
+  // `absaetze` bindet sie Absatz für Absatz an dieselben Quellen; `text: null` heißt, dass für
+  // eine anderssprachige Antwort gerade keine Lesefassung verfügbar ist.
+  lesefassung?: { sprache: "de" | "en" | "nl"; text: string | null; absaetze?: AbsatzBeleg[] };
+  // Nur an der Fragenseite, beim Eintreffen gesetzt: die Sprache, in der gefragt wurde. Sie
+  // bleibt an der stehenden Antwort (auch nach Wiederaufnahme), unabhängig von der Oberfläche.
+  fragesprache?: "de" | "en" | "nl";
   dokumentUrteil?: {
     art: "bestaetigt" | "widersprochen";
     texte: Record<"de" | "en" | "nl", string>;
@@ -2746,7 +2752,7 @@ export interface AntwortZuschnitt {
 
 // R-0284: wogegen geprüft wurde (Spiegel von `AskPruefrahmen`, services/ask/src/service.ts).
 export interface AskPruefrahmen {
-  themenquelle?: { id: string; titel: string; fassung: number };
+  themenquelle?: { id: string; titel: string; fassung: number; originalstelle?: string };
   umfang: "validiert" | "nicht_vertraulich";
   verglichen: number;
   hoechstens: number;

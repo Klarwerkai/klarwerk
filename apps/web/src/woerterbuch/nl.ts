@@ -2346,6 +2346,13 @@ const nl: typeof de = {
   "ask.noBasisTitle": "Geen betrouwbare basis.",
   "ask.themenquelle": "Goedgekeurde bron over dit onderwerp",
   "ask.offeneQuellenfrage": "Voor deze vraag ontbreekt nog een onderbouwing.",
+  "ask.scopeSuchumfang": "Zoekbereik",
+  "ask.pruefrahmen.einEintrag": "Binnen {{umfang}} is één passend artikel gecontroleerd. Het beantwoordt deze vraag niet.",
+  "ask.scopeRegel": "Wat de bron bevestigt",
+  "ask.scopeOffen": "Of de regel ook geldt in de situatie waarnaar je vraagt, is nog onzeker.",
+  "ask.scopeOriginal": "Oorspronkelijke passage openen",
+  "ask.scopeFachperson": "Vraag een deskundige",
+  "ask.scopePruefung": "De controle op tegenstrijdigheden en duplicaten is onvolledig",
   "ask.noBasisBody":
     "Geen enkele bron past nauw genoeg bij deze vraag. In plaats van een verzonnen antwoord is er een kennishiaat aangemaakt. Beide zijn mogelijk: de kennis ontbreekt nog — of ze staat onder andere begrippen in de basis.",
   "ask.gap.rescueTitle": "Kennishiaat redden",

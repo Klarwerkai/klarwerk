@@ -332,7 +332,10 @@ function VorgangInhalt({ vorgang }: { vorgang: GapVorgang }): JSX.Element {
         </form>
       ) : null}
 
-      {offen && fragend && vorgang.naechsterSchritt === "zustaendigkeit_uebergeben" ? (
+      {offen &&
+      fragend &&
+      (vorgang.phase === "ohne_zustaendigkeit" ||
+        vorgang.phase === "zustaendigkeit_nicht_verfuegbar") ? (
         <div className="space-y-1">
           <select
             value=""

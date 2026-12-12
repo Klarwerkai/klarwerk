@@ -2064,7 +2064,7 @@ export const klarwerk: Redaktionseintrag[] = [
   {
     id: "092",
     group: "wissen-pflegen-und-nutzen",
-    platforms: ["klarwerk"],
+    platforms: ["klarwerk", "office", "app"],
     status: "poc",
     title: {
       de: "Wissenslücken erfassen",
@@ -2072,15 +2072,16 @@ export const klarwerk: Redaktionseintrag[] = [
       nl: "Kennishiaten vastleggen",
     },
     description: {
-      de: "Fehlende Antworten, Belege und Zuständigkeiten als echte Lücken führen.",
-      en: "Track unanswered questions, missing evidence and missing ownership as gaps.",
-      nl: "Leg onbeantwoorde vragen, ontbrekende onderbouwing en ontbrekend eigenaarschap als hiaten vast.",
+      de: "Bei einer offenen Ausnahme siehst du, was die Quelle abdeckt. Öffne die Originalstelle oder gib die offene Frage an eine Fachperson.",
+      en: "For an unresolved exception, see what the source covers. Open the original passage or take the remaining question to a specialist.",
+      nl: "Bekijk bij een onbeantwoorde uitzondering wat de bron dekt. Open de oorspronkelijke passage of leg de open vraag aan een deskundige voor.",
     },
     ablauf: "a92",
     belege: [
       ["register", "#092 · 19.10.2026"],
       ["appendix", "19.10.2026 · 10"],
       ["oldrelease", "1.0.0-beta.1.864"],
+      ["delivery", ".1186 · Ask, Klara, Word"],
     ],
   },
   {
@@ -2196,7 +2197,7 @@ export const klarwerk: Redaktionseintrag[] = [
   {
     id: "098",
     group: "wissen-pflegen-und-nutzen",
-    platforms: ["klarwerk"],
+    platforms: ["klarwerk", "office"],
     status: "poc",
     title: {
       de: "Änderungsfolgen sichtbar machen",
@@ -2204,21 +2205,22 @@ export const klarwerk: Redaktionseintrag[] = [
       nl: "De gevolgen van een bronwijziging volgen",
     },
     description: {
-      de: "Betroffene Aussagen, Anleitungen und Verwendungen einer Quellenänderung erklären.",
-      en: "Identify the statements, instructions and uses affected by a change in the original source.",
-      nl: "Vind uitspraken, instructies en toepassingen die geraakt worden door een wijziging in de oorspronkelijke bron.",
+      de: "Erkenne betroffene Aussagen und Anleitungen. Bei der Freigabe einer Quelle zeigt Klarwerk auch die verknüpfte Word-Checkliste.",
+      en: "Trace affected claims and instructions. When reviewing a source, see the Word checklist linked to that passage.",
+      nl: "Bekijk betrokken uitspraken en instructies. Bij de bronbeoordeling zie je ook de Word-checklist die aan de passage is gekoppeld.",
     },
     ablauf: "a98",
     belege: [
       ["register", "#098 · 19.10.2026"],
       ["appendix", "19.10.2026 · 10"],
       ["oldrelease", "1.0.0-beta.1.886"],
+      ["delivery", ".1186 · Klarwerk / Word"],
     ],
   },
   {
     id: "099",
     group: "wissen-pflegen-und-nutzen",
-    platforms: ["klarwerk"],
+    platforms: ["klarwerk", "office"],
     status: "poc",
     title: {
       de: "Neue Quelle bewusst übernehmen",
@@ -2226,15 +2228,16 @@ export const klarwerk: Redaktionseintrag[] = [
       nl: "Een gewijzigde bron overnemen",
     },
     description: {
-      de: "Abweichungen prüfen und eine Anleitung kontrolliert als neue Fassung aktualisieren.",
-      en: "Review the differences and deliberately update the instruction as a new edition.",
-      nl: "Beoordeel de verschillen en werk de instructie bewust bij als nieuwe versie.",
+      de: "Prüfe die neue Fassung einer Anleitung. In Word kannst du den verknüpften Schritt zeigen, Alt und Neu vergleichen und die Änderung übernehmen.",
+      en: "Review the revised instruction. In Word, locate the linked step, compare it with the approved change and apply the update.",
+      nl: "Beoordeel de herziene instructie. Toon in Word de gekoppelde stap, vergelijk oud en nieuw en neem de goedgekeurde wijziging over.",
     },
     ablauf: "a98",
     belege: [
       ["register", "#099 · 19.10.2026"],
       ["appendix", "19.10.2026 · 10"],
       ["oldrelease", "1.0.0-beta.1.680"],
+      ["delivery", ".1186 · Word / Klarwerk"],
     ],
   },
   {
@@ -5168,24 +5171,30 @@ export const klarwerk: Redaktionseintrag[] = [
   {
     id: "229",
     group: "bedienung-und-zugang",
-    platforms: ["klarwerk"],
-    status: "contract",
+    platforms: ["klarwerk", "office", "app"],
+    status: "poc",
     title: {
       de: "Sprachübergreifende Antworten",
       en: "Answer across languages",
       nl: "Over talen heen antwoorden",
     },
     description: {
-      de: "Antwortsprache und Suche über verschiedene Inhaltssprachen hinweg abstimmen.",
-      en: "Coordinate the answer language with retrieval from source material written in other languages.",
-      nl: "Stem de antwoordtaal af op het zoeken in bronmateriaal in andere talen.",
+      de: "Stelle deine Frage auf Deutsch, Englisch oder Niederländisch. Öffne die Quelle, um den Wortlaut in der belegten Fassung zu lesen.",
+      en: "Ask in German, English or Dutch. Open the source to read the original wording in the cited version.",
+      nl: "Stel je vraag in het Duits, Engels of Nederlands. Open de bron om de oorspronkelijke tekst in de aangehaalde versie te lezen.",
     },
     ablauf: "a228",
     belege: [
       ["register", "#229 · 19.10.2026"],
       ["appendix", "19.10.2026 · 19"],
       ["contract", "aufnahme:20260922:gesamt-antwort-sprache · .984 · 11.11.2026"],
+      ["delivery", ".1185–.1186 · Ask, Klara 365 Word, Klara-App"],
     ],
+    scope: {
+      de: "Ask Klarwerk, Klara in Word und die Klara-App können belegte Antworten in der Sprache der Frage anzeigen. Für mehrdeutige kurze Fragen gilt die Sprache der Oberfläche. Der Quellenlink führt zur Originalstelle.",
+      en: "Ask Klarwerk, Klara in Word and the Klara app can display a sourced answer in the language of the question. Short, ambiguous questions use the interface language. The citation opens the original passage.",
+      nl: "Ask Klarwerk, Klara in Word en de Klara-app kunnen een onderbouwd antwoord tonen in de taal van de vraag. Bij korte, onduidelijke vragen geldt de interfacetaal. De bronverwijzing opent de oorspronkelijke passage.",
+    },
     oktober: "commissioned",
   },
   {

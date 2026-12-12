@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // @vitest-environment jsdom
 // ================================================================================================
 // AUFTRAG-mega39 BLOCK C — NACH EINEM FEHLER DARF KEINE FREMDE ANTWORT STEHEN BLEIBEN.
@@ -16,7 +17,7 @@
 // Der vorhandene mega38-Test prüft nur den LEEREN Erstzustand (erste Frage → Fehler → nichts stand
 // vorher da). Dieser hier fährt die echte Folge:
 //     Antwort 1 erfolgreich  →  Frage 2  →  Fehler
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { flush, mountAsk } from "./mount-ask";
 
 // Jeder Ask-Aufruf bekommt seinen EIGENEN offenen Vertrag — so lässt sich der erste auflösen und
 // der zweite gezielt abweisen.
@@ -55,17 +56,8 @@ vi.mock("../../apps/web/src/api/endpoints", () => ({
     },
   },
 }));
-
-import {
-  QueryClient,
-  QueryClientProvider,
-} from "../../apps/web/node_modules/@tanstack/react-query";
-import { act, createElement } from "../../apps/web/node_modules/react";
-import { createRoot } from "../../apps/web/node_modules/react-dom/client";
-import { MemoryRouter } from "../../apps/web/node_modules/react-router-dom";
-import { ToastProvider } from "../../apps/web/src/app/ToastContext";
+import { act } from "../../apps/web/node_modules/react";
 import i18n from "../../apps/web/src/i18n";
-import { Ask } from "../../apps/web/src/pages/Ask";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -89,43 +81,6 @@ const ANTWORT_1 = {
 
 const FRAGE_1 = "Wie oft wird Ventil V4 geprüft?";
 const FRAGE_2 = "Welcher Druck gilt für Leitung L7?";
-
-const flush = async (): Promise<void> => {
-  for (let i = 0; i < 20; i++) {
-    await new Promise((r) => setTimeout(r, 0));
-  }
-};
-
-async function mountAsk(): Promise<{ container: HTMLElement; unmount: () => void }> {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  const root = createRoot(container);
-  await act(async () => {
-    root.render(
-      createElement(
-        QueryClientProvider,
-        { client },
-        createElement(
-          MemoryRouter,
-          { initialEntries: ["/fragen"] },
-          createElement(ToastProvider, null, createElement(Ask)),
-        ),
-      ),
-    );
-    await flush();
-  });
-  await act(flush);
-  return {
-    container,
-    unmount: () => {
-      act(() => root.unmount());
-      container.remove();
-    },
-  };
-}
 
 async function frageAbsenden(container: HTMLElement, frage: string): Promise<void> {
   const feld = container.querySelector("input");

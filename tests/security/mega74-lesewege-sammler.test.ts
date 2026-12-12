@@ -258,6 +258,40 @@ function ergebnisMitQuellen(
 }
 
 const REGISTER: Record<string, Eintrag> = {
+  "POST /api/office/word-quellenbindungen": {
+    urteil: "EIGENER_BESTAND",
+    grund:
+      "Die Antwort quittiert nur IDs und Fassung der selbst angelegten Bindung. Der Dienst prüft Leserecht und Belegstelle an der freigegebenen Quelle.",
+  },
+  "GET /api/office/word-quellenbindungen/:documentId": {
+    urteil: "DIENST_FILTERT",
+    kette: [
+      { datei: "services/app/src/routes/word-quellenbindung-routes.ts", funktion: "published" },
+      { datei: "services/app/src/routes/word-quellenbindung-routes.ts", funktion: "permitted" },
+    ],
+    entscheidung: "darfSehen",
+    grund:
+      "Die Route liest nur eigene Dokumentbindungen. Lebende Fassung und historischer Beleg benötigen die heutigen Gruppen- und Objektleserechte.",
+  },
+  "POST /api/office/word-quellenbindungen/:documentId/:stepId/uebernehmen": {
+    urteil: "EIGENER_BESTAND",
+    grund:
+      "Die Quittung enthält IDs und Fassung der eigenen Bindung nach erneuter Prüfung der Quelle, beider Fassungen und des bestätigten Textwechsels.",
+  },
+  "GET /api/kos/:id/word-checklisten": {
+    urteil: "DIENST_FILTERT",
+    kette: [
+      { datei: "services/app/src/routes/word-quellenbindung-routes.ts", funktion: "permitted" },
+    ],
+    entscheidung: "darfSehen",
+    grund:
+      "Der Prüfer braucht Quellenrecht und den Freigabeweg des Space. Private Verwendungen zeigen nur ihre Quellpassage; nur ausdrücklich geteilte Dokumentbezeichnungen sind für andere sichtbar.",
+  },
+  "POST /api/kos/:id/word-checklisten": {
+    urteil: "KEIN_KO_INHALT",
+    grund:
+      "Die Antwort enthält nur die Revision des Prüferentscheids. Der gebundene Quelltext wird innerhalb der Route gegen alte und neue Fassung sowie den Prüferkreis geprüft.",
+  },
   "GET /api/teamworkflows/wissenspruefungen": ergebnisMitQuellen("pruefliste"),
   "GET /api/teamworkflows/:id/laeufe/:laufId/ergebnisse/:ergebnisId/wissensvorschlag":
     ergebnisMitQuellen("lesen"),
@@ -3003,6 +3037,16 @@ const REGISTER: Record<string, Eintrag> = {
   },
   // R-1175 (R1/R2): die gestempelte Seite des Klara-Aufgabenfensters (web-static.ts, JOB 1077).
   // Liest eine Datei aus dem Build und ersetzt nur den Fassungsplatzhalter.
+  "GET /word-addin/anmeldung.html": {
+    urteil: "KEIN_KO_INHALT",
+    grund:
+      "web-static.ts liest und stempelt nur anmeldung.html aus der festen Dateiliste. Die Antwort zeigt die Office-Anmeldeoberfläche und enthält keine Wissensobjekte oder Anmeldedaten.",
+  },
+  "GET /word-addin/quellrueckkehr.html": {
+    urteil: "KEIN_KO_INHALT",
+    grund:
+      "web-static.ts sendet nur die statische Rückkehrseite. Die anschließende Navigation zur Quelle prüft die Anmeldung am eigentlichen Leseweg.",
+  },
   "GET /word-addin/taskpane.html": {
     urteil: "KEIN_KO_INHALT",
     grund: "statische Seite aus dem Build mit Fassungsstempel (web-static.ts), kein Bestand.",
@@ -6417,7 +6461,7 @@ describe("A5 G15 · vorhandener gemeinsamer Pfadleser", () => {
     expect(vertrag(leserecht)).not.toEqual(signatur);
   });
 
-  it("bindet fuenf echte Aufrufstellen an dreizehn ganze Funds und bewahrt Legacy sowie failclosed Grenzen", () => {
+  it("bindet fuenf echte Aufrufstellen an fuenfzehn ganze Funds und bewahrt Legacy sowie failclosed Grenzen", () => {
     const bild = (fund: Fund) => ({
       ...fund,
       ausgefuehrteAufrufe: fund.ausgefuehrteAufrufe?.map((c) => c.getText(c.getSourceFile())),
@@ -6534,7 +6578,12 @@ describe("A5 G15 · vorhandener gemeinsamer Pfadleser", () => {
         methode: "GET",
         aufruf:
           'app.get(pfad, async (_request, reply) => {\n      let roh: string;\n      try {\n        roh = await readFile(join(dist, "word-addin", datei), "utf8");\n      } catch {\n        // LAUT scheitern, nie still als SPA-HTML: ein fehlendes Add-in im Build ist ein Defekt,\n        // kein Navigationspfad (dieselbe Entscheidung wie bei den Assets unten).\n        reply.code(404).type("text/plain").send("Not Found");\n        return;\n      }\n      const koerper = stempleFassung(roh, version);\n      reply\n        .header("Cache-Control", "no-cache")\n        .header(KLARA_FASSUNG_KOPF, version)\n        // Der Validator über den GESENDETEN Körper — s. Kopfkommentar.\n        .header("ETag", `"${createHash("sha256").update(koerper).digest("hex").slice(0, 32)}"`)\n        .type("text/html; charset=utf-8")\n        .send(koerper);\n    })',
-        pfade: ["/word-addin/taskpane.html", "/word-addin/begleitung.html"],
+        pfade: [
+          "/word-addin/taskpane.html",
+          "/word-addin/anmeldung.html",
+          "/word-addin/quellrueckkehr.html",
+          "/word-addin/begleitung.html",
+        ],
       },
       {
         datei: "services/app/src/wiederanlauf.ts",
@@ -6556,7 +6605,7 @@ describe("A5 G15 · vorhandener gemeinsamer Pfadleser", () => {
       anzahl += fall.pfade.length;
     }
     expect(echte).toHaveLength(5);
-    expect(anzahl).toBe(13);
+    expect(anzahl).toBe(15);
     const handler =
       'async (req, reply) => { const user = await guards.requirePermission("ko.read", req, reply); if (!user) return; if (!darfSehen(user, ko)) return; return reply.send(ko); }';
     const tupelAufruf = `tor.get(pfad, ${handler})`;

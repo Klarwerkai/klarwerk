@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // @vitest-environment jsdom
 // ================================================================================================
 // AUFTRAG-mega38 BLOCK A — DIE ANTWORT MUSS ANKOMMEN.
@@ -18,7 +19,7 @@
 //   A1  ein sichtbarer Ladezustand AN DER STELLE, an der die Antwort erscheinen wird
 //   A2  nach Antwort UND nach Wissenslücke: kontrolliertes Scrollen/Fokussieren, Kopf oben
 //   A3  dasselbe im Fehlerfall — eine Meldung unterhalb des Randes ist derselbe Mangel
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { flush, mountAsk } from "./mount-ask";
 
 // Der Ask-Aufruf wird von aussen gesteuert: erst bleibt er offen (Ladezustand beobachtbar), dann
 // wird er bewusst aufgeloest oder abgewiesen.
@@ -59,17 +60,8 @@ vi.mock("../../apps/web/src/api/endpoints", () => ({
     },
   },
 }));
-
-import {
-  QueryClient,
-  QueryClientProvider,
-} from "../../apps/web/node_modules/@tanstack/react-query";
-import { act, createElement } from "../../apps/web/node_modules/react";
-import { createRoot } from "../../apps/web/node_modules/react-dom/client";
-import { MemoryRouter } from "../../apps/web/node_modules/react-router-dom";
-import { ToastProvider } from "../../apps/web/src/app/ToastContext";
+import { act } from "../../apps/web/node_modules/react";
 import i18n from "../../apps/web/src/i18n";
-import { Ask } from "../../apps/web/src/pages/Ask";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -108,43 +100,6 @@ const LUECKE = {
   gap: { id: "g1" },
   receipt: "r",
 };
-
-const flush = async (): Promise<void> => {
-  for (let i = 0; i < 20; i++) {
-    await new Promise((r) => setTimeout(r, 0));
-  }
-};
-
-async function mountAsk(): Promise<{ container: HTMLElement; unmount: () => void }> {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  const root = createRoot(container);
-  await act(async () => {
-    root.render(
-      createElement(
-        QueryClientProvider,
-        { client },
-        createElement(
-          MemoryRouter,
-          { initialEntries: ["/fragen"] },
-          createElement(ToastProvider, null, createElement(Ask)),
-        ),
-      ),
-    );
-    await flush();
-  });
-  await act(flush);
-  return {
-    container,
-    unmount: () => {
-      act(() => root.unmount());
-      container.remove();
-    },
-  };
-}
 
 // Frage eintippen und absenden — derselbe Weg, den ein Mensch nimmt (Formular, nicht mutate()).
 async function frageAbsenden(container: HTMLElement, frage: string): Promise<void> {

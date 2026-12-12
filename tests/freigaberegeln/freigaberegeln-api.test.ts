@@ -266,6 +266,63 @@ async function audit(b: Buehne, action: string) {
   }[];
 }
 
+describe("Word-Checklisten im privaten Prüferkreis", () => {
+  it("zeigt den geteilten Namen nur dem zuständigen Prüfer, dessen Zustimmung den neuen Schritt für Word freigibt", async () => {
+    const b = await buehne();
+    try {
+      const koId = await beitrag(b, b.k.erik, "Messschieber");
+      expect((await bewerte(b, b.k.carla, koId, "up")).statusCode).toBe(200);
+      const quote = AUSSAGEN.Messschieber;
+      const linked = await schicke(b, b.k.erik, "/api/office/word-quellenbindungen", {
+        koId,
+        sourceVersion: 1,
+        quote,
+        stepText: "Mein Arbeitsort bleibt privat.",
+        documentId: "mein-dokument",
+        stepId: "mein-schritt",
+        documentTitle: "Meine private Datei.docx",
+        reviewTitle: "Messschieber-Checkliste",
+      });
+      expect(linked.statusCode, linked.body).toBe(200);
+      await regelSetzen(b, GRUPPE(b, { zustimmungen: 1 }));
+      const extra = "Prüfe den Nullpunkt anschließend mit einem zweiten Messschieber.";
+      const revised = await handle(b, b.k.ada, koId, {
+        action: "revise",
+        expectedVersion: 1,
+        changes: { statement: `${quote} ${extra}` },
+      });
+      expect(revised.statusCode, revised.body).toBe(200);
+      const path = `/api/kos/${koId}/word-checklisten`;
+      const allowed = await lies(b, b.k.carla, path);
+      expect(allowed.statusCode, allowed.body).toBe(200);
+      expect(allowed.json().checklists).toEqual([
+        expect.objectContaining({ titles: ["Messschieber-Checkliste"], suggested: extra }),
+      ]);
+      expect(allowed.body).not.toContain("Meine private Datei");
+      expect(allowed.body).not.toContain("Mein Arbeitsort");
+      const selection = {
+        impactId: allowed.json().checklists[0].id,
+        sourceVersion: 2,
+        revision: 0,
+        quote: extra,
+        mode: "add",
+      };
+      // Ulli hat global dieselbe Rolle wie Carla und Leserecht im Space. Seine Vertretung ruht.
+      expect((await lies(b, b.k.ulli, path)).json()).toEqual({ sourceVersion: 2, checklists: [] });
+      expect((await schicke(b, b.k.ulli, path, selection)).statusCode).toBe(404);
+      expect((await schicke(b, b.k.carla, path, selection)).statusCode).toBe(200);
+      const approval = await bewerte(b, b.k.carla, koId, "up", 2);
+      expect(approval.json().status).toBe("validiert");
+      const update = await lies(b, b.k.erik, "/api/office/word-quellenbindungen/mein-dokument");
+      expect(update.json().changes).toEqual([
+        expect.objectContaining({ fromVersion: 1, toVersion: 2, newQuote: extra }),
+      ]);
+    } finally {
+      await b.app.close();
+    }
+  });
+});
+
 describe("ADMIN-09 · K1/K2 · Übersicht, Vorschau und Regelwechsel bei laufendem Vorgang", () => {
   it("nennt Prüfer, Schritte und Lücken; die Vorschau zeigt alt/neu und die Wirkung; Freigaben bleiben", async () => {
     const b = await buehne();

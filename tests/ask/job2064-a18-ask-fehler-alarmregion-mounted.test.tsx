@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // @vitest-environment jsdom
 // ================================================================================================
 // JOB 2064 · D2 — A18: DIE ALARMREGION DES ABRUFFEHLERS WIRD AM BAUM GEMESSEN (Register A2).
@@ -44,7 +45,7 @@
 // sie nicht stapelt. Ob NVDA, JAWS oder VoiceOver sie vorlesen, haengt an ihrer Ansageheuristik
 // und liegt ausserhalb jedes Testfalls — dieselbe Grenze zieht die Schwesterdatei fuer M2
 // (`mobile-nav-live-status-mounted.test.tsx:19-28`) woertlich.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { flush, mountAsk } from "./mount-ask";
 
 const steuer = vi.hoisted(() => ({
   offen: [] as { aufloesen: (w: unknown) => void; abweisen: (f: unknown) => void }[],
@@ -79,17 +80,8 @@ vi.mock("../../apps/web/src/api/endpoints", () => ({
     },
   },
 }));
-
-import {
-  QueryClient,
-  QueryClientProvider,
-} from "../../apps/web/node_modules/@tanstack/react-query";
-import { act, createElement } from "../../apps/web/node_modules/react";
-import { createRoot } from "../../apps/web/node_modules/react-dom/client";
-import { MemoryRouter } from "../../apps/web/node_modules/react-router-dom";
-import { ToastProvider } from "../../apps/web/src/app/ToastContext";
+import { act } from "../../apps/web/node_modules/react";
 import i18n from "../../apps/web/src/i18n";
-import { Ask } from "../../apps/web/src/pages/Ask";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 Element.prototype.scrollIntoView = (): void => {};
@@ -110,43 +102,6 @@ const ANTWORT = {
 };
 
 const FRAGE = "Wie oft wird Ventil V4 geprueft?";
-
-const flush = async (): Promise<void> => {
-  for (let i = 0; i < 20; i++) {
-    await new Promise((r) => setTimeout(r, 0));
-  }
-};
-
-async function mountAsk(): Promise<{ container: HTMLElement; unmount: () => void }> {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  const root = createRoot(container);
-  await act(async () => {
-    root.render(
-      createElement(
-        QueryClientProvider,
-        { client },
-        createElement(
-          MemoryRouter,
-          { initialEntries: ["/fragen"] },
-          createElement(ToastProvider, null, createElement(Ask)),
-        ),
-      ),
-    );
-    await flush();
-  });
-  await act(flush);
-  return {
-    container,
-    unmount: () => {
-      act(() => root.unmount());
-      container.remove();
-    },
-  };
-}
 
 async function frageAbsenden(container: HTMLElement, frage: string): Promise<void> {
   const feld = container.querySelector("input");

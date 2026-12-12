@@ -975,6 +975,24 @@ export const DATENINVENTAR: readonly Datenart[] = [
     },
   },
   {
+    id: "word-quellenbindungen",
+    name: "Quellengebundene Word-Prüfschritte",
+    inhalt:
+      "Verknüpfter Prüfschritt, Dokumentbezeichnung, Belegstelle, übernommene Fassung und ausdrücklich gewählte Änderung.",
+    personenbezug: "ja",
+    personenbezugGrund:
+      "Kontokennung der Person, die den Schritt verknüpft oder die Änderung prüft. Dateiname und Text können personenbezogene Angaben enthalten.",
+    ablage: { ort: DATENBANK, tabellen: ["word_quellenbindungen", "word_quellenentscheidungen"] },
+    taetigkeit: "wissen",
+    loeschung:
+      "Das endgültige Löschen der Quellfassung als Wissensobjekt entfernt in der Datenbank ihre Bindungen. Der Firmenreset entfernt den Bestand.",
+    frist: BETREIBERFRIST,
+    selbstauskunft: {
+      enthalten: false,
+      grund: "Die eigenen Verwendungen werden im verknüpften Word-Dokument geprüft.",
+    },
+  },
+  {
     id: "teamworkflows",
     name: "Gemeinsame Workflows",
     inhalt:

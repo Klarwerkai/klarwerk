@@ -49,6 +49,7 @@
     <p id="mini-begleiter-hinweis"></p>
   </details>
   <div id="section-ask">
+    <section id="kw-quellschritte" hidden></section>
     <!-- Ruhe.dc.html Z.28–31: checkSession steuert den Zugang, KA1 liefert Begriffe aus Word. -->
     <div id="ask-ruhe">
       <svg id="ask-ruhe-lupe" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.3-4.3"></path></svg>
@@ -114,6 +115,7 @@
          der Luecke (askGapFuss) steht unter „Wie Klara antwortet" — im Sichtfeld kein Hinweistext. -->
     <div id="ask-gap-block" class="hidden">
       <div id="ask-vergleich-offen" class="kw-vergleich" hidden></div>
+      <section id="ask-scope" hidden></section>
       <div id="ask-luecke">
         <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.35-4.35"></path></svg>
         <div id="ask-luecke-satz" data-t="askGapTitle"></div>
@@ -168,6 +170,7 @@
              Antwort ohne diese Zeile. Darunter, NUR im Fall, der Ungeprueft-Satz (renderAskUngeprueft):
              was der Server als vorhanden, aber ungeprueft meldet (Feld `ungeprueft`, JOB 1591). -->
         <div id="ask-herkunft" class="hidden"></div>
+        <a id="ask-originalstelle" target="_blank" rel="noopener" hidden></a>
         <p id="ask-ungeprueft" class="hidden"></p>
         <!-- JOB 3366 (KI-FRAGMENT-SICHTBAR): der Satz an einer am Token-Limit ABGESCHNITTENEN
              Antwort. Er steht NUR, wenn der Server den Abbruch gemeldet hat (`result.abgeschnitten`,
@@ -210,7 +213,7 @@
         <p class="muted" id="ask-copy-fallback-hint" data-t="askCopyFallbackHint" style="margin-bottom: 4px;"></p>
         <textarea id="ask-copy-fallback-text" class="answer-text" rows="8" readonly></textarea>
       </div>
-      <p id="ask-vorbehalt" class="hidden"></p>
+      <div id="ask-vorbehalt" class="hidden"></div>
     </div>
     <!-- Die Statuszeile steht AUSSERHALB von Frage-Feld und Antwortflaeche: sie muss in beiden
          Zustaenden sichtbar sein (Antwort eingefuegt, Zwischenablage kopiert, echte Warnungen).
@@ -489,6 +492,7 @@
   <script src="lernziel.js?v=__KW_FASSUNG__"></script><script src="vormachen.js?v=__KW_FASSUNG__"></script>
   <script src="dokumentvergleich.js?v=__KW_FASSUNG__"></script>
   <script src="quellenfenster.js?v=__KW_FASSUNG__"></script>
+  <script src="quellschritte.js?v=__KW_FASSUNG__"></script>
   <script src="rueckweg.js?v=__KW_FASSUNG__"></script>
   <script src="artikelthema.js?v=__KW_FASSUNG__"></script><script src="wortkorrektur.js?v=__KW_FASSUNG__"></script>
   <script src="taskpane.js?v=__KW_FASSUNG__"></script><script src="wortvergleich.js?v=__KW_FASSUNG__"></script>

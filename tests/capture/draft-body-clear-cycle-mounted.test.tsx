@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // @vitest-environment jsdom
 // AUFTRAG-mega7 Block A (bens Ship-Blocker): der von ben verlangte VOLLSTÄNDIGE Weg am echten
 // Klickpfad — Entwurf MIT Body anlegen → fortsetzen → Body im Studio bewusst leeren →
@@ -9,7 +10,7 @@
 // (mergeDraftPayload) und die reale Normalisierung, an denen der stille Rückkehr-Effekt hing. Der
 // Promote-Endpunkt bildet die echte Route (capture-routes.ts) nach: toKoInput → KoService.create →
 // deleteDraft, mit dem ECHTEN KoService (InMemoryKoRepo). Kein Netz, kein Modelllauf.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderCapture } from "./render-capture";
 
 const box = vi.hoisted(() => ({
   reset: (): void => {},
@@ -90,20 +91,9 @@ vi.mock("../../apps/web/src/api/endpoints", async () => {
     },
   };
 });
-
-import {
-  QueryClient,
-  QueryClientProvider,
-} from "../../apps/web/node_modules/@tanstack/react-query";
-import { act, createElement } from "../../apps/web/node_modules/react";
+import { act } from "../../apps/web/node_modules/react";
 import { createRoot } from "../../apps/web/node_modules/react-dom/client";
-import { MemoryRouter, Route, Routes } from "../../apps/web/node_modules/react-router-dom";
-import { AuthProvider } from "../../apps/web/src/app/AuthContext";
-import { NavGuardProvider } from "../../apps/web/src/app/NavGuardContext";
-import { RoleProvider } from "../../apps/web/src/app/RoleContext";
-import { ToastProvider } from "../../apps/web/src/app/ToastContext";
 import i18n from "../../apps/web/src/i18n";
-import { CaptureArbeitsraum } from "../../apps/web/src/pages/Capture";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 Element.prototype.scrollIntoView = () => {};
@@ -124,45 +114,7 @@ async function mount(): Promise<void> {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  await act(async () => {
-    root.render(
-      createElement(
-        QueryClientProvider,
-        { client: qc },
-        createElement(
-          AuthProvider,
-          null,
-          createElement(
-            RoleProvider,
-            null,
-            createElement(
-              ToastProvider,
-              null,
-              createElement(
-                NavGuardProvider,
-                null,
-                createElement(
-                  MemoryRouter,
-                  { initialEntries: ["/erfassen"] },
-                  createElement(
-                    Routes,
-                    null,
-                    createElement(Route, {
-                      path: "/erfassen",
-                      element: createElement(CaptureArbeitsraum),
-                    }),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await flush();
-  });
-  await act(flush);
+  await renderCapture(root, flush);
 }
 
 function buttonByText(part: string): HTMLButtonElement {

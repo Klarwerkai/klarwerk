@@ -29,7 +29,7 @@
 //   · Eine gescheiterte AUFFRISCHUNG löscht die Warteschlange nicht — sie bekommt eine Zeile.
 //   · Ein Erstfehler (nie eine Antwort) bleibt eine Fehlerfläche mit „Erneut laden".
 //   · Kein „Freigegeben" ohne 2xx: die Knöpfe sind bis zur Serverantwort gesperrt.
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
 import { Check, HelpCircle, ListChecks, Lock, Minus, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -54,6 +54,7 @@ import { DemoBanner } from "../components/DemoBanner";
 import { EmptyStateCtas } from "../components/EmptyStateCtas";
 import { FacetFilter } from "../components/FacetFilter";
 import { ValidationReviewContext } from "../components/ValidationReviewContext";
+import { WordChecklistReview } from "../components/WordChecklistReview";
 import { ExterneQuelleKennung } from "../components/ko/ExterneQuelleKennung";
 import { OffeneKlaraRegeln } from "../components/pruefen/OffeneKlaraRegeln";
 import { PruefenKopf } from "../components/pruefen/PruefenKopf";
@@ -334,6 +335,10 @@ export function Validation(): JSX.Element {
   const { user } = useSession();
   const aiModelActive = aiModelUsable(useReasonerStatus().data);
   const qc = useQueryClient();
+  const pendingChecklistSources = useMutationState({
+    filters: { mutationKey: ["word-checklist-selection"], status: "pending" },
+    select: (mutation) => mutation.options.mutationKey?.[1],
+  });
   const navigate = useNavigate();
   const { role } = useRole();
   const { push } = useToast();
@@ -677,7 +682,10 @@ export function Validation(): JSX.Element {
     bestaetigt = dubletteBestaetigt === k.id,
   ): void => {
     // Die Prüfsperre gilt am Eingang wie im Ablauf (siehe `freigabeSenden`).
-    if (validationAiGate(k.aiCheck, aiModelActive).locked) {
+    if (
+      validationAiGate(k.aiCheck, aiModelActive).locked ||
+      pendingChecklistSources.includes(k.id)
+    ) {
       return;
     }
     // R-0247: VOR der Stufenfrage steht die Dublettenfrage. Ohne ausdrückliche Bestätigung wird
@@ -746,7 +754,7 @@ export function Validation(): JSX.Element {
    * dem Stand, der galt, als die Frage aufging.
    */
   const freigabeSenden = (stufe: Confidentiality | null, gate: ValidationAiGate): void => {
-    if (!stufenfrage || gate.locked) {
+    if (!stufenfrage || gate.locked || pendingChecklistSources.includes(stufenfrage.id)) {
       return;
     }
     freigabe.mutate({
@@ -1182,7 +1190,9 @@ export function Validation(): JSX.Element {
   const stapelBestaetigen = (): Promise<void> =>
     stapelAusfuehren(async (k, stand) => {
       const vorab = bestaetigenVorpruefung({
-        gesperrt: validationAiGate(k.aiCheck, stand.aiModelActive).locked,
+        gesperrt:
+          validationAiGate(k.aiCheck, stand.aiModelActive).locked ||
+          qc.isMutating({ mutationKey: ["word-checklist-selection", k.id] }) > 0,
         dubletteOffen: brauchtDublettenBestaetigung(k.id, stand.duplikate),
         stufeFehlt: brauchtStufenfrage(k.auskunft.stufe.lage),
       });
@@ -2053,7 +2063,7 @@ export function Validation(): JSX.Element {
               type="button"
               data-text="knopf"
               data-testid="pruefen-stapel-bestaetigen"
-              disabled={stapelLaeuft}
+              disabled={stapelLaeuft || stapel.some((k) => pendingChecklistSources.includes(k.id))}
               onClick={() => void stapelBestaetigen()}
               className="rounded-[9px] bg-trust-pos-fill px-3 py-1.5 text-[12px] font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -2317,7 +2327,11 @@ export function Validation(): JSX.Element {
                         </button>
                         <button
                           type="button"
-                          disabled={gate.locked || freigabe.isPending}
+                          disabled={
+                            gate.locked ||
+                            freigabe.isPending ||
+                            pendingChecklistSources.includes(k.id)
+                          }
                           className="text-[12px] font-semibold text-trust-pos-text disabled:opacity-50"
                           onClick={() => freigabeStarten(k, "admin")}
                         >
@@ -2423,6 +2437,9 @@ export function Validation(): JSX.Element {
           >
             {k.statement}
           </p>
+          {darfVergleichen && k.version > 1 ? (
+            <WordChecklistReview key={`${k.id}:${k.version}`} koId={k.id} version={k.version} />
+          ) : null}
           {quellen.length > 0 || bilder.length > 0 ? (
             <Pruefquellen
               key={`${k.id}:${k.version}`}
@@ -2809,7 +2826,9 @@ export function Validation(): JSX.Element {
                 disabled={
                   gate.locked ||
                   (gut
-                    ? freigabe.isPending || reviewWithFeedback.isPending
+                    ? freigabe.isPending ||
+                      reviewWithFeedback.isPending ||
+                      pendingChecklistSources.includes(k.id)
                     : reviewWithFeedback.isPending)
                 }
                 // JOB 3112 · V3: „Freigeben" schickt nicht mehr unmittelbar — es geht durch den
@@ -3031,7 +3050,7 @@ export function Validation(): JSX.Element {
             type="button"
             data-text="knopf"
             data-testid="pruefen-dublettenfrage-ja"
-            disabled={gate.locked || freigabe.isPending}
+            disabled={gate.locked || freigabe.isPending || pendingChecklistSources.includes(k.id)}
             onClick={() => dublettenBestaetigen(k, gate)}
             className="rounded-[9px] border border-hairline bg-surface px-3 py-1.5 text-[12.5px] font-semibold text-text hover:bg-hairline-soft disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -3079,7 +3098,8 @@ export function Validation(): JSX.Element {
     // Fehler. Sonst vergässe die zweite gescheiterte Wiederholung, was die erste bestätigt hat.
     const gespeicherteStufe = stufenfrage?.gespeichert ?? null;
     // Gesperrt heisst: nichts wird geschrieben. Abbrechen bleibt, es schickt nichts.
-    const schreibenGesperrt = gate.locked || freigabe.isPending;
+    const schreibenGesperrt =
+      gate.locked || freigabe.isPending || pendingChecklistSources.includes(stufenfrage?.id);
     return (
       <div data-testid="pruefen-stufenfrage" className="w-full basis-full pt-2">
         <p data-text="text" className="text-[12.5px] font-semibold text-text">

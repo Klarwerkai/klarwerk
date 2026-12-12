@@ -4,7 +4,12 @@
 // KI-Abschaltung, Sichtbarkeit und die zentralen Freigaben wirken dort, nicht hier.
 import type { ReasonerLocale } from "../lib/reasonerLocale";
 import { api } from "./client";
-import type { AnswerResult, AntwortAussagenBeleg, VerschlossenHinweis } from "./types";
+import type {
+  AnswerResult,
+  AntwortAussagenBeleg,
+  AskPruefrahmen,
+  VerschlossenHinweis,
+} from "./types";
 
 /** Klara 03: Seite, Markierung oder freies Gespräch. */
 export type KlaraBezug = "seite" | "markierung" | "frei";
@@ -73,6 +78,9 @@ export type KlaraModus =
   | "fehler";
 
 export interface KlaraGespraechNachricht {
+  lueckeId?: string;
+  themenquelle?: AskPruefrahmen["themenquelle"];
+  pruefungUnvollstaendig?: { anzahl: number; gesamt: number };
   lesesprache?: ReasonerLocale;
   lesefassung?: { sprache: ReasonerLocale; text: string | null };
   id: string;
@@ -112,6 +120,7 @@ export interface KlaraGespraech {
 
 /** Was Klara festhalten will — der Server prüft jedes Feld selbst. */
 export interface KlaraNachrichtEingabe {
+  lueckeId?: string;
   lesesprache?: ReasonerLocale;
   modellLesetext?: string;
   von: "du" | "klara";
@@ -127,6 +136,7 @@ export interface KlaraNachrichtEingabe {
 
 /** Die Antwort von `POST /api/ask`, soweit Klara sie liest — `answerId` bindet die Ablage. */
 export interface KlaraAskAntwort {
+  gap?: { id: string } | null;
   aussagen?: AntwortAussagenBeleg;
   result: AnswerResult;
   answerId?: string | null;

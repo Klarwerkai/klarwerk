@@ -5,7 +5,7 @@
 // Fassungen auf denselben Fixtures aus und pinnt identisches Verhalten (kleinste ehrliche Lösung —
 // kein Build-Generator für eine einzelne statische Seite).
 
-import type { AnswerResult, ReasonerStatus } from "../api/types";
+import type { AnswerResult, AskPruefrahmen, AskResponse, ReasonerStatus } from "../api/types";
 // AUFTRAG-mega75 Block B: KEINE zweite Wahrheit. Die beiden Funktionen, an denen auch AiModelInfo
 // in der Anwendung hängt, werden hier IMPORTIERT und AUFGERUFEN — nicht nachgebaut.
 import { deriveAiAvailable } from "./aiAvailability";
@@ -514,6 +514,9 @@ export interface AskEvidence {
 
 export interface AskOutcome {
   kind: AskOutcomeKind;
+  themenquelle?: NonNullable<AskPruefrahmen["themenquelle"]>;
+  lueckeId?: string;
+  originalstelle?: { id: string; zitierteFassung: number; passage: string };
   dokumentUrteil?: AnswerResult["dokumentUrteil"];
   // R-0310/R-0325: an der Lücke — kein Absatz belegt UND keine tragende Quelle (Zuordnung unbekannt).
   zuordnungUnbekannt?: true;
@@ -932,6 +935,7 @@ export function performAsk(
       }
       return res.json().then((body): AskOutcome => {
         const result = (body as { result?: Record<string, unknown> } | null)?.result ?? null;
+        const antwort = body as Partial<AskResponse> | null;
         const answer = result?.answer;
         // WP-KLARA-ASK-FIX (bens Fix 2, Quellen-Pflicht): eine Antwort OHNE mindestens eine
         // gueltige Source-Id ist KEINE belegte Antwort — sie zaehlt ehrlich als Wissensluecke
@@ -1000,8 +1004,30 @@ export function performAsk(
         // sonst ist es eine Wissenslücke (unten). Die Lage oben bleibt am Antwortkörper geprüft.
         if (result && belegt && typeof answer === "string" && (!absaetze || absaetze.length > 0)) {
           const urteil = result.dokumentUrteil as AskOutcome["dokumentUrteil"];
+          const fund = antwort?.aussagen?.aussagen
+            ?.flatMap((a) => a.teile.flatMap((teil) => teil.fundstellen))
+            .find(
+              (f) =>
+                f.art !== "extern" &&
+                cited?.includes(f.koId) &&
+                Number.isSafeInteger(f.koVersion) &&
+                f.koVersion > 0 &&
+                antwort.quellenStand?.[f.koId] === f.koVersion &&
+                typeof f.auszug === "string" &&
+                f.auszug.trim() &&
+                f.auszug.length <= 600,
+            );
           return {
             kind: "answered",
+            ...(fund
+              ? {
+                  originalstelle: {
+                    id: fund.koId,
+                    zitierteFassung: fund.koVersion,
+                    passage: fund.auszug,
+                  },
+                }
+              : {}),
             ...(urteil &&
             (urteil.art === "bestaetigt" || urteil.art === "widersprochen") &&
             urteil.texte &&
@@ -1040,7 +1066,25 @@ export function performAsk(
           absaetze !== undefined &&
           absaetze.length === 0 &&
           !(cited ?? []).some((id) => sources.includes(id));
-        return unbekannt ? { kind: "gap", zuordnungUnbekannt: true } : { kind: "gap" };
+        const thema = result.answered === false ? antwort?.pruefrahmen?.themenquelle : undefined;
+        return {
+          kind: "gap",
+          ...(unbekannt ? { zuordnungUnbekannt: true } : {}),
+          ...(result.answered === false &&
+          typeof antwort?.gap?.id === "string" &&
+          antwort.gap.id.trim()
+            ? { lueckeId: antwort.gap.id }
+            : {}),
+          ...(thema &&
+          typeof thema.id === "string" &&
+          thema.id.trim() &&
+          Number.isSafeInteger(thema.fassung) &&
+          thema.fassung > 0 &&
+          typeof thema.titel === "string" &&
+          thema.titel.trim()
+            ? { themenquelle: thema }
+            : {}),
+        };
       });
     })
     .catch((err): AskOutcome => {

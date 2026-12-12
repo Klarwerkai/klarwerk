@@ -890,7 +890,8 @@ async function frageStellen(
       objektbezug: bezug,
       quellen,
       lesesprache,
-      ...(beantwortet && r.lesefassung?.sprache === lesesprache
+      ...(!beantwortet && antwort.gap?.id ? { lueckeId: antwort.gap.id } : {}),
+      ...(beantwortet && r.lesefassung?.text && r.lesefassung.sprache === lesesprache
         ? { modellLesetext: r.lesefassung.text }
         : {}),
       ...(quellenAngaben.length > 0 ? { quellenAngaben } : {}),

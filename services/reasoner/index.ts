@@ -1,6 +1,11 @@
 // Öffentliche API des Moduls reasoner.
 export { standortWoerter, suchStandorte } from "./src/suchstandort";
-export { QUELLWORTLAUTE, formatiereQuellwortlaute, type Quellabsatz } from "./src/quellwortlaute";
+export {
+  QUELLWORTLAUTE,
+  THEMENSTELLE,
+  formatiereQuellwortlaute,
+  type Quellabsatz,
+} from "./src/quellwortlaute";
 export {
   Reasoner,
   DEFAULT_REASONER_POLICY,
@@ -89,6 +94,8 @@ export {
   // vom Fragedienst (Tor 1, `ask/src/service.ts`) und von `ModelProvider.answer` (Tor 2). Vor
   // Runde 2 stand die Titelnormalisierung dafür zweimal im Haus; hier ist sie einmal.
   waehleKandidaten,
+  // Antwort in Fragesprache: dieselbe Spracherkennung, die die Lesefassung des Modells bindet.
+  textsprache,
 } from "./src/provider-model";
 // SCRUM-502 R8 (Encapsulation + Credential-Gating): nach außen NUR die GECAPPTEN Client-Factories.
 // Die rohen Clients (anthropicClient/openAiCompatibleClient), ihre Config-Typen und die

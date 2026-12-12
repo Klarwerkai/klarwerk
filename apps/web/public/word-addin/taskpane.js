@@ -474,6 +474,33 @@
       return langCode === "nl" ? "nl" : "de";
     }
 
+    // Antwort in Fragesprache — Spiegel von `spracheDerFrage` (apps/web/src/lib/reasonerLocale.ts):
+    // dieselben Wortlisten, dieselbe Regel. Das Fenster ist buildlos und kann nicht importieren; dass
+    // beide gleich entscheiden, haelt tests/klara-kontext/fragesprache-ask-word.test.ts an der
+    // ausgelieferten Datei. Bei kurzer oder mehrdeutiger Frage gilt die Sprache des Fensters.
+    // KW-FRAGESPRACHE-START
+    var KW_FRAGEWOERTER = {
+      de: "wer wo wann wie welcher welche welches warum wieso weshalb wofür wozu wovon darf dürfen soll sollte sollen muss müssen kann können ich wir sie mich ist sind hat haben der die das ein eine einen den dem beim ohne gilt gibt was für und mit mein meine mir brauche brauchen dauert lange bitte",
+      en: "who where when how which why what should shall could would must can do does did we you i me my is are has have the an for from with without about there required this these that long may need please of whether",
+      nl: "wie waar wanneer hoe welke waarom waarvoor waardoor hoelang mag mogen moet moeten kun kunt kunnen ik je jij we wij zij mij mijn de het een is zijn wordt gelden bij tijdens zonder voor over naar deze dit wat hebben duurt graag als van",
+    };
+    function wordFragesprache(frage, oberflaeche) {
+      var woerter = Array.from(new Set(String(frage || "").toLocaleLowerCase().match(/\p{L}+/gu) || []));
+      var rang = ["de", "en", "nl"].map(function (sprache) {
+        var liste = KW_FRAGEWOERTER[sprache].split(" ");
+        return { sprache: sprache, anzahl: woerter.filter(function (wort) { return liste.indexOf(wort) !== -1; }).length };
+      }).sort(function (a, b) { return b.anzahl - a.anzahl; });
+      return woerter.length >= 2 && rang[0].anzahl > rang[1].anzahl ? rang[0].sprache : oberflaeche;
+    }
+    // Der Satz zur Lesefassung, in der Sprache der Frage. Er steht UNTER dem Antwortfeld; sonst der
+    // Wortlaut von `klaragespraech.lesefehlt` und `klaragespraech.originalbeleg` der Web-Ansicht.
+    var KW_LESEFASSUNG_TEXTE = {
+      de: { fehlt: "Die Übersetzung ist gerade nicht verfügbar. Hier steht der Originalwortlaut.", original: "Beleg im Original" },
+      en: { fehlt: "Translation is currently unavailable. This is the original wording.", original: "Original passage" },
+      nl: { fehlt: "De vertaling is momenteel niet beschikbaar. Dit is de oorspronkelijke tekst.", original: "Oorspronkelijke passage" },
+    };
+    // KW-FRAGESPRACHE-END
+
     // AUFTRAG-JOB507-D4 — Retry-After (Spiegel von wordAddin.ts#parseRetryAfterSeconds, Begruendung
     // dort): fehlend/leer → null · Sekunden → gedeckelt · negativ → 0 · HTTP-Datum → Zukunft
     // gedeckelt / Vergangenheit 0 · sonst null. `null` heisst „unbekannt", `0` heisst „jetzt".
@@ -577,7 +604,8 @@
     // JOB 3019 (KA5): `selection` ist der SECHSTE und letzte Parameter — aus demselben Grund wie
     // `bindungsKopf`: er kommt herein, er wird nicht hier drinnen geholt. Er steht ANS ENDE, damit
     // jeder bestehende Aufruf mit fuenf Argumenten unveraendert denselben Koerper absetzt. R-0639: `questionSource` — Markierung ("selection") oder getippt ("manual").
-    function performAsk(question, locale, fetchFn, timeoutMs, bindungsKopf, selection, questionSource, abbruch) {
+    // Antwort in Fragesprache: `inFragesprache` ist der NEUNTE Parameter; `locale` ist dann die Sprache der Frage. Ohne ihn setzt jeder bestehende Aufruf unveraendert denselben Koerper ab.
+    function performAsk(question, locale, fetchFn, timeoutMs, bindungsKopf, selection, questionSource, abbruch, inFragesprache) {
       var controller = abbruch || new AbortController();
       var timedOut = false;
       var timer = setTimeout(function () {
@@ -604,7 +632,7 @@
         method: "POST",
         credentials: "include",
         headers: askKopf,
-        body: JSON.stringify(sitzung ? { question: question, locale: locale, mode: "retrieval-only", selection: markierung.length > 0 ? markierung : undefined, questionSource: questionSource === "selection" || questionSource === "manual" ? questionSource : undefined } : { question: question, locale: locale, mode: "retrieval-only" }),
+        body: JSON.stringify(sitzung ? { question: question, locale: locale, mode: "retrieval-only", selection: markierung.length > 0 ? markierung : undefined, questionSource: questionSource === "selection" || questionSource === "manual" ? questionSource : undefined, antwortInFragesprache: inFragesprache === true ? true : undefined } : { question: question, locale: locale, mode: "retrieval-only" }),
         signal: controller.signal,
       })
         .then(function (res) {
@@ -702,12 +730,34 @@
                     Array.isArray(result.steps) ? result.steps : [], cited && cited.length === 1, body.quellenStand);
                 }
               }
+              // Antwort in Fragesprache: die Lesefassung des Servers ersetzt NUR den Lesetext (Anzeige, Kopieren, Einfuegen). Sie gilt allein Absatz fuer Absatz an den Quellen des Originals
+              // (`lesefassung.absaetze`, gleich viele wie `body.absaetze`) und durchlaeuft dieselbe Auswahl belegter Absaetze. Quellen, Einstufung, Ausschnitt und Belegstelle bleiben das Original;
+              // der Satzvergleich (`dokumentUrteil`) bleibt ganz unberuehrt. `text: null` = fuer eine anderssprachige Antwort gerade nicht verfuegbar — dann steht das Original mit diesem Satz.
+              var originaltext = absaetze ? absaetze.map(function (a) { return a.text; }).join("\n\n") : stripAskAnswerMarkdown(answer);
+              var lese = inFragesprache === true && !fragmentFeld.dokumentUrteil && result.lesefassung && typeof result.lesefassung === "object" && result.lesefassung.sprache === locale ? result.lesefassung : null;
+              var leseAbsaetze = lese && typeof lese.text === "string" && absaetze && Array.isArray(lese.absaetze) && lese.absaetze.length === body.absaetze.length ? askAbsaetzeLesen({ absaetze: lese.absaetze }, cited) : null;
+              var lesetext = leseAbsaetze && leseAbsaetze.length === absaetze.length ? leseAbsaetze.map(function (a) { return a.text; }).join("\n\n") : null;
+              if (lesetext === originaltext) { lesetext = null; }
+              if (lesetext) { fragmentFeld.lesefassung = { sprache: locale, original: originaltext }; }
+              else if (lese && lese.text === null) { fragmentFeld.lesefassung = { sprache: locale, fehlt: true }; }
+              // Fassung je Quelle und ihr damaliger Wortlaut, wie der Server sie zu DIESER Antwort gelesen hat (askQuellenAmAntwortstand).
+              if (body.quellenStand && typeof body.quellenStand === "object") {
+                fragmentFeld.quellenStand = body.quellenStand;
+                var aussagen = body.aussagen && Array.isArray(body.aussagen.aussagen) ? body.aussagen.aussagen : [];
+                var fund = aussagen.flatMap(function (a) { return (a.teile || []).flatMap(function (teil) { return teil.fundstellen || []; }); })
+                  .find(function (f) { return f.art !== "extern" && (cited || []).includes(f.koId) && Number.isSafeInteger(f.koVersion) && f.koVersion > 0 && body.quellenStand[f.koId] === f.koVersion && typeof f.auszug === "string" && f.auszug.trim() && f.auszug.length <= 600; });
+                if (fund) fragmentFeld.originalstelle = { id: fund.koId, zitierteFassung: fund.koVersion, passage: fund.auszug };
+                fragmentFeld.quellenZitate = (Array.isArray(result.steps) ? result.steps : []).reduce(function (zitate, schritt) {
+                  if (schritt && typeof schritt.sourceId === "string" && typeof schritt.snippet === "string" && !(schritt.sourceId in zitate)) { zitate[schritt.sourceId] = schritt.snippet; }
+                  return zitate;
+                }, {});
+              }
               return Object.assign(fragmentFeld, {
                 kind: "answered",
                 ...(typeof body.answerId === "string" ? { answerId: body.answerId } : {}),
                 // WP-UX-WOW-1 U1: Klartext im Panel UND im eingefuegten Text; R-0310: NUR belegte Absaetze.
-                answer: absaetze ? absaetze.map(function (a) { return a.text; }).join("\n\n") : stripAskAnswerMarkdown(answer),
-                absaetze: absaetze,
+                answer: lesetext || originaltext,
+                absaetze: lesetext ? leseAbsaetze : absaetze,
                 sources: sources,
                 trust: typeof result.trust === "number" ? result.trust : 0,
                 grade: askGradeOf(result.evidence), // mega34 B: Einstufung vom Server; fehlt sie, fail-safe "unverified".
@@ -725,6 +775,11 @@
             // R-0310/R-0325: nichts belegt UND keine tragende Quelle → die Luecke nennt die unbekannte Zuordnung.
             var unbekannt = !!absaetze && absaetze.length === 0 && !(cited || []).some(function (x) { return sources.indexOf(x) !== -1; });
             var luecke = Object.assign(unbekannt ? { kind: "gap", ungeprueft: ungeprueft, zuordnungUnbekannt: true } : { kind: "gap", ungeprueft: ungeprueft }, typeof body.answerId === "string" ? { answerId: body.answerId } : {});
+            if (result.answered === false) {
+              if (body.gap && typeof body.gap.id === "string" && body.gap.id.trim()) luecke.lueckeId = body.gap.id;
+              var thema = body.pruefrahmen && body.pruefrahmen.themenquelle;
+              if (thema && typeof thema.id === "string" && thema.id.trim() && Number.isSafeInteger(thema.fassung) && thema.fassung > 0 && typeof thema.titel === "string" && thema.titel.trim()) luecke.themenquelle = thema;
+            }
             if (result.answered === false && sitzung && markierung && questionSource === "manual" && askPrueftAussage(question)) {
               luecke.direktvergleich = askDirektvergleich("offen", markierung, [], [], false);
             }
@@ -1706,7 +1761,12 @@
         askCaveatUnknown: "Eine tragende Quelle ist im Bestand nicht auffindbar.",
         askCaveatUnchecked: "Eine tragende Quelle hat keinen Prüf-Lauf.",
         askCaveatNoCoverage: "Ein Prüf-Lauf liegt ohne Abdeckungsnachweis vor.",
-        askCaveatIncomplete: "Ein Prüf-Lauf ist unvollständig geblieben.",
+        askScopeRule: "Was die Quelle belegt",
+        askScopeOpen: "Ob die Regel auch für den erfragten Fall gilt, bleibt offen.",
+        askScopeOriginal: "Originalstelle öffnen",
+        askScopeExpert: "Fachperson fragen",
+        askScopeCheck: "Prüfung auf Widersprüche und Duplikate unvollständig",
+        askCaveatIncomplete: "Für einen Teil der Quellen fehlen vollständige Ergebnisse der automatischen Konflikt- und Duplikatprüfung.",
         askCaveatUnattributed: "Der Server konnte keiner Quelle zuordnen, worauf die Antwort steht.",
         askCaveatOther: "Es liegt ein Vorbehalt vor, dessen Grund diese Fassung nicht kennt.",
         askCaveatCount: "({unproven} von {total} tragenden Quellen ohne vollständigen Beleg.)",
@@ -2173,7 +2233,12 @@
         askCaveatUnknown: "A carrying source cannot be found in the library.",
         askCaveatUnchecked: "A carrying source has no check run.",
         askCaveatNoCoverage: "A check run exists without coverage evidence.",
-        askCaveatIncomplete: "A check run remained incomplete.",
+        askScopeRule: "What the source establishes",
+        askScopeOpen: "Whether the rule also applies in the situation you asked about is still open.",
+        askScopeOriginal: "Open original passage",
+        askScopeExpert: "Ask a specialist",
+        askScopeCheck: "Checks for conflicts and duplicates are incomplete",
+        askCaveatIncomplete: "The automatic check for conflicts and duplicates did not finish for all sources.",
         askCaveatUnattributed: "The server could not attribute the answer to any source.",
         askCaveatOther: "A caveat applies whose reason this build does not know.",
         askCaveatCount: "({unproven} of {total} carrying sources without full evidence.)",
@@ -2574,7 +2639,12 @@
         askCaveatUnknown: "Een dragende bron is niet vindbaar in de bibliotheek.",
         askCaveatUnchecked: "Een dragende bron heeft geen controleronde.",
         askCaveatNoCoverage: "Er is een controleronde zonder dekkingsbewijs.",
-        askCaveatIncomplete: "Een controleronde is onvolledig gebleven.",
+        askScopeRule: "Wat de bron bevestigt",
+        askScopeOpen: "Of de regel ook geldt in de situatie waarnaar je vraagt, is nog onzeker.",
+        askScopeOriginal: "Oorspronkelijke passage openen",
+        askScopeExpert: "Vraag een deskundige",
+        askScopeCheck: "De controle op tegenstrijdigheden en duplicaten is onvolledig",
+        askCaveatIncomplete: "De automatische controle op tegenstrijdigheden en duplicaten is niet voor alle bronnen voltooid.",
         askCaveatUnattributed: "De server kon het antwoord aan geen enkele bron toewijzen.",
         askCaveatOther: "Er geldt een voorbehoud waarvan deze versie de reden niet kent.",
         askCaveatCount: "({unproven} van {total} dragende bronnen zonder volledig bewijs.)",
@@ -3017,8 +3087,9 @@
       updateAskState();
     }
 
-    function t(key, vars) {
-      var raw = (STRINGS[lang] && STRINGS[lang][key]) || STRINGS.de[key] || key;
+    function t(key, vars, sprache) {
+      var saetze = STRINGS[sprache || lang] || STRINGS.de;
+      var raw = saetze[key] || STRINGS.de[key] || key;
       if (vars) {
         Object.keys(vars).forEach(function (k) {
           // JOB 3438 R2 (BEN): der Wert wird WOERTLICH eingesetzt. Als Zeichenkette uebergeben
@@ -6271,8 +6342,30 @@
     // apps/web/src/lib/belegstelle.ts); ohne Passage oder bei mehr als 600 Zeichen die blosse Adresse.
     function askStelleHref(q) {
       var href = koDetailUrl(window.location.origin, q.id);
+      // Die Antwort zitiert eine gespeicherte Fassung (askQuellenAmAntwortstand): ihr Beleg oeffnet genau
+      // diese Fassung mit dem damaligen Wortlaut (`ansicht=gespeichert`, Zitat im Fragment) — nie den heutigen Inhalt.
+      if (q.zitierteFassung) {
+        href += "?fassung=" + q.zitierteFassung + "&ansicht=gespeichert";
+        return q.passage && q.passage.length <= 600 ? href + "#" + new URLSearchParams({ zitat: q.passage }).toString() : href;
+      }
       if (!q.passage || q.passage.length > 600) { return href; }
       return href + "?stelle=" + encodeURIComponent(q.passage) + (typeof q.version === "number" ? "&fassung=" + q.version : "");
+    }
+
+    // Fassung und Originalzitat einer Quelle gehoeren zur ANTWORT, nicht zum heutigen Objekt: der Server nennt je Quelle
+    // die Fassung, die er zu dieser Antwort gelesen hat (`quellenStand`), und ihren damaligen Wortlaut (`steps[].snippet`).
+    // Wurde die Quelle seither neu freigegeben, bleibt die Antwort an ihrer Fassung; ohne damaliges Zitat wird KEINE
+    // Passage gezeigt — ein spaeterer Satz ist nicht der Beleg dieser Antwort. Ohne Angabe des Servers bleibt alles wie geladen.
+    function askQuellenAmAntwortstand(resolved, outcome) {
+      var stand = outcome && outcome.quellenStand && typeof outcome.quellenStand === "object" ? outcome.quellenStand : null;
+      if (!stand) { return resolved; }
+      var zitate = outcome.quellenZitate || {};
+      return resolved.map(function (q) {
+        var fassung = stand[q.id];
+        if (!q.geladen || typeof fassung !== "number" || !isFinite(fassung) || fassung < 1) { return q; }
+        var zitat = typeof zitate[q.id] === "string" && zitate[q.id].trim().length > 0 ? zitate[q.id].trim() : null;
+        return Object.assign({}, q, { version: fassung, zitierteFassung: fassung, passage: zitat || (q.version === fassung ? q.passage : null) });
+      });
     }
 
     // R-0325: TRAGEND sind nur Kennungen aus `citedSources`, die unter `sources` stehen; fehlend,
@@ -6593,6 +6686,74 @@
       var zeigen = !!(outcome && outcome.kind === "answered" && outcome.abgeschnitten === true);
       el.textContent = zeigen ? t("askFragment") : "";
       el.className = zeigen ? "" : "hidden";
+      renderAskLesefassung(); // derselbe gehaltene Zustand, dieselben Aufrufstellen
+    }
+
+    // Antwort in Fragesprache: der Satz unter dem Antwortfeld — „Beleg im Original" an einer
+    // Lesefassung, sonst dass die Uebersetzung gerade fehlt. Er steht in der Sprache der FRAGE und
+    // nur, wenn performAsk es am Ergebnis festgehalten hat (`outcome.lesefassung`).
+    function renderAskLesefassung() {
+      var anker = document.getElementById("ask-fragment");
+      var el = document.getElementById("ask-lesefassung");
+      var outcome = currentAskOutcome;
+      renderAskReichweite(outcome);
+      var lese = outcome && outcome.kind === "answered" ? outcome.lesefassung : null;
+      var texte = lese ? KW_LESEFASSUNG_TEXTE[lese.sprache] : null;
+      if (!texte) { if (el) { el.textContent = ""; el.className = "muted hidden"; } return; }
+      if (!el && anker && anker.parentNode) {
+        el = document.createElement("p");
+        el.id = "ask-lesefassung";
+        anker.parentNode.insertBefore(el, anker);
+      }
+      if (!el) { return; }
+      el.setAttribute("lang", lese.sprache);
+      el.textContent = lese.fehlt ? texte.fehlt : texte.original;
+      el.className = "muted";
+    }
+
+    function renderAskReichweite(outcome) {
+      var eintrag = document.getElementById("ask-scope");
+      var direkt = document.getElementById("ask-originalstelle");
+      if (!eintrag || !direkt) return;
+      var sprache = wordFragesprache(currentAskQuestion || "", lang);
+      var wort = function (key) { return t(key, undefined, sprache); };
+      var thema = outcome && outcome.kind === "gap" && outcome.themenquelle;
+      var fall = outcome && outcome.kind === "gap" && outcome.lueckeId;
+      var fund = outcome && outcome.kind === "answered" && outcome.originalstelle;
+      direkt.hidden = !fund;
+      direkt.removeAttribute("href");
+      if (fund) { direkt.href = askStelleHref(fund); direkt.textContent = wort("askScopeOriginal"); }
+      eintrag.textContent = "";
+      eintrag.hidden = !thema && !fall;
+      var allgemeinerSatz = document.getElementById("ask-luecke-satz");
+      if (allgemeinerSatz) allgemeinerSatz.hidden = !!thema;
+      if (eintrag.hidden) return;
+      if (thema) {
+        var satz = typeof thema.originalstelle === "string" && thema.originalstelle.length <= 600 ? thema.originalstelle.trim() : "";
+        var kopf = document.createElement("strong");
+        kopf.textContent = wort(satz ? "askScopeRule" : "askScopeOpen");
+        eintrag.appendChild(kopf);
+        if (satz) {
+          var zitat = document.createElement("blockquote");
+          zitat.textContent = satz;
+          eintrag.appendChild(zitat);
+          var frage = document.createElement("p");
+          frage.textContent = wort("askScopeOpen");
+          eintrag.appendChild(frage);
+        }
+        var quelle = document.createElement("a");
+        quelle.href = askStelleHref({ id: thema.id, zitierteFassung: thema.fassung, passage: satz });
+        quelle.target = "_blank"; quelle.rel = "noopener";
+        quelle.textContent = (satz ? wort("askScopeOriginal") + " · " : "") + thema.titel;
+        eintrag.appendChild(quelle);
+      }
+      if (fall) {
+        var weg = document.createElement("a");
+        weg.href = window.location.origin + "/luecke/" + encodeURIComponent(fall);
+        weg.target = "_blank"; weg.rel = "noopener";
+        weg.textContent = wort("askScopeExpert");
+        eintrag.appendChild(weg);
+      }
     }
 
     // ============================================================================================
@@ -6751,6 +6912,8 @@
       if (!noteEl || !snippetBlock) { return; }
       renderAskLage();
       var outcome = currentAskOutcome;
+      var sprache = wordFragesprache(currentAskQuestion || "", lang);
+      var wort = function (key, vars) { return t(key, vars, sprache); };
       var vorbehaltEl = document.getElementById("ask-vorbehalt");
       if (!outcome || outcome.kind !== "answered") {
         noteEl.className = "status hidden";
@@ -6764,8 +6927,8 @@
       // 1. Die Einstufung — unveraendert dieselbe Auswahl wie fuer Kopieren und Einfuegen.
       var askGrade = askGradeOf(outcome.evidence);
       noteEl.textContent = answerInsertEvidenceNote(askGrade, {
-        verified: t("askEvidenceVerified"),
-        unverified: t("askEvidenceUnverified"),
+        verified: wort("askEvidenceVerified"),
+        unverified: wort("askEvidenceUnverified"),
       });
       noteEl.className = askGrade === "verified" ? "status" : "status warn";
 
@@ -6773,10 +6936,10 @@
       // 2. Der benannte Vorbehalt. Ein unbekannter Grund wird generisch benannt — NIE verschwiegen.
       var vorbehalt = "";
       if (detail.caveat) {
-        var grund = t(ASK_CAVEAT_TEXT_KEYS[detail.caveat.key] || "askCaveatOther");
+        var grund = wort(ASK_CAVEAT_TEXT_KEYS[detail.caveat.key] || "askCaveatOther");
         var zahl =
           detail.caveat.total > 0
-            ? " " + t("askCaveatCount", {
+            ? " " + wort("askCaveatCount", {
                 unproven: String(detail.caveat.unproven),
                 total: String(detail.caveat.total),
               })
@@ -6787,7 +6950,7 @@
       // 3. Die Konfliktlage — EIGENE Zeile, eigener Ton. „nicht geprueft" ist nicht „keine".
       evidenceLine(
         "ask-conflict-line",
-        t(ASK_CONFLICT_TEXT_KEYS[detail.conflict] || "askConflictUnproven"),
+        wort(ASK_CONFLICT_TEXT_KEYS[detail.conflict] || "askConflictUnproven"),
         detail.conflict === "clear" ? "ok" : "warn"
       );
       // JOB 3056 K1 (Lieferung 5): unter der Karte steht EIN Satz — NUR wenn der Fall eintritt.
@@ -6796,19 +6959,30 @@
       // „Mehr", nicht im Sichtfeld. Alles Weitere (Zaehlung, Ausschnitt) ebenfalls unter „Mehr".
       if (vorbehaltEl) {
         var satz = detail.conflict === "conflicted"
-          ? t("askConflictConflicted")
+          ? wort("askConflictConflicted")
           : detail.caveat
-            ? t(ASK_CAVEAT_TEXT_KEYS[detail.caveat.key] || "askCaveatOther")
+            ? wort(ASK_CAVEAT_TEXT_KEYS[detail.caveat.key] || "askCaveatOther")
             : askGrade !== "verified"
-              ? t("askEvidenceUnverified")
+              ? wort("askEvidenceUnverified")
               : "";
         vorbehaltEl.textContent = satz;
+        if (detail.conflict !== "conflicted" && detail.caveat && detail.caveat.key === "incomplete") {
+          var details = document.createElement("details");
+          var summary = document.createElement("summary");
+          summary.textContent = wort("askScopeCheck");
+          details.appendChild(summary);
+          var beschreibung = document.createElement("p");
+          beschreibung.textContent = vorbehalt;
+          details.appendChild(beschreibung);
+          vorbehaltEl.textContent = "";
+          vorbehaltEl.appendChild(details);
+        }
         vorbehaltEl.className = satz ? "" : "hidden";
       }
 
       // Der Ausschnitt — hoechstens einer, und nur wenn er nicht die Antwort selbst ist.
       if (askSnippetWorthShowing(outcome.answer, outcome.snippet)) {
-        document.getElementById("ask-snippet-label").textContent = t("askSnippetLabel");
+        document.getElementById("ask-snippet-label").textContent = wort("askSnippetLabel");
         document.getElementById("ask-snippet-text").textContent = outcome.snippet;
         snippetBlock.className = "";
       } else {
@@ -6939,6 +7113,12 @@
           finally { zeigen.disabled = false; }
         });
         askRuecknahmeZeichnen(aktionen, meldung, askVergleichWordAnker, currentAskQuestion);
+        var gepruefterAnker = askVergleichWordAnker;
+        if (window.KlarwerkQuellschritte) {
+          window.KlarwerkQuellschritte.offer(aktionen, meldung, outcome, askQuellenAufgeloest, gepruefterAnker, function () {
+            return currentAskOutcome === outcome && gepruefterAnker === askVergleichWordAnker && askVergleichHatWordBereich(vergleich.dokument);
+          });
+        }
         aktionen.appendChild(zeigen);
         block.appendChild(meldung);
       }
@@ -7006,8 +7186,9 @@
         // des Ergebniszustands (resetAskResult zaehlt sie hoch) UND das Ergebnisobjekt; passt eines
         // nicht mehr, wird er verworfen — kein Chip, keine Ziffer, keine Quellen-Zeile, kein Tor.
         var generation = askErgebnisGeneration;
-        resolveAskSources(outcome.sources || []).then(function (resolved) {
+        resolveAskSources(outcome.sources || []).then(function (geladen) {
           if (generation !== askErgebnisGeneration || currentAskOutcome !== outcome) { return; }
+          var resolved = askQuellenAmAntwortstand(geladen, outcome);
           // R-0309/R-0325: Chips, Ziffern und Dokumentzeile nur aus den TRAGENDEN Quellen.
           var tragend = askTragendeQuellen(resolved, outcome);
           currentAskSourceTitles = tragend.map(function (r) { return r.title; });
@@ -7034,6 +7215,7 @@
         // Die ehrliche Wissensluecken-Karte: KEINE erfundene Antwort; /api/ask hat die Luecke
         // serverseitig bereits vermerkt — zusaetzlich kann sie als offene Frage (Draft) reisen.
         document.getElementById("ask-gap-block").classList.remove("hidden");
+        renderAskReichweite(outcome);
         // JOB 3056 K1: die Luecke nimmt die Mitte der Fensterspalte ein (Stilblock), die Ruhe
         // tritt zurueck; die Frage bleibt im Feld stehen („Frage aendern" setzt den Cursor).
         kwFlaecheZeichnen();
@@ -7367,9 +7549,12 @@
         lauf.mitDokument = Boolean(prep.selection) || prep.from === "selection";
         askMinimalTurn = window.kwWordUi ? window.kwWordUi.turn(prep.question) : null;
         var minimalTurn = askMinimalTurn;
+        // Eine GETIPPTE Frage wird in ihrer eigenen Sprache beantwortet; die Fenstersprache entscheidet nur bei kurzer oder mehrdeutiger Eingabe. Eine Markierung als Frage und die
+        // Begleitfrage (mit ihrer eigenen Sprache) bleiben wie bisher.
+        var inFragesprache = !begleitfrage && prep.from === "manual";
         performAsk(
           prep.question,
-          askLocale(sprache),
+          inFragesprache ? wordFragesprache(prep.question, askLocale(sprache)) : askLocale(sprache),
           function (url, init) { return fetch(url, init); },
           restfrist,
           // KW-KA4: die Bindung wird HIER geholt und hineingereicht — der Ask-Block selbst bleibt
@@ -7378,7 +7563,8 @@
           // JOB 3019 (KA5): die Markierung aus DERSELBEN Vorbereitung. Kein zweites
           // `readAskSelection`, kein zweiter Zustand — sonst koennte die Zeile ueber dem Feld eine
           // andere Markierung meinen als die, die wirklich abgeht.
-          prep.selection, prep.from === "selection" ? "selection" : "manual", minimalController // R-0639: Herkunft; UI-MIN: echter Abbruch
+          prep.selection, prep.from === "selection" ? "selection" : "manual", minimalController, // R-0639: Herkunft; UI-MIN: echter Abbruch
+          inFragesprache
         ).then(async function (outcome) {
           if (minimalEpoch !== askMinimalEpoch) return;
           if (prep.selectionTruncated || prep.truncated) delete outcome.direktvergleich;

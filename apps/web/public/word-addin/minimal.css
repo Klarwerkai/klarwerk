@@ -1,4 +1,60 @@
 /* UI-MIN: vier Bereiche. Die vorhandenen Werkzeuge werden in echte Unterseiten umgehängt. */
+.kw-quellbindung {
+  width: 100%;
+}
+.kw-quellbindung label {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+}
+.kw-quellbindung summary {
+  cursor: pointer;
+  color: var(--brand-text);
+}
+#kw-quellschritte {
+  margin: 8px 0;
+  padding: 12px;
+  border: 1px solid var(--hairline);
+  border-inline-start: 3px solid var(--brand-text);
+  border-radius: 10px;
+  background: var(--surface);
+}
+#kw-quellschritte h3 {
+  margin: 0 0 8px;
+}
+#kw-quellschritte article {
+  display: grid;
+  gap: 6px;
+}
+#kw-quellschritte article + article {
+  border-top: 1px solid var(--hairline);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+#kw-quellschritte dl {
+  margin: 4px 0;
+}
+#kw-quellschritte dt,
+#kw-quellschritte small {
+  color: var(--muted);
+}
+#kw-quellschritte dd {
+  margin: 0 0 5px;
+}
+#kw-quellschritte p:empty {
+  display: none;
+}
+#kw-quellschritte ins {
+  display: block;
+  padding-inline-start: .6em;
+  border-inline-start: 2px solid var(--brand-text);
+  text-decoration: none;
+  font-weight: 600;
+}
+.kw-minimal #kw-quellschritte .kw-quellschritt-uebernehmen {
+  background: var(--text);
+  color: var(--surface);
+}
 .kw-minimal {
   margin: 0;
   padding: 0;

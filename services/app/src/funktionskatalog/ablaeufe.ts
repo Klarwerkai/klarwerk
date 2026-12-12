@@ -699,14 +699,14 @@ export const ablaeufe: Record<string, Ablauf> = {
   },
   a228: {
     input: {
-      de: "Gewählte Sprache und Original",
-      en: "Selected language and original",
-      nl: "Gekozen taal en origineel",
+      de: "Frage auf Deutsch, Englisch oder Niederländisch",
+      en: "Question in German, English or Dutch",
+      nl: "Vraag in het Duits, Engels of Nederlands",
     },
     output: {
-      de: "Sprachlich passende Ansicht",
-      en: "View in the selected language",
-      nl: "Weergave in de gekozen taal",
+      de: "Antwort in der Fragesprache mit Link zum Original",
+      en: "Answer in the language of the question with a link to the original passage",
+      nl: "Antwoord in de taal van de vraag met een link naar de oorspronkelijke passage",
     },
   },
   a230: {
@@ -1407,14 +1407,14 @@ export const ablaeufe: Record<string, Ablauf> = {
   },
   d321: {
     input: {
-      de: "Word-Passage und Frage",
-      en: "Word passage and question",
-      nl: "Word-passage en vraag",
+      de: "Frage in Word, bei Bedarf mit markierter Passage",
+      en: "Question in Word with an optional selected passage",
+      nl: "Vraag in Word, eventueel met een geselecteerde passage",
     },
     output: {
-      de: "Belegte Antwort im Dokumentkontext",
-      en: "Sourced answer in document context",
-      nl: "Onderbouwd antwoord in documentcontext",
+      de: "Belegte Antwort mit aufklappbarem Originalzitat",
+      en: "Sourced answer with an original quotation you can expand",
+      nl: "Onderbouwd antwoord met een uitklapbaar origineel citaat",
     },
   },
   d324: {

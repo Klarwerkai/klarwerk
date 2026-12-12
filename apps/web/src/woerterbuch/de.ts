@@ -3006,6 +3006,13 @@ const de = {
   "ask.noBasisTitle": "Keine belastbare Grundlage.",
   "ask.themenquelle": "Freigegebene Quelle zum Thema",
   "ask.offeneQuellenfrage": "Für diese Frage fehlt ein Beleg.",
+  "ask.scopeSuchumfang": "Suchumfang",
+  "ask.pruefrahmen.einEintrag": "Ein passender Eintrag wurde im Suchumfang „{{umfang}}“ geprüft. Er enthält keine Antwort auf diese Frage.",
+  "ask.scopeRegel": "Was die Quelle belegt",
+  "ask.scopeOffen": "Ob die Regel auch für den erfragten Fall gilt, bleibt offen.",
+  "ask.scopeOriginal": "Originalstelle öffnen",
+  "ask.scopeFachperson": "Fachperson fragen",
+  "ask.scopePruefung": "Prüfung auf Widersprüche und Duplikate unvollständig",
   // mega53 C1: der Satz behauptete „Es gibt kein validiertes Wissen zu dieser Frage" — bei den
   // neuen Lücken aus Block A ist das falsch, das Wissen liegt oft daneben. Er sagt jetzt, was
   // wirklich gilt, und nennt beide möglichen Ursachen.

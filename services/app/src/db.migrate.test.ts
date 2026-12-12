@@ -8,6 +8,7 @@ import {
   klassifiziereStufe,
 } from "../../../tests/support/migrationsmodell";
 import { KO_SEARCH_PROJECTION_SCHEMA, KO_SICHTBARKEIT_SCHEMA } from "../../knowledge-object";
+import { schemas as ausgefuehrteDdl } from "./db";
 import { IRREVERSIBLE_DATENMIGRATIONEN, MIGRATIONS_SOLLLISTE } from "./migrationsbeleg";
 
 // SCRUM-496 (die Lehre): Auf Postgres brach /duplikate ab, weil OVERLAP_SCHEMA + OVERLAP_SETTINGS_SCHEMA
@@ -95,7 +96,12 @@ describe("SCRUM-496: migrate() deckt alle Modul-DDL-Schemas ab", () => {
     // Absicherung: der Scanner findet überhaupt etwas (sonst wäre der Test wertlos).
     expect(schemas.length).toBeGreaterThanOrEqual(15);
     const list = migrateSchemaList();
-    const missing = schemas.filter((name) => !new RegExp(`\\b${name}\\b`).test(list));
+    const missing = schemas.filter((name) => {
+      if (new RegExp(`\\b${name}\\b`).test(list)) return false;
+      // Ein Modul darf eine exportierte Stufe vollständig in seine eigene DDL einbetten.
+      const ddl = ddlVon(name);
+      return !ddl.trim() || !ausgefuehrteDdl.some((stufe) => stufe.includes(ddl));
+    });
     expect(missing, `nicht migrierte DDL-Schemas: ${missing.join(", ")}`).toEqual([]);
   });
 

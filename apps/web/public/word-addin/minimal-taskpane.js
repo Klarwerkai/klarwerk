@@ -7,6 +7,7 @@
   const toolRoots = ["section-capture", "kw-einstellungen", "kw-hilfe"];
   let auswahlPlanen = null;
   let aktualisiererZeichnen = null;
+  let quellschritte = null;
   window.kwWordUi = window.KlarwerkWordMinimal.create({
     header: "kw-kopf",
     home: "section-ask",
@@ -103,6 +104,7 @@
       preview.hidden = !showPreview;
       el("ask-ruhe-satz").hidden = Boolean(showPreview);
       rueckruf?.paint(page === "home");
+      quellschritte?.paint();
       aktualisiererZeichnen?.();
       auswahlPlanen?.();
     },
@@ -122,6 +124,9 @@
     ],
   });
   const ui = window.kwWordUi;
+  if (el("kw-quellschritte")) {
+    quellschritte = window.KlarwerkQuellschritte?.attach(el("kw-quellschritte"), ui);
+  }
   // Word on macOS generally reports a selection change, but sometimes keeps the task pane
   // visible without sending an event. Read only the selection, on this device, while permitted.
   let timer = null;
