@@ -314,6 +314,13 @@ function NachrichtEcht({
       ? KNOWLEDGE_CLASS_META[n.wissensklasse as KnowledgeClass]
       : null;
   const kurz = useKurzeAntworten();
+  if (n.grund === "inhalt_nicht_verfuegbar") {
+    return (
+      <li data-testid="klara-inhalt-nicht-verfuegbar" className="text-[12px] text-muted">
+        {t("klaragespraech.inhaltNichtVerfuegbar")}
+      </li>
+    );
+  }
   const istAntwort = n.modus === "ki" || n.modus === "ohne_ki";
   // Klara 03 · K3: eine Antwort ohne jede Quelle hat keine Grundlage — das steht als Kennzeichen da.
   const ohneGrundlage = n.modus === "ohne_ki" && n.quellen.length === 0;
@@ -588,6 +595,15 @@ export function KlaraEchtGespraech({
 }): JSX.Element {
   const { t, i18n } = useAssistenzT();
   const e = useEchtGespraech();
+  const sichtbareNachrichten = e.nachrichten.filter((n) => !n.rechteUngeprueft);
+  const ladetext =
+    e.laden === "fehler"
+      ? ""
+      : sichtbareNachrichten.length < e.nachrichten.length
+        ? t("klaragespraech.quellzugriffPruefen")
+        : e.laden === "laedt"
+          ? t("klaragespraech.laden")
+          : "";
   const [loeschenFragen, setLoeschenFragen] = useState(false);
   const g = e.gespraech;
   const schritt = g?.letzterSchritt ?? null;
@@ -607,9 +623,9 @@ export function KlaraEchtGespraech({
           data-testid="klara-echt-hinweis"
           data-laden={e.laden}
           aria-live="polite"
-          className={e.laden === "laedt" ? "text-[11.5px] text-muted-2" : "sr-only"}
+          className={ladetext ? "text-[11.5px] text-muted-2" : "sr-only"}
         >
-          {e.laden === "laedt" ? t("klaragespraech.laden") : ""}
+          {ladetext}
         </p>
         {e.laden === "fehler" ? (
           <div
@@ -644,7 +660,7 @@ export function KlaraEchtGespraech({
             </p>
           ) : (
             <ol className="space-y-2">
-              {e.nachrichten.map((n) => (
+              {sichtbareNachrichten.map((n) => (
                 <NachrichtEcht
                   key={n.id}
                   n={n}
@@ -742,9 +758,9 @@ export function KlaraEchtGespraech({
         </p>
       ) : null}
 
-      {e.laden === "laedt" ? (
-        <p data-testid="klara-echt-laden" className="text-[11.5px] text-muted-2">
-          {t("klaragespraech.laden")}
+      {ladetext ? (
+        <p data-testid="klara-echt-laden" aria-live="polite" className="text-[11.5px] text-muted-2">
+          {ladetext}
         </p>
       ) : e.laden === "fehler" ? (
         <div
@@ -895,7 +911,7 @@ export function KlaraEchtGespraech({
           </p>
         ) : (
           <ol className="mt-1 space-y-2">
-            {e.nachrichten.map((n) => (
+            {sichtbareNachrichten.map((n) => (
               <NachrichtEcht key={n.id} n={n} sprecher={sprecher} gespraechId={g?.id ?? null} />
             ))}
           </ol>

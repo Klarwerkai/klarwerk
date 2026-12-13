@@ -1,13 +1,13 @@
 // biome-ignore lint/suspicious/noRedundantUseStrict: Office loads this file as a classic script.
 "use strict";
 
-function askKorrekturAusschnitt(aenderung) {
+function askKorrekturAusschnitt(aenderung, sprache) {
   const ausschnitt = document.createElement("section");
   ausschnitt.className = "kw-wortaenderung";
   function zeile(label, text, tag) {
     const p = document.createElement("p");
     const titel = document.createElement("strong");
-    titel.textContent = t(label);
+    titel.textContent = t(label, null, sprache);
     const umfeld = document.createElement("span");
     umfeld.append(aenderung.links);
     if (text) {
@@ -39,12 +39,12 @@ function askGebundenePassagePruefen(anker, frage, aenderung, quellstand) {
   }
 }
 
-function askGeaendertePassage(meldung, schluessel, anker, frage) {
-  meldung.textContent = `${t(schluessel)} `;
+function askGeaendertePassage(meldung, schluessel, anker, frage, sprache) {
+  meldung.textContent = `${t(schluessel, null, sprache)} `;
   if (!anker || !askVergleichHatWordBereich(anker.text)) return;
   const erneut = document.createElement("button");
   erneut.type = "button";
-  erneut.textContent = t("askVergleichErneut");
+  erneut.textContent = t("askVergleichErneut", null, sprache);
   erneut.addEventListener("click", async () => {
     if (
       askLaeuft ||
@@ -69,6 +69,8 @@ function askGeaendertePassage(meldung, schluessel, anker, frage) {
       ) {
         meldung.textContent = t(
           text.length > WORD_ADDIN_ASK_MAX_CHARS ? "askAbsatzZuLang" : "askVergleichVeraltet",
+          null,
+          sprache,
         );
         return;
       }
@@ -77,7 +79,7 @@ function askGeaendertePassage(meldung, schluessel, anker, frage) {
       anker.text = text;
       askGebundenePassagePruefen(anker, frage, null, null);
     } catch (e) {
-      meldung.textContent = t("askVergleichVeraltet");
+      meldung.textContent = t("askVergleichVeraltet", null, sprache);
     } finally {
       erneut.disabled = false;
     }
@@ -85,12 +87,12 @@ function askGeaendertePassage(meldung, schluessel, anker, frage) {
   meldung.appendChild(erneut);
 }
 
-function askRuecknahmeZeichnen(aktionen, meldung, anker, frage) {
+function askRuecknahmeZeichnen(aktionen, meldung, anker, frage, sprache) {
   const ruecknahme = anker?.ruecknahme;
   if (!ruecknahme) return;
   const knopf = document.createElement("button");
   knopf.type = "button";
-  knopf.textContent = t("askKorrekturZurueck");
+  knopf.textContent = t("askKorrekturZurueck", null, sprache);
   function gilt() {
     return (
       !askLaeuft &&
@@ -113,6 +115,7 @@ function askRuecknahmeZeichnen(aktionen, meldung, anker, frage) {
           stand === "ungewiss" ? "askKorrekturErneut" : "askVergleichVeraltet",
           anker,
           frage,
+          sprache,
         );
         return;
       }
@@ -131,13 +134,14 @@ function askKorrekturZeichnen(block, outcome, meldung) {
   const korrektur = askWortkorrektur(outcome, askQuellenAufgeloest);
   if (!korrektur) return;
   const dokument = outcome.direktvergleich.dokument;
+  const sprache = outcome.direktvergleich.sprache;
   const aenderung = {
     links: dokument.slice(korrektur.kontext.start, korrektur.start),
     vorher: korrektur.vorher,
     ersatz: korrektur.ersatz,
     rechts: dokument.slice(korrektur.start + korrektur.vorher.length, korrektur.kontext.end),
   };
-  const vorschau = askKorrekturAusschnitt(aenderung);
+  const vorschau = askKorrekturAusschnitt(aenderung, sprache);
   vorschau.classList.add("kw-korrektur");
   const wortpaar = document.createElement("div");
   wortpaar.className = "kw-korrekturpaar";
@@ -148,7 +152,7 @@ function askKorrekturZeichnen(block, outcome, meldung) {
   vorschau.appendChild(wortpaar);
   const uebernehmen = document.createElement("button");
   uebernehmen.type = "button";
-  uebernehmen.textContent = t("askKorrekturAnwenden");
+  uebernehmen.textContent = t("askKorrekturAnwenden", null, sprache);
   const anker = askVergleichWordAnker;
   const frage = currentAskQuestion;
   function gilt() {
@@ -168,7 +172,7 @@ function askKorrekturZeichnen(block, outcome, meldung) {
       const quellen = await resolveAskSources([outcome.direktvergleich.quellfassungen[0].id], true);
       if (!gilt()) return;
       if (!askWortkorrektur(outcome, quellen)) {
-        askGeaendertePassage(meldung, "askKorrekturQuelleVeraltet", anker, frage);
+        askGeaendertePassage(meldung, "askKorrekturQuelleVeraltet", anker, frage, sprache);
         return;
       }
       const stand = await wordKorrekturAnwenden(Word, anker, korrektur, gilt);
@@ -179,6 +183,7 @@ function askKorrekturZeichnen(block, outcome, meldung) {
           stand === "veraltet" ? "askVergleichVeraltet" : "askKorrekturErneut",
           anker,
           frage,
+          sprache,
         );
         return;
       }

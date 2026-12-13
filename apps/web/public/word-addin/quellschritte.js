@@ -195,12 +195,13 @@
   function offer(actions, message, outcome, sources, anchor, current) {
     const payload = eligible(outcome, sources);
     if (!payload || !anchor || !canWrite()) return;
+    const wording = text[outcome.direktvergleich.sprache] || labels();
     const form = document.createElement("details");
     form.className = "kw-quellbindung";
     const summary = document.createElement("summary");
-    summary.textContent = labels().bind;
+    summary.textContent = wording.bind;
     const label = document.createElement("label");
-    label.textContent = labels().share;
+    label.textContent = wording.share;
     const input = document.createElement("input");
     input.type = "text";
     input.maxLength = 100;
@@ -210,7 +211,7 @@
     label.appendChild(input);
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = labels().confirm;
+    button.textContent = wording.confirm;
     button.addEventListener("click", async () => {
       if (busy || !current() || !canWrite()) return;
       const ui = window.kwWordUi;
@@ -231,12 +232,11 @@
         });
         if (valid()) {
           form.open = false;
-          message.textContent = labels().bound;
+          message.textContent = wording.bound;
         }
       } catch (error) {
         if (generation === ui.generation)
-          message.textContent =
-            error.message === "step-changed" ? labels().changed : labels().error;
+          message.textContent = error.message === "step-changed" ? wording.changed : wording.error;
       } finally {
         busy = button.disabled = false;
       }

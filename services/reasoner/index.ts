@@ -1,5 +1,10 @@
 // Öffentliche API des Moduls reasoner.
-export { lesungBewahrtOrte, standortWoerter, suchStandorte } from "./src/suchstandort";
+export {
+  lesungBewahrtOrte,
+  quellenAmStandort,
+  standortWoerter,
+  suchStandorte,
+} from "./src/suchstandort";
 export { hatEigenenGeltungszusatz } from "./src/suchbedingungen";
 export {
   QUELLWORTLAUTE,

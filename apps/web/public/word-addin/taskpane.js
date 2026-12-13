@@ -794,6 +794,7 @@
         })
         .then(function (outcome) {
           clearTimeout(timer);
+          if (inFragesprache && outcome.direktvergleich) outcome.direktvergleich.sprache = locale;
           return outcome;
         });
     }
@@ -3162,6 +3163,7 @@
     function wordSpracheWaehlen(next) {
       if (!Object.prototype.hasOwnProperty.call(KW_SPRACHNAMEN, next)) { return; }
       wordSprachwahl = next;
+      if (currentAskOutcome?.direktvergleich) currentAskOutcome.direktvergleich.sprache = next;
       try { window.localStorage.setItem("kw.sprache", next); } catch (_) { /* choice remains active in this pane */ }
       setLang(next);
     }
@@ -7087,11 +7089,14 @@
       if (!vergleich) { return; }
       var block = istOffen ? luecke : antwort;
       block.dataset.urteil = vergleich.art;
+      var sprache = vergleich.sprache || lang;
+      block.lang = sprache;
+      var wort = function (key) { return t(key, null, sprache); };
       var bestaetigt = vergleich.art === "bestaetigt";
-      block.appendChild(askVergleichKopf(vergleich.art, lang, outcome.bestaetigteWortaenderung));
-      if (outcome.bestaetigteWortaenderung) block.appendChild(askKorrekturAusschnitt(outcome.bestaetigteWortaenderung));
+      block.appendChild(askVergleichKopf(vergleich.art, sprache, outcome.bestaetigteWortaenderung));
+      if (outcome.bestaetigteWortaenderung) block.appendChild(askKorrekturAusschnitt(outcome.bestaetigteWortaenderung, sprache));
       var zeilen = document.createElement("dl");
-      var dokZeile = askVergleichZeile("askVergleichDokument", vergleich.dokument, bestaetigt ? null : vergleich.dokumentMarke);
+      var dokZeile = askVergleichZeile("askVergleichDokument", vergleich.dokument, bestaetigt ? null : vergleich.dokumentMarke, sprache);
       var beleg = vergleich.belege.length === 1 && vergleich.belege[0];
       var fassung = vergleich.quellfassungen && vergleich.quellfassungen.length === 1 && vergleich.quellfassungen[0];
       var kurz = bestaetigt && !outcome.abgeschnitten && outcome.lage !== "belegt_mit_konflikt" && !(outcome.konflikte && outcome.konflikte.length)
@@ -7105,7 +7110,7 @@
       var ids = (outcome.sources || []).filter(function (id) { return zugeordnet.indexOf(id) !== -1; });
       vergleich.belege.forEach(function (beleg) {
         var zeile = askVergleichZeile(beleg.woertlich ? "askVergleichQuelle" : "askVergleichBeleg",
-          beleg.text, bestaetigt ? null : vergleich.belegMarke);
+          beleg.text, bestaetigt ? null : vergleich.belegMarke, sprache);
         if (ids.length > 1) {
           beleg.quellen.forEach(function (id) {
             var nummer = ids.indexOf(id) + 1;
@@ -7115,7 +7120,7 @@
             link.target = "_blank";
             link.rel = "noopener noreferrer";
             link.textContent = " [" + nummer + "]";
-            link.setAttribute("aria-label", t("askHerkunftQuelle") + " " + nummer);
+            link.setAttribute("aria-label", wort("askHerkunftQuelle") + " " + nummer);
             zeile.firstElementChild.appendChild(link);
           });
         }
@@ -7130,14 +7135,14 @@
       if (direkteKorrektur) {
         var saetze = document.createElement("details");
         var beide = document.createElement("summary");
-        beide.textContent = t("askVergleichBeide");
+        beide.textContent = wort("askVergleichBeide");
         saetze.append(beide, zeilen);
         block.appendChild(saetze);
       } else block.appendChild(zeilen);
       if (kurz) {
         var details = document.createElement("details");
         var kopfBeide = document.createElement("summary");
-        kopfBeide.textContent = t("askVergleichBeide");
+        kopfBeide.textContent = wort("askVergleichBeide");
         var dokumentText = document.createElement("dl");
         dokumentText.appendChild(dokZeile);
         details.append(kopfBeide, dokumentText);
@@ -7145,7 +7150,7 @@
       }
       if (istOffen) {
         var erklaerung = document.createElement("p");
-        erklaerung.textContent = t("askVergleichFehlt");
+        erklaerung.textContent = wort("askVergleichFehlt");
         block.appendChild(erklaerung);
       }
       var aktionen = document.createElement("div");
@@ -7153,17 +7158,17 @@
       if (askVergleichHatWordBereich(vergleich.dokument)) {
         var zeigen = document.createElement("button");
         zeigen.type = "button";
-        zeigen.textContent = t("askVergleichZeigen");
+        zeigen.textContent = wort("askVergleichZeigen");
         zeigen.addEventListener("click", async function () {
           zeigen.disabled = true;
           try {
             if (!await askVergleichInWordZeigen(vergleich.dokument, vergleich.dokumentMarke)) {
-              askGeaendertePassage(meldung, "askVergleichVeraltet", askVergleichWordAnker, currentAskQuestion);
+              askGeaendertePassage(meldung, "askVergleichVeraltet", askVergleichWordAnker, currentAskQuestion, sprache);
             } else { meldung.textContent = ""; }
-          } catch (err) { meldung.textContent = t("askVergleichVeraltet"); }
+          } catch (err) { meldung.textContent = wort("askVergleichVeraltet"); }
           finally { zeigen.disabled = false; }
         });
-        askRuecknahmeZeichnen(aktionen, meldung, askVergleichWordAnker, currentAskQuestion);
+        askRuecknahmeZeichnen(aktionen, meldung, askVergleichWordAnker, currentAskQuestion, sprache);
         var gepruefterAnker = askVergleichWordAnker;
         if (window.KlarwerkQuellschritte) {
           window.KlarwerkQuellschritte.offer(aktionen, meldung, outcome, askQuellenAufgeloest, gepruefterAnker, function () {
@@ -7179,7 +7184,7 @@
         editieren.setAttribute("aria-controls", "ask-answer-text");
         var editorKnopfZeichnen = function () {
           var sichtbar = karte.classList.contains("vergleich-bearbeiten");
-          editieren.textContent = t(sichtbar ? "askVergleichZuklappen" : "askVergleichBearbeiten");
+          editieren.textContent = wort(sichtbar ? "askVergleichZuklappen" : "askVergleichBearbeiten");
           editieren.setAttribute("aria-expanded", String(sichtbar));
         };
         editorKnopfZeichnen();
@@ -7195,7 +7200,7 @@
       if (aktionen.childElementCount && direkteKorrektur) {
         var werkzeuge = document.createElement("details");
         var werkzeugTitel = document.createElement("summary");
-        werkzeugTitel.textContent = t("askWeitereAktionen");
+        werkzeugTitel.textContent = wort("askWeitereAktionen");
         werkzeuge.append(werkzeugTitel, aktionen);
         block.appendChild(werkzeuge);
       } else if (aktionen.childElementCount) block.appendChild(aktionen);

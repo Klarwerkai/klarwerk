@@ -38,6 +38,10 @@ export function hatEigenenGeltungszusatz(frage: string): boolean {
   const aktuell = letzterAuftrag(frage);
   return Boolean(gefragterZusatz(frage)) || freieUmstaende.some((grenze) => grenze.test(aktuell));
 }
+export function freieUmstaendeBelegt(text: string, saetze: readonly string[]): boolean {
+  const freie = freieUmstaende.filter((grenze) => grenze.test(text));
+  return !freie.length || saetze.some((satz) => freie.every((grenze) => grenze.test(satz)));
+}
 // A bare verb names the work the user is asking about. This enables a second reading of one
 // already nominated passage; it never exempts that passage from the scope and evidence checks.
 const grundtaetigkeit =
@@ -274,9 +278,7 @@ export function sindSuchbedingungenBelegt(
   const umstaende = ohneBelegtenTaetigkeitsort(frage, belegsaetze)
     .replace(rollenangabe, " ")
     .replace(quellenfreigabe, " ");
-  const freie = freieUmstaende.filter((ortOderArt) => ortOderArt.test(umstaende));
-  if (freie.length && !belegsaetze.some((satz) => freie.every((grenze) => grenze.test(satz))))
-    return false;
+  if (!freieUmstaendeBelegt(umstaende, belegsaetze)) return false;
   const normal = (s: string) => s.normalize("NFC").toLowerCase().replace(/\s+/gu, " ").trim();
   const frageNormal = normal(frage);
   const saetze = belegsaetze.map(normal);

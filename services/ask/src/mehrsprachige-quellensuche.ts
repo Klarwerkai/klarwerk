@@ -188,6 +188,8 @@ export function semantischeSuchauswahl(
       !ko ||
       ko.id !== ref.id ||
       ko.deletedAt ||
+      ko.mergedInto ||
+      ko.geschlossen ||
       ko.status !== "validiert" ||
       ref.haltbarkeitAbgelaufen ||
       inSchutzdatenQuarantaene(ko) ||

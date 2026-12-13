@@ -24,6 +24,9 @@ export default {
     "klaragespraech.hinweis":
       "Echter Betrieb: Deine Fragen gehen an den Frageweg von Klarwerk, wie auf der Seite „Fragen“. Das Gespräch wird unter deinem Konto gespeichert und ist nur für dich sichtbar.",
     "klaragespraech.laden": "Dein Gespräch wird geladen …",
+    "klaragespraech.quellzugriffPruefen": "Quellenzugriff wird geprüft …",
+    "klaragespraech.inhaltNichtVerfuegbar":
+      "Dieser gespeicherte Inhalt ist derzeit nicht verfügbar.",
     "klaragespraech.ladeFehler":
       "Dein gespeichertes Gespräch konnte nicht geladen werden. {{grund}}",
     "klaragespraech.ladenNochmal": "Erneut laden",
@@ -117,6 +120,8 @@ export default {
     "klaragespraech.hinweis":
       "Live mode: your questions go to Klarwerk's question path, just like on the “Ask” page. The conversation is saved under your account and only visible to you.",
     "klaragespraech.laden": "Loading your conversation …",
+    "klaragespraech.quellzugriffPruefen": "Checking source access …",
+    "klaragespraech.inhaltNichtVerfuegbar": "This saved content is currently unavailable.",
     "klaragespraech.ladeFehler": "Your saved conversation could not be loaded. {{grund}}",
     "klaragespraech.ladenNochmal": "Load again",
     "klaragespraech.leer":
@@ -210,6 +215,8 @@ export default {
     "klaragespraech.hinweis":
       "Echte modus: je vragen gaan naar de vraagroute van Klarwerk, net als op de pagina “Vragen”. Het gesprek wordt onder je account opgeslagen en is alleen voor jou zichtbaar.",
     "klaragespraech.laden": "Je gesprek wordt geladen …",
+    "klaragespraech.quellzugriffPruefen": "Toegang tot bronnen wordt gecontroleerd …",
+    "klaragespraech.inhaltNichtVerfuegbar": "Deze opgeslagen inhoud is momenteel niet beschikbaar.",
     "klaragespraech.ladeFehler": "Je opgeslagen gesprek kon niet worden geladen. {{grund}}",
     "klaragespraech.ladenNochmal": "Opnieuw laden",
     "klaragespraech.leer":

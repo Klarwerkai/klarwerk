@@ -76,8 +76,10 @@ import {
   einwilligen,
   fehlerBild,
   fragen,
+  gespraechOffline,
   ladeEcht,
   leseEcht,
+  starteQuellpruefung,
   stoppen,
   useEchtGespraech,
 } from "../components/klara-vorschau/echt";
@@ -120,6 +122,7 @@ import {
   useBegleiterEntwurf,
   zielGewechselt,
 } from "../lib/begleiterEntwurf";
+import { useNetzOnline } from "../lib/netzzustand";
 import { toReasonerLocale } from "../lib/reasonerLocale";
 import { useFarbwelt } from "../lib/useFarbwelt";
 import { APP_VERSION } from "../version";
@@ -228,6 +231,8 @@ function BegleiterInhalt(): JSX.Element {
   const { t, i18n } = useTranslation();
   const sitzung = useSession();
   const kontoId = sitzung.user?.id ?? null;
+  const sitzungBeantwortet = !sitzung.isLoading && sitzung.sitzungslage !== "unbeantwortet";
+  const online = useNetzOnline();
   const [artikelsuche, setArtikelsuche] = useState<{ konto: string; thema: string } | null>(null);
   const thema = artikelsuche && artikelsuche.konto === kontoId ? artikelsuche.thema : null;
   const artikel = useQuery({
@@ -237,7 +242,9 @@ function BegleiterInhalt(): JSX.Element {
     gcTime: 0,
     retry: false,
   });
-  const echt = useEchtGespraech();
+  const echt = useEchtGespraech(sitzungBeantwortet && online ? kontoId : null);
+  const gespraechskonto = echt.kontoId;
+  const gespraechId = echt.gespraech?.id;
   const ki = useKlaraKiLage();
   const vorlese = useKlaraVorlesen();
   const auftritt = auftrittAus(useAssistenzProfil());
@@ -271,7 +278,6 @@ function BegleiterInhalt(): JSX.Element {
   const eingabe = entwurf.kontoId === kontoId ? entwurf.text : "";
   const kontoIdRef = useRef(kontoId);
   kontoIdRef.current = kontoId;
-  const sitzungBeantwortet = !sitzung.isLoading && sitzung.sitzungslage !== "unbeantwortet";
   useEffect(() => {
     if (sitzungBeantwortet) {
       begleiterEntwurfAnKontoBinden(kontoId);
@@ -425,13 +431,22 @@ function BegleiterInhalt(): JSX.Element {
 
   // Das eigene Gespräch — dieselbe Ablage wie Klara im Produkt.
   useEffect(() => {
-    if (!kontoId) {
+    if (!sitzungBeantwortet || !kontoId) {
       echtVergessen();
       stoppeVorlesen();
       return;
     }
+    if (!online) {
+      gespraechOffline(kontoId, t);
+      stoppeVorlesen();
+      return;
+    }
+    if (leseEcht().kontoId !== kontoId) stoppeVorlesen();
     void ladeEcht(kontoId, t);
-  }, [kontoId, t]);
+  }, [sitzungBeantwortet, kontoId, online, t]);
+  useEffect(() => {
+    if (offen && gespraechskonto && gespraechId) return starteQuellpruefung(gespraechskonto, t);
+  }, [offen, gespraechskonto, gespraechId, t]);
 
   // Der Word-Kontext — nur unter der eigenen Anmeldung, im Takt gelesen.
   useEffect(() => {
@@ -936,7 +951,7 @@ function BegleiterInhalt(): JSX.Element {
     wartet: echt.laeuftSeit !== null || laufendeWordAktionen(kontext).length > 0,
     hoert: sprechen.laeuft !== null,
     liest: vorlese.liest !== null,
-    letzteModus: letzteKlara?.modus ?? null,
+    letzteModus: letzteKlara?.rechteUngeprueft ? null : (letzteKlara?.modus ?? null),
     letzteAm: letzteKlara ? Date.parse(letzteKlara.angelegtAm) : null,
     stoerung: echt.laden === "fehler" || kontextFehler !== null,
     jetzt,
@@ -1811,13 +1826,15 @@ function BegleiterInhalt(): JSX.Element {
           {menueSeite === "neu" ? (
             <NeuSeite kontext={bezug} onFertig={() => zurueck()} />
           ) : menueSeite === "verlauf" ? (
-            <VerlaufSeite
-              pfad="/begleiter"
-              onZumGespraech={() => {
-                if (vorfuehrErgebnis) setzeVorfuehrung(false);
-                zurueck();
-              }}
-            />
+            gespraechskonto && (
+              <VerlaufSeite
+                pfad="/begleiter"
+                onZumGespraech={() => {
+                  if (vorfuehrErgebnis) setzeVorfuehrung(false);
+                  zurueck();
+                }}
+              />
+            )
           ) : menueSeite === "funktionen" ? (
             <div className="space-y-3">
               {kontoId && sitzungBeantwortet && echt.kontoId === kontoId && (
@@ -2109,7 +2126,12 @@ function BegleiterInhalt(): JSX.Element {
               </ol>
             ) : null}
 
-            {!vorfuehrErgebnis && (
+            {!vorfuehrErgebnis && !online && (
+              <output className="text-[11.5px] text-muted-2">
+                {t("klaragespraech.fehler.netz")}
+              </output>
+            )}
+            {!vorfuehrErgebnis && gespraechskonto && (
               <KlaraEchtGespraech
                 begruessungImVerlauf={false}
                 minimal

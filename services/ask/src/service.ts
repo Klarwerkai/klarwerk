@@ -40,7 +40,9 @@ import {
   antwortRolleVon,
   decktAlleFragebegriffe,
   hatEigenenGeltungszusatz,
+  quellenAmStandort,
   queryTokens,
+  suchStandorte,
   textsprache,
   waehleKandidaten,
 } from "../../reasoner";
@@ -1433,14 +1435,23 @@ export class AskService {
     const auswahlfrage = prueftext ? `${arbeitsauftrag}\n${prueftext}` : arbeitsauftrag;
     const eingabeMitFaden =
       zusammenhang.length > 0 ? erweiterteSuchterme(vorFaden, zusammenhang.join(" ")) : vorFaden;
-    const quellenvergleichErlaubt =
+    const sichereNachsuche =
       opts?.validatedOnly === true &&
       opts.retrievalOnly !== true &&
-      !prueftext &&
-      !opts.selection &&
       !opts.dokumenttextVertraulich &&
       !!grundlageSichtbarFuer &&
       !erkenneSchutzdaten([frageImZusammenhang]).length;
+    const quellenvergleichErlaubt = sichereNachsuche && !prueftext && !opts?.selection;
+    // Only the Word session can release a document passage to the answer model.
+    // The selected sentence supplies the subject of its search, even for "Is this correct?".
+    const dokumentNachsuche =
+      sichereNachsuche &&
+      dokumenttext !== undefined &&
+      !opts?.zweitmeinung &&
+      !erkenneSchutzdaten([dokumenttext]).length;
+    const suchanlass = dokumentNachsuche ? dokumenttext : question;
+    const nachsuchterme = dokumentNachsuche ? queryTokens(suchanlass) : frageterme;
+    const dokumentOrte = dokumentNachsuche ? suchStandorte(suchanlass) : [];
     const suchterme = quellenvergleichErlaubt
       ? mehrsprachigeSuchterme(frageImZusammenhang, eingabeMitFaden)
       : eingabeMitFaden;
@@ -1636,9 +1647,9 @@ export class AskService {
     // Thema und Übersetzungen mit, statt von ihnen aus dem Deckel verdrängt zu werden.
     const nachsucheMoeglich =
       !titelquelle &&
-      quellenvergleichErlaubt &&
+      (quellenvergleichErlaubt || dokumentNachsuche) &&
       !stichwortsuche &&
-      frageterme.length > 0 &&
+      nachsuchterme.length > 0 &&
       nurObjekt !== null &&
       this.reasoner.publicStatus().tasks.answer;
     let nachgesucht = false;
@@ -1647,20 +1658,35 @@ export class AskService {
       const vorLesen = () => this.pruefeKiSperre("vorauswahl", kiBeginn);
       vorLesen();
       let nachsuche = await this.koService.kleinerFreigabebestand(DEFAULT_TOP_K, vorLesen);
+      const vollstaendigerBestand = nachsuche !== undefined;
       let begriffe: readonly string[] = [];
       if (nachsuche === undefined) {
         vorLesen();
         begriffe = await this.mitUebertragungssperre(() =>
-          this.reasoner.suchbegriffe(question, locale, actorId),
+          this.reasoner.suchbegriffe(suchanlass, locale, actorId),
         );
         vorLesen();
-        nachsuche = await this.prefilterCandidates(begriffe, kiBeginn);
+        const ortsterme = dokumentOrte.flatMap(queryTokens);
+        nachsuche = await this.prefilterCandidates(
+          [...new Set([...ortsterme, ...begriffe])],
+          kiBeginn,
+        );
       }
       const gefunden = new Set(nachsuche.map((ko) => ko.id));
-      const zulaessig = [
-        ...dropConfidential(nachsuche),
-        ...prefiltered.filter((ko) => !gefunden.has(ko.id)),
-      ].filter(
+      // The complete current inventory also accounts for a release revoked during this
+      // request. With a larger inventory, reload only the earlier Word candidates (at most
+      // eight) that the new search missed before giving them to the model again.
+      let bisherige = prefiltered.filter((ko) => !gefunden.has(ko.id));
+      if (dokumentNachsuche) {
+        const fehlende = vollstaendigerBestand
+          ? []
+          : worttreffer.filter((ref) => !gefunden.has(ref.id));
+        const frisch = await Promise.all(
+          fehlende.map((ref) => this.koService.get(ref.id, vorLesen)),
+        );
+        bisherige = frisch.filter((ko): ko is KnowledgeObject => ko !== undefined);
+      }
+      const zulaessig = dropConfidential([...nachsuche, ...bisherige]).filter(
         (ko) =>
           ko.status === "validiert" &&
           grundlageSichtbarFuer?.(ko) === true &&
@@ -1682,7 +1708,10 @@ export class AskService {
         if (i === undefined) prefiltered.push(ko);
         else prefiltered[i] = ko;
       }
-      const terme = [...new Set([...frageterme, ...begriffe])];
+      const terme = [...new Set([...nachsuchterme, ...begriffe])];
+      const amDokumentort = dokumentOrte.length
+        ? new Set(quellenAmStandort(fundstellen, dokumentOrte).map((ref) => ref.id))
+        : undefined;
       const rang = zulaessig
         .map((ko, i) => {
           const text = [
@@ -1695,18 +1724,19 @@ export class AskService {
           ]
             .join(" ")
             .toLowerCase();
-          return { i, treffer: terme.filter((term) => text.includes(term)).length };
+          return { i, id: ko.id, treffer: terme.filter((term) => text.includes(term)).length };
         })
+        .filter(({ id }) => !amDokumentort || amDokumentort.has(id))
         .sort((a, b) => b.treffer - a.treffer || a.i - b.i);
       return semantischeSuchauswahl(
-        frageImZusammenhang,
+        dokumentNachsuche ? auswahlfrage : frageImZusammenhang,
         rang.flatMap(({ i }) => fundstellen[i] ?? []),
         rang.flatMap(({ i }) => zulaessig[i] ?? []),
         nurObjekt,
         "nachsuche",
       );
     };
-    if (nachsucheMoeglich && bedeutungPruefen && !candidates.length)
+    if (nachsucheMoeglich && (bedeutungPruefen || dokumentNachsuche) && !candidates.length)
       candidates = await nachsuchen();
     // R-0284: der Rahmen dieser Suche, aus genau den Werten, die den Weg bestimmt haben.
     const pruefrahmen: AskPruefrahmen = {
@@ -1802,7 +1832,11 @@ export class AskService {
             // Providers — NICHT in den Modellprompt; der baut unverändert auf `question` auf.
             relevanz,
             prueftext,
-            ...(bedeutungPruefen ? ([quellenauftrag] as const) : []),
+            ...(dokumentNachsuche && nachgesucht
+              ? (["dokumentfundstellen"] as const)
+              : bedeutungPruefen
+                ? ([quellenauftrag] as const)
+                : []),
           );
     };
     let rawMitLauf = await this.mitUebertragungssperre(antwortweg);
@@ -1812,8 +1846,11 @@ export class AskService {
     if (!rawMitLauf.answered && nachsucheMoeglich && !nachgesucht && opts?.zweitmeinung !== true) {
       const vorgelegt = new Set(candidates.map((ref) => ref.id));
       const weitere = await nachsuchen();
-      if (weitere.length && (!bedeutungPruefen || weitere.some((ref) => !vorgelegt.has(ref.id)))) {
-        bedeutungPruefen = true;
+      if (
+        weitere.length &&
+        ((!dokumentNachsuche && !bedeutungPruefen) || weitere.some((ref) => !vorgelegt.has(ref.id)))
+      ) {
+        bedeutungPruefen = !dokumentNachsuche;
         candidates = weitere;
         pruefrahmen.verglichen = candidates.length;
         this.pruefeKiSperre("antwortweg", kiBeginn);
@@ -2098,7 +2135,24 @@ export class AskService {
         : undefined,
       offeneFrage,
       dokumenttext && aufrufer.kind === "user" && opts?.validatedOnly
-        ? wordPruefbeleg(dokumenttext, locale, result, prefiltered)
+        ? await wordPruefbeleg(dokumenttext, locale, result, prefiltered, async (ko) => {
+            // The search projection normalises whitespace and typography. Bind offsets in
+            // the actual published body of this cited edition, as the saved viewer reads it.
+            if (!volltexte.has(ko.id)) return;
+            const aktuell = await this.koService.get(ko.id, () =>
+              this.pruefeKiSperre("ergebnis", kiBeginn),
+            );
+            if (
+              aktuell?.version === ko.version &&
+              aktuell.status === "validiert" &&
+              !aktuell.geschlossen &&
+              !aktuell.mergedInto &&
+              !isConfidential(aktuell.confidentiality) &&
+              !inSchutzdatenQuarantaene(aktuell) &&
+              grundlageSichtbarFuer?.(aktuell) !== false
+            )
+              return aktuell.bodyHtml;
+          })
         : undefined,
     );
     // REF-01: die Aussage-zu-Passagen-Bindung. Grundlage ist der VOLLSTÄNDIG AUSGELIEFERTE Text —

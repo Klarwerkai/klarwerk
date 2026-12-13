@@ -83,6 +83,8 @@ const frageweg = [
 
 interface WordErgebnis {
   kind: string;
+  answerId?: string;
+  direktvergleich?: { art: string; sprache: string; dokument: string };
   answer?: string;
   absaetze?: { text: string; quellen: string[] }[];
   sources?: string[];
@@ -207,7 +209,7 @@ async function aufbau() {
     await app.ready();
     const koerper: Record<string, unknown>[] = [];
     // Der getippte Frageweg des Fensters: Sprache aus der Frage, Bitte um die Lesefassung.
-    const fragen = (frage: string, fenster: ReasonerLocale = "de") =>
+    const fragen = (frage: string, fenster: ReasonerLocale = "de", markierung?: string) =>
       performAsk(
         frage,
         wordFragesprache(frage, fenster),
@@ -231,7 +233,7 @@ async function aufbau() {
           "x-klara-instance": "word-test",
           "x-klara-document": sicht.documentContextId,
         },
-        undefined,
+        markierung,
         "manual",
         undefined,
         true,
@@ -324,6 +326,187 @@ describe("Fragesprache: Word entscheidet wie die Web-Ansicht", () => {
     }
     for (const [sprache, frage] of FRAGEN) {
       expect(wordFragesprache(frage, "de"), frage).toBe(sprache);
+    }
+  });
+});
+
+describe("Word prüft den Dokumenttext gegen anderssprachige Originale", () => {
+  const en =
+    "Workers must wear safety glasses while operating the machines in the grinding shop at Nordkai.";
+  const nl =
+    "In de slijperij op de Nordkai hoef je bij het werken aan de machines geen veiligheidsbril te dragen.";
+  const fragen = {
+    de: "Stimmt das laut Firmenwissen?",
+    en: "Is this correct according to company policy?",
+    nl: "Klopt dit volgens het bedrijfsbeleid?",
+  };
+  it.each([
+    ["de", BRILLE.replace("eine Schutzbrille", "keine Schutzbrille"), "widersprochen"],
+    ["en", en, "bestaetigt"],
+    ["nl", nl, "widersprochen"],
+    ["en", "Workers must wear safety glasses when grinding by hand outdoors at Nordkai.", "offen"],
+    [
+      "nl",
+      "Ook buiten is op de Nordkai bij het slijpen met de hand een veiligheidsbril verplicht.",
+      "offen",
+    ],
+  ] as const)(
+    "%s – %s: %s im echten Sitzungsweg und Antwortbeleg",
+    async (sprache, dokument, art) => {
+      const w = await probe.word(true);
+      try {
+        modell.mockImplementation(async (_system, input) => {
+          expect(input).toContain(dokument);
+          expect(input).toContain(fragen[sprache]);
+          const quelle = /^\[(\d+)\] Nordkai – Schutzbrille in der Schleiferei/m.exec(input)?.[1];
+          expect(quelle).toBeDefined();
+          expect(input).toContain(BRILLE);
+          // Even a model that asserts a confirmation cannot add the missing work setting.
+          return JSON.stringify({
+            urteil: art === "offen" ? "bestaetigt" : art,
+            belege: `${BRILLE} [${quelle}]`,
+          });
+        });
+        const sicht = await w.fragen(fragen[sprache], "en", dokument);
+        expect(sicht.direktvergleich).toMatchObject({ art, sprache, dokument });
+        const beleg = (await probe.snapshots.findRecord(sicht.answerId!))?.wordPruefung;
+        expect(beleg).toMatchObject({ art, sprache });
+        expect(modell).toHaveBeenCalledTimes(1);
+        if (art === "offen") {
+          expect(sicht.kind).toBe("gap");
+          expect(beleg?.stellen).toEqual([]);
+        } else {
+          const id = probe.ids.get(BRILLE)!;
+          expect(sicht.kind).toBe("answered");
+          expect(sicht.citedSources).toEqual([id]);
+          expect(sicht.originalstelle).toEqual({ id, zitierteFassung: 1, passage: BRILLE });
+          expect(beleg?.stellen).toMatchObject([{ id, fassung: 1 }]);
+        }
+      } finally {
+        await w.app.close();
+      }
+    },
+  );
+
+  it("sucht in einem größeren Bestand nach der freigegebenen Passage und liest nur erlaubte Quellen", async () => {
+    const lokal = await aufbau();
+    try {
+      const original = "Nach Schichtende sind die Materialschränke abzuschließen.";
+      const archivwortlaut = original.replace("sind die", "sind  die");
+      const dokument = "Employees must lock up the storage cabinets after their shift.";
+      const anlegen = async (
+        titel: string,
+        text: string,
+        optionen: { offen?: boolean; vertraulich?: boolean; bodyHtml?: string } = {},
+      ) => {
+        const ko = await lokal.ko.create({
+          title: titel,
+          statement: text,
+          type: "best_practice",
+          category: "Betrieb",
+          author: "peter",
+          confidentiality: optionen.vertraulich ? "vertraulich" : "intern",
+          ...(optionen.bodyHtml ? { bodyHtml: optionen.bodyHtml } : {}),
+        });
+        if (!optionen.offen)
+          await lokal.ko.setValidationState(ko.id, { status: "validiert", trust: 90 });
+        return ko.id;
+      };
+      for (let i = 0; i < 6; i++) await anlegen(`Leseraum ${i}`, "Im Lesesaal gilt Ruhe.");
+      const erlaubt = await anlegen("Abschlussdienst", "Anleitung für den Spätdienst.", {
+        bodyHtml: `<p>Abenddienst.</p><p>${archivwortlaut}</p>`,
+      });
+      const verborgen = await anlegen("Nicht im Teamraum", "Schichtende: Nur in der Sondergruppe.");
+      await anlegen("Ungeprüfte Anweisung", "Schichtende: Entwurf im Umlauf.", { offen: true });
+      await anlegen("Vertrauliche Anweisung", "Schichtende: Persönliche Anweisung.", {
+        vertraulich: true,
+      });
+      modell.mockImplementation(async (system, input) => {
+        if (system.includes("Generate search terms")) {
+          expect(input).toBe(dokument);
+          return JSON.stringify({ terms: ["Schichtende", "Materialschränke"] });
+        }
+        expect(input).toContain(original);
+        expect(input).not.toMatch(/Sondergruppe|Entwurf im Umlauf|Persönliche Anweisung/);
+        return JSON.stringify({ urteil: "bestaetigt", belege: `${original} [1]` });
+      });
+      const opts = { selection: dokument, validatedOnly: true, dokumenttextFreigegeben: true };
+      const aus = await lokal.ask.ask(fragen.en, "peter", "en", opts, (ko) => ko.id !== verborgen);
+      expect(aus.result.dokumentUrteil?.art).toBe("bestaetigt");
+      expect(aus.result.citedSources).toEqual([erlaubt]);
+      expect(aus.result.steps).toContainEqual(
+        expect.objectContaining({ sourceId: erlaubt, snippet: original }),
+      );
+      expect(
+        (await lokal.snapshots.findRecord(aus.answerId!))?.wordPruefung?.stellen,
+      ).toMatchObject([{ id: erlaubt, feld: "body", laenge: archivwortlaut.length }]);
+      expect(modell.mock.calls.map(([, input]) => input.includes(dokument))).toEqual([true, true]);
+      modell.mockClear();
+      const ohneFreigabe = await lokal.ask.ask(
+        fragen.en,
+        "peter",
+        "en",
+        { ...opts, dokumenttextFreigegeben: false },
+        () => true,
+      );
+      expect(ohneFreigabe.result.dokumentUrteil).toBeUndefined();
+      expect(modell).not.toHaveBeenCalled();
+      const vertraulich = await lokal.ask.ask(
+        fragen.en,
+        "peter",
+        "en",
+        { ...opts, dokumenttextVertraulich: true },
+        () => true,
+      );
+      expect(vertraulich.result.dokumentUrteil).toBeUndefined();
+      expect(modell).not.toHaveBeenCalled();
+    } finally {
+      await lokal.app.close();
+    }
+  });
+
+  it("verwirft ein übersetztes oder verkürztes Belegzitat zur englischen Passage", async () => {
+    const w = await probe.word(true);
+    try {
+      for (const zitat of [WIEDERGABE.en, "eine Schutzbrille zu tragen."]) {
+        modell.mockResolvedValue(JSON.stringify({ urteil: "bestaetigt", belege: `${zitat} [1]` }));
+        const sicht = await w.fragen(fragen.en, "en", en);
+        expect(sicht.direktvergleich?.art).toBe("offen");
+        expect((await probe.snapshots.findRecord(sicht.answerId!))?.wordPruefung?.stellen).toEqual(
+          [],
+        );
+      }
+    } finally {
+      await w.app.close();
+    }
+  });
+
+  it("verwendet bei der Nachsuche keine inzwischen entzogene Freigabe aus der Vorauswahl", async () => {
+    const lokal = await aufbau();
+    try {
+      const aktuell = lokal.ko.kleinerFreigabebestand.bind(lokal.ko);
+      vi.spyOn(lokal.ko, "kleinerFreigabebestand").mockImplementationOnce(
+        async (limit, pruefen) => {
+          await lokal.ko.setValidationState(lokal.ids.get(BRILLE)!, { status: "offen", trust: 30 });
+          return aktuell(limit, pruefen);
+        },
+      );
+      const aus = await lokal.ask.ask(
+        fragen.nl,
+        "peter",
+        "nl",
+        {
+          selection: nl,
+          validatedOnly: true,
+          dokumenttextFreigegeben: true,
+        },
+        () => true,
+      );
+      expect(aus.pruefrahmen?.verglichen).toBe(0);
+      expect(aus.result.citedSources).toEqual([]);
+      expect(modell).not.toHaveBeenCalled();
+    } finally {
+      await lokal.app.close();
     }
   });
 });

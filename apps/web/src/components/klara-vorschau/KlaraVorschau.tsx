@@ -40,7 +40,6 @@ import {
   useId,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -72,7 +71,6 @@ import { istLernauftrag } from "../../lib/lernauftrag";
 import { leseobjektJetzt, useLeseobjekt } from "../../lib/leseobjekt";
 import { leserHref } from "../../lib/objektbezug";
 import { toReasonerLocale } from "../../lib/reasonerLocale";
-import { anfrageEpoche, aufRechtekontextwechsel } from "../../lib/rechtekontext";
 import { useFarbwelt } from "../../lib/useFarbwelt";
 import { meldeVormachen } from "../../lib/vormachenAnzeige";
 import { useTutorialFuerKlara } from "../../tutorial/TutorialRahmen";
@@ -447,7 +445,6 @@ export function KlaraVorschau({
   const sitzung = useSession();
   const kontoId = sitzung.user?.id ?? null;
   const echt = useEchtGespraech();
-  const rechteEpoche = useSyncExternalStore(aufRechtekontextwechsel, anfrageEpoche, anfrageEpoche);
   const ki = useKlaraKiLage();
   // Im Produktbetrieb gibt es nur den echten Betrieb — auch wenn die Sitzung noch einen in der
   // Vorschau gewählten Demo-Betrieb trägt.
@@ -479,7 +476,7 @@ export function KlaraVorschau({
       verwerfeEigeninitiative();
     }
   }, [sitzungBeantwortet, kontoId]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Rechteepoche und erfolgreiche Sessionantwort sind Wiederprüfanlässe auch bei gleicher Konto-ID.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Eine erfolgreiche Sessionantwort ist auch bei gleicher Konto-ID ein Wiederprüfanlass.
   useEffect(() => {
     if (!kontoId) {
       // Abgemeldet: nichts vom Gespräch bleibt im Browser stehen — und nichts wird mehr vorgelesen.
@@ -491,7 +488,7 @@ export function KlaraVorschau({
       void pruefeEcht(kontoId, t);
     }
     // Erfolgreiche Sessionprüfung ist auch bei gleichem Rechteheader ein zusätzlicher Anlass.
-  }, [kontoId, istEcht, t, rechteEpoche, sitzung.sitzungGeprueftAm]);
+  }, [kontoId, istEcht, t, sitzung.sitzungGeprueftAm]);
   useEffect(() => {
     if (kontoId && istEcht) return starteQuellpruefung(kontoId, t);
     return undefined;

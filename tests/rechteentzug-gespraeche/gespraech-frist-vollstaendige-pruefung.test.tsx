@@ -172,8 +172,8 @@ it("RC3-P1: 15-s-Anlass und tatsächlicher60-s-Ablauf; Fehler, Teilecho, hängen
   expect(text()).not.toContain(MARKE);
   expect(G).toEqual(roh);
   put = "voll";
-  stoppen = starteQuellpruefung(KONTO, t);
   const vorFokus = abrufe.length;
+  stoppen = starteQuellpruefung(KONTO, t);
   window.dispatchEvent(new Event("focus"));
   await vi.advanceTimersByTimeAsync(0);
   expect(abrufe.length).toBe(vorFokus + 1);

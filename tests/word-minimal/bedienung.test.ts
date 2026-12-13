@@ -1794,6 +1794,12 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
       bezug: "at the cursor",
     },
     { frage: "Stimmt das laut Firmenwissen?", sprache: "de", absatz: 2, bezug: "above the cursor" },
+    {
+      frage: "Klopt dit volgens het bedrijfsbeleid?",
+      sprache: "nl",
+      absatz: 1,
+      bezug: "at the cursor",
+    },
   ] as const)("Word-Frage ohne Markierung: $frage (Absatz $absatz)", async (fall) => {
     const { frage, absatz, bezug, sprache } = fall;
     const page = await open("taskpane.html", false, "", "en-GB", {
@@ -1854,22 +1860,45 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
       });
       expect(JSON.stringify(payload)).not.toMatch(/unrelated paragraph/i);
       const vergleich = page.locator("#ask-vergleich");
-      await vergleich.getByRole("heading", { name: "Contradicts the source" }).waitFor();
+      const beschriftung = (
+        {
+          en: [
+            "Contradicts the source",
+            "Your sentence",
+            "Approved wording",
+            "Show in Word",
+            "Edit answer",
+          ],
+          de: [
+            "Widerspricht der Quelle",
+            "Dein Satz",
+            "Freigegebener Wortlaut",
+            "In Word zeigen",
+            "Antwort bearbeiten",
+          ],
+          nl: [
+            "In strijd met de bron",
+            "Jouw zin",
+            "Goedgekeurde tekst",
+            "Tonen in Word",
+            "Antwoord bewerken",
+          ],
+        } as const
+      )[sprache];
+      await vergleich.getByRole("heading", { name: beschriftung[0] }).waitFor();
+      expect(await vergleich.getAttribute("lang")).toBe(sprache);
       expect(await vergleich.locator("mark").allTextContents()).toEqual(["not"]);
       expect(await vergleich.locator("dd").allTextContents()).toEqual([gastWlan, firmenregel]);
-      expect(await vergleich.locator("dt").allTextContents()).toEqual([
-        "Your sentence",
-        "Approved wording",
-      ]);
+      expect(await vergleich.locator("dt").allTextContents()).toEqual(beschriftung.slice(1, 3));
       await page.locator("#ask-herkunft a").filter({ hasText: "Guest Wi-Fi separation" }).waitFor();
       if (frage === "is this correct" && absatz === 1) {
         await page.screenshot({ path: join(images, "word-direktvergleich-widerspruch.png") });
       }
-      await vergleich.getByRole("button", { name: "Show in Word" }).click();
+      await vergleich.getByRole("button", { name: beschriftung[3] }).click();
       await page.waitForFunction("window.__wordSelections.includes('must provide')");
       const antwort = page.locator("#ask-answer-edit");
       expect(await antwort.isVisible()).toBe(false);
-      await vergleich.getByRole("button", { name: "Edit answer" }).click();
+      await vergleich.getByRole("button", { name: beschriftung[4] }).click();
       await antwort.waitFor();
       expect(await antwort.inputValue()).toBe(
         `AI comparison: the paragraph ${bezug} contradicts the company sources consulted.\n\n${firmenregel}`,
@@ -1881,15 +1910,27 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
   });
 
   it.each([
-    { art: "bestaetigt", text: firmenregel, title: "Matches the source" },
+    {
+      art: "bestaetigt",
+      text: firmenregel,
+      title: "Matches the source",
+      frage: "Is this correct?",
+    },
     {
       art: "offen",
       text: "Guest Wi-Fi must be disabled after 8 p.m.",
       title: "Insufficient evidence",
+      frage: "Is this correct?",
+    },
+    {
+      art: "offen",
+      text: "Buiten mag het gastnetwerk worden uitgezet.",
+      title: "Onvoldoende bewijs",
+      frage: "Klopt dit volgens het bedrijfsbeleid?",
     },
   ])(
     "Direkter Vergleich am Cursor: $title, Clear und nächste Frage",
-    async ({ art, text, title }) => {
+    async ({ art, text, title, frage }) => {
       const page = await open("taskpane.html", true, "", "en-GB", { paragraphs: [text], index: 0 });
       try {
         const kopf =
@@ -1928,7 +1969,7 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
                   },
           }),
         );
-        await page.locator("#ask-input").fill("Is this correct?");
+        await page.locator("#ask-input").fill(frage);
         await page.locator("#ask-btn").click();
         const vergleich = page.locator(art === "offen" ? "#ask-vergleich-offen" : "#ask-vergleich");
         await vergleich.getByRole("heading", { name: title }).waitFor();

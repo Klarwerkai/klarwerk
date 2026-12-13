@@ -2432,6 +2432,7 @@ export class DeterministicProvider implements ReasonerProvider {
   ): Promise<AnswerResult> {
     // A lexical overlap alone cannot verify the meaning of a paraphrase.
     const relevant =
+      auswahl === "dokumentfundstellen" ||
       auswahl === "quellenfrage" ||
       auswahl === "quellenfrage_lesefassung" ||
       auswahl === "titelfrage_lesefassung"

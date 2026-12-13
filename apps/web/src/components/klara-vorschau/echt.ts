@@ -34,6 +34,7 @@ import {
 import { FADEN_MAX_FRAGEN, fadenFuerAnfrage } from "../../lib/gespraechsfaden";
 import { kiBremsSatz } from "../../lib/kiBremse";
 import { type ReasonerLocale, spracheDerFrage } from "../../lib/reasonerLocale";
+import { aufRechtekontextwechsel } from "../../lib/rechtekontext";
 import { fehlendeGrundlage, quellenAngabenAus } from "./bezug";
 import type { Herkunft } from "./zustand";
 
@@ -121,6 +122,10 @@ function pruefzeitVerwerfen(): void {
 export function pruefeFrist(): void {
   if (vollstaendigGeprueftAm === null || Date.now() - vollstaendigGeprueftAm < KLARA_AUFFRISCHEN_MS)
     return;
+  verwirfQuellzugriff();
+}
+
+function verwirfQuellzugriff(): void {
   if (fristUhr !== null) clearTimeout(fristUhr);
   fristUhr = null;
   vollstaendigGeprueftAm = null;
@@ -181,8 +186,8 @@ export function leseEcht(): EchtZustand {
   return zustand;
 }
 
-export function useEchtGespraech(): EchtZustand {
-  return useSyncExternalStore(
+export function useEchtGespraech(kontoId?: string | null): EchtZustand {
+  const echt = useSyncExternalStore(
     (h) => {
       hoerer.add(h);
       return () => hoerer.delete(h);
@@ -190,6 +195,7 @@ export function useEchtGespraech(): EchtZustand {
     leseEcht,
     leseEcht,
   );
+  return kontoId === undefined || echt.kontoId === kontoId ? echt : LEER;
 }
 
 /**
@@ -451,6 +457,13 @@ export function pruefeEcht(kontoId: string, t: TFunction): Promise<void> {
   return ladeGespraech(kontoId, t, true);
 }
 
+/** Die Auswahl bleibt erhalten. Ausstehende Lesungen dürfen sie offline nicht wieder freigeben. */
+export function gespraechOffline(kontoId: string, t: TFunction): void {
+  if (zustand.kontoId !== null && zustand.kontoId !== kontoId) vergiss();
+  verwirfQuellzugriff();
+  setze((z) => ({ ...z, kontoId, laden: "fehler", ladeFehler: t("klaragespraech.fehler.netz") }));
+}
+
 /** Der vorhandene Gesprächsanlass: 15 s sowie Fokus/Sichtbarkeit, höchstens eine eigene Lesung. */
 export function starteQuellpruefung(kontoId: string, t: TFunction): () => void {
   let offen = true;
@@ -459,16 +472,25 @@ export function starteQuellpruefung(kontoId: string, t: TFunction): () => void {
     pruefeFrist();
     if (!offen || zustand.kontoId !== kontoId || document.visibilityState === "hidden" || pruefung)
       return;
-    pruefung = pruefeEcht(kontoId, t).finally(() => {
-      pruefung = null;
+    const lesung = pruefeEcht(kontoId, t).finally(() => {
+      if (pruefung === lesung) pruefung = null;
     });
+    pruefung = lesung;
   };
+  const beendeRechtebeobachtung = aufRechtekontextwechsel(() => {
+    if (zustand.kontoId !== kontoId) return;
+    verwirfQuellzugriff();
+    pruefung = null;
+    anlass();
+  });
   pruefeFrist();
+  if (fristAbgelaufen && zustand.laden !== "laedt") anlass();
   const uhr = setInterval(anlass, KLARA_PRUEFTAKT_MS);
   window.addEventListener("focus", anlass);
   document.addEventListener("visibilitychange", anlass);
   return () => {
     offen = false;
+    beendeRechtebeobachtung();
     clearInterval(uhr);
     window.removeEventListener("focus", anlass);
     document.removeEventListener("visibilitychange", anlass);
@@ -479,7 +501,7 @@ async function ladeGespraech(kontoId: string, t: TFunction, erneut: boolean): Pr
   if (
     !erneut &&
     zustand.kontoId === kontoId &&
-    (zustand.laden === "bereit" || zustand.laden === "laedt")
+    (zustand.laden === "laedt" || (zustand.laden === "bereit" && !fristAbgelaufen))
   )
     return;
   if (zustand.kontoId !== null && zustand.kontoId !== kontoId) vergiss();

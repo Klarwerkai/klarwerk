@@ -3,18 +3,20 @@ import { type AnswerResult, type ReasonerLocale, excerptRangesInDocument } from 
 import { type AnswerRecord, modelAnswerTextHash } from "./types";
 
 /** Bind the verdict and the original passages used by this run. The user's text is saved only by the consented conversation. */
-export function wordPruefbeleg(
+export async function wordPruefbeleg(
   dokument: string,
   sprache: ReasonerLocale,
   result: AnswerResult,
   quellen: readonly KnowledgeObject[],
-): AnswerRecord["wordPruefung"] {
+  ladeBody: (ko: KnowledgeObject) => Promise<string | null | undefined>,
+): Promise<AnswerRecord["wordPruefung"]> {
   if (result.abgeschnitten || result.ersatzGrund || result.demo) return;
   const satzHash = modelAnswerTextHash(dokument);
   if (!result.answered) return { art: "offen", satzHash, sprache, stellen: [] };
   const art = result.dokumentUrteil?.art;
   if (!art || !result.argumentation?.length) return;
   const stellen: NonNullable<AnswerRecord["wordPruefung"]>["stellen"][number][] = [];
+  const bodies = new Map<string, string>();
   for (const glied of result.argumentation) {
     const id = glied.belegtDurch;
     const ko = quellen.find((q) => q.id === id);
@@ -22,7 +24,11 @@ export function wordPruefbeleg(
       return;
     // The provider already bound the quotation to this specific source. Read its literal
     // typography, preferring the body just like the saved-version viewer.
-    const body = visibleTextFromBodyHtml(ko.bodyHtml ?? "");
+    let body = bodies.get(id);
+    if (body === undefined) {
+      body = visibleTextFromBodyHtml(ko.bodyHtml ?? (await ladeBody(ko)));
+      bodies.set(id, body);
+    }
     const imBody = excerptRangesInDocument(glied.aussage, body);
     const erster = imBody.next().value;
     const fundorte = erster ? imBody : excerptRangesInDocument(glied.aussage, ko.statement);

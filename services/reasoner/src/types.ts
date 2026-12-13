@@ -172,6 +172,7 @@ export type TeamPruefauftrag = "teamfundstellen" | "teamfrageform" | "teamsuche"
 // The model can render that source once; a second attempt to discover a rule is unnecessary.
 export type BelegPruefauftrag =
   | TeamPruefauftrag
+  | "dokumentfundstellen"
   | "quellenfrage"
   | "quellenfrage_lesefassung"
   | "titelfrage_lesefassung";

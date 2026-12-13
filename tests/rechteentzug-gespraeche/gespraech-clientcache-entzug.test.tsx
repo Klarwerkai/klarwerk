@@ -36,6 +36,8 @@ import {
   rechtekontextZuruecksetzen,
 } from "../../apps/web/src/lib/rechtekontext";
 import { SESSION_REFRESH_MS } from "../../apps/web/src/lib/sessionState";
+import { Begleiter } from "../../apps/web/src/pages/Begleiter";
+import { AppShell } from "../../apps/web/src/shell/AppShell";
 import { assembleServices, buildApp, inMemoryRepos } from "../../services/app/src/build-app";
 import type { KlaraGespraech } from "../../services/app/src/klara-gespraech";
 import { type AnswerEvidenceSnapshot, hashAnswerSnapshot } from "../../services/ask";
@@ -163,7 +165,7 @@ afterEach(async () => {
   await app.close();
 });
 
-async function bestand() {
+async function bestand(antworten = 1) {
   const kos = [];
   for (const title of [MARKE, "Freie fiktive Checkliste"]) {
     const ko = await services.ko.create({
@@ -243,27 +245,26 @@ async function bestand() {
       integrityHash: hashAnswerSnapshot(snapshot),
     }),
   ).toBe(true);
-  expect(
-    (
-      await auf(anna, "POST", `${BASIS}/${id}/nachrichten`, {
-        von: "klara",
-        modus: "ohne_ki",
-        text: MISCHTEXT,
-        objektbezug: bezug,
-        antwortId,
-        quellen: kos.map((k) => k.id),
-        quellenAngaben: kos.map((k) => ({
-          koId: k.id,
-          titel: k.title,
-          fassung: k.version,
-          geprueft: false,
-        })),
-      })
-    ).statusCode,
-  ).toBe(201);
+  for (let i = 0; i < antworten; i++) {
+    const r = await auf(anna, "POST", `${BASIS}/${id}/nachrichten`, {
+      von: "klara",
+      modus: "ohne_ki",
+      text: MISCHTEXT,
+      objektbezug: bezug,
+      antwortId,
+      quellen: kos.map((k) => k.id),
+      quellenAngaben: kos.map((k) => ({
+        koId: k.id,
+        titel: k.title,
+        fassung: k.version,
+        geprueft: false,
+      })),
+    });
+    expect(r.statusCode, r.body).toBe(201);
+  }
   return { id, geheim, antwortId };
 }
-async function montiere() {
+async function montiere(begleiter = false) {
   vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
   qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -290,10 +291,15 @@ async function montiere() {
                 null,
                 createElement(
                   MemoryRouter,
-                  { initialEntries: ["/fragen"] },
-                  createElement<NonNullable<Parameters<typeof KlaraVorschau>[0]>>(KlaraVorschau, {
-                    betriebsart: "produkt",
-                  }),
+                  { initialEntries: [begleiter ? "/begleiter" : "/fragen"] },
+                  begleiter
+                    ? createElement(AppShell, null, createElement(Begleiter))
+                    : createElement<NonNullable<Parameters<typeof KlaraVorschau>[0]>>(
+                        KlaraVorschau,
+                        {
+                          betriebsart: "produkt",
+                        },
+                      ),
                 ),
               ),
             ),
@@ -302,8 +308,9 @@ async function montiere() {
       ),
     ),
   );
-  await bis(() => Boolean(q(document, "klara-figur")), 160);
-  await klick(q(document, "klara-figur"));
+  const figur = begleiter ? "begleiter-figur" : "klara-figur";
+  await bis(() => Boolean(q(document, figur)), 160);
+  await klick(q(document, figur));
   await bis(() => leseEcht().laden === "bereit", 160);
   await ruhe();
 }
@@ -360,6 +367,86 @@ function halteNaechsteAntwort(pfad: string, methode = "GET") {
   };
   return { eingetreten, weiter };
 }
+
+it.each([
+  [
+    "de",
+    "Quellenzugriff wird geprüft …",
+    "Dieser gespeicherte Inhalt ist derzeit nicht verfügbar.",
+  ],
+  ["en", "Checking source access …", "This saved content is currently unavailable."],
+  [
+    "nl",
+    "Toegang tot bronnen wordt gecontroleerd …",
+    "Deze opgeslagen inhoud is momenteel niet beschikbaar.",
+  ],
+])(
+  "Begleiter %s erneuert drei Antworten über 60 s und prüft nach Rückkehr die heutigen Leserechte",
+  async (sprache, pruefung, entzogen) => {
+    const b = await bestand(3);
+    const pfad = `${BASIS}/${b.id}`;
+    const lesungen = () => abrufe.filter((a) => a.pfad === pfad).length;
+    const antworten = () => document.querySelectorAll('[data-testid="klara-antworttext"]');
+    const sichtbarkeit = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    try {
+      await montiere(true);
+      await act(() => i18n.changeLanguage(sprache));
+      const abrufeVorher = lesungen();
+      expect(antworten()).toHaveLength(3);
+      for (let i = 1; i <= 5; i++) {
+        await act(() => vi.advanceTimersByTimeAsync(15_000));
+        await bis(() => leseEcht().laden === "bereit");
+        expect(lesungen()).toBe(abrufeVorher + i);
+        expect([...antworten()].map((a) => a.textContent)).toEqual([
+          MISCHTEXT,
+          MISCHTEXT,
+          MISCHTEXT,
+        ]);
+        expect(document.querySelector(`a[href^="/wissen/${b.geheim.id}"]`)).not.toBeNull();
+      }
+
+      sichtbarkeit.mockReturnValue("hidden");
+      act(() => document.dispatchEvent(new Event("visibilitychange")));
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(lesungen()).toBe(abrufeVorher + 5);
+      expect(document.body.textContent).not.toContain(MARKE);
+      expect(JSON.stringify(leseEcht())).not.toContain(b.antwortId);
+      await entziehen(b);
+      const haelt = halteNaechsteAntwort(pfad);
+      try {
+        sichtbarkeit.mockReturnValue("visible");
+        act(() => {
+          document.dispatchEvent(new Event("visibilitychange"));
+          window.dispatchEvent(new Event("focus"));
+        });
+        await haelt.eingetreten;
+        expect(lesungen()).toBe(abrufeVorher + 6);
+        expect(q(document, "klara-echt-hinweis")?.textContent).toBe(pruefung);
+        expect(
+          document.querySelectorAll('[data-testid="klara-nachricht"][data-modus="fehler"]'),
+        ).toHaveLength(0);
+        expect(document.body.textContent).not.toContain(MARKE);
+        expect(document.body.textContent).toContain(EIGEN);
+      } finally {
+        haelt.weiter();
+      }
+      await bis(() => leseEcht().laden === "bereit");
+      const fehlend = document.querySelectorAll('[data-testid="klara-inhalt-nicht-verfuegbar"]');
+      expect([...fehlend].map((e) => e.textContent)).toEqual([entzogen, entzogen, entzogen]);
+      expect(q(document, "klara-echt-hinweis")?.textContent).toBe("");
+      expect(antworten()).toHaveLength(0);
+      expect(document.body.textContent).not.toContain(MARKE);
+      expect(document.querySelector(`a[href^="/wissen/${b.geheim.id}"]`)).toBeNull();
+
+      await klick(q(document, "begleiter-figur"));
+      act(() => window.dispatchEvent(new Event("focus")));
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(lesungen()).toBe(abrufeVorher + 6);
+    } finally {
+      sichtbarkeit.mockRestore();
+    }
+  },
+);
 
 it.each(["nachricht", "einwilligung"] as const)(
   "PV05-03 Client: vollständiges bereinigtes %s-Echo ersetzt auch alte geladene Zeilen",
@@ -437,11 +524,11 @@ it("PV05-03 Client: verspätete alte Wiederprüfantwort setzt heutige bereinigte
   expect(document.body.textContent).toContain(EIGEN);
 });
 
-it.each(["neues", "vergessen", "konto"] as const)(
+it.each(["neues", "vergessen", "konto", "Begleiterkonto"] as const)(
   "PV05-03 Client: eine gehaltene alte Antwort überschreibt %s nicht",
   async (weg) => {
     const b = await bestand();
-    await montiere();
+    await montiere(weg === "Begleiterkonto");
     const h = halteNaechsteAntwort(`${BASIS}/${b.id}`);
     const alt = pruefeEcht(anna.id, i18n.t);
     let neuesId: string | null = null;
@@ -480,8 +567,39 @@ it.each(["neues", "vergessen", "konto"] as const)(
     }
     expect(leseEcht().gespraech?.id ?? null).toBe(neuesId);
     expect(document.body.textContent).not.toContain(MARKE);
+    if (weg === "Begleiterkonto") expect(document.body.textContent).not.toContain(EIGEN);
   },
 );
+
+it("Begleiter verwirft beim Netzverlust auch die verspätete Lesung und öffnet dieselbe Auswahl erst mit frischen Rechten", async () => {
+  const b = await bestand();
+  await montiere(true);
+  expect(document.body.textContent).toContain(MISCHTEXT);
+  const pfad = `${BASIS}/${b.id}`;
+  const haelt = halteNaechsteAntwort(pfad);
+  try {
+    act(() => window.dispatchEvent(new Event("focus")));
+    await haelt.eingetreten;
+    act(() => window.dispatchEvent(new Event("offline")));
+    expect(document.body.textContent).toContain("Der Server ist nicht erreichbar.");
+  } finally {
+    haelt.weiter();
+  }
+  await ruhe();
+  expect(document.body.textContent).not.toContain(MARKE);
+  expect(JSON.stringify(leseEcht())).not.toContain(b.antwortId);
+  expect(leseEcht().gespraech?.id).toBe(b.id);
+  nachAntwort = async (p, _m, r) => (p === pfad ? new Response("{}", { status: 503 }) : r);
+  act(() => window.dispatchEvent(new Event("online")));
+  await bis(() => Boolean(q(document, "klara-echt-ladefehler")));
+  expect(q(document, "klara-echt-ladefehler")?.textContent).toContain("503");
+  expect(document.body.textContent).not.toContain(MARKE);
+  nachAntwort = null;
+  await klick(q(document, "klara-echt-nochmal-laden"));
+  await bis(() => leseEcht().laden === "bereit");
+  expect(leseEcht().gespraech?.id).toBe(b.id);
+  expect(document.body.textContent).toContain(MISCHTEXT);
+});
 
 it("PV05-03 Client: eigene laufende Nachricht, Eingabe, abgewiesener Entwurf und freier Faden überstehen Wiederprüfung desselben Gesprächs", async () => {
   const b = await bestand();

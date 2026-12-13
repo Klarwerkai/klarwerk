@@ -30,6 +30,7 @@ import {
 } from "./quellwortlaute";
 import {
   fragtNachGrundtaetigkeit,
+  freieUmstaendeBelegt,
   letzterAuftrag,
   sindSuchbedingungenBelegt,
 } from "./suchbedingungen";
@@ -638,7 +639,7 @@ function vollstaendigeSuchzitate(
 
 // The team route consumes a verdict and verbatim evidence, never generated prose.
 // A separate prompt avoids conflicting instructions to translate quotes or answer in free text.
-function teamPruefauftrag(auftrag: TeamPruefauftrag) {
+function fundstellenPruefauftrag(auftrag: TeamPruefauftrag | "dokumentfundstellen") {
   const regel =
     auftrag === "teamsuche"
       ? "Select evidence for a later comparison across multiple groups. Use sachfrage and include every passage that might support, contradict, narrow or qualify the proposition. Related restrictions and exceptions count even where the passage alone cannot settle the entire claim. Use offen if the group provides no relevant passage."
@@ -650,6 +651,9 @@ function teamPruefauftrag(auftrag: TeamPruefauftrag) {
         ].join(" ");
   return [
     regel,
+    auftrag === "dokumentfundstellen"
+      ? "The question is the user's task. For a correctness question judge the separately supplied document passage. For another factual question about that passage use sachfrage only if a source directly answers it, otherwise offen. Source titles, Scope lines and the document passage are not evidence. Copy whole original source sentences and cite the source number in square brackets."
+      : "",
     auftrag === "teamfrageform"
       ? "Determine the purpose of the user's passage from its complete meaning. Word order or missing punctuation alone cannot decide. A relative clause followed by a main clause can make a statement even if it begins with an interrogative word: judge that statement using the verdicts above. If and only if it genuinely asks for a fact, use sachfrage when an entire cited sentence supplies the answer, and offen when the sources do not answer it."
       : "",
@@ -3305,11 +3309,14 @@ export class ModelProvider implements ReasonerProvider {
     const mitLesefassung =
       auswahl === "quellenfrage_lesefassung" || auswahl === "titelfrage_lesefassung";
     const quellenfrage = auswahl === "quellenfrage" || mitLesefassung;
+    const fundstellenPruefung =
+      auswahl !== undefined && !quellenfrage && Boolean(dokumenttext?.trim());
+    const dokumentNachsuche = fundstellenPruefung && auswahl === "dokumentfundstellen";
+    const teamPruefung = fundstellenPruefung && !dokumentNachsuche;
     const orte = quellenfrage ? suchStandorte(question) : [];
-    const teamPruefung = auswahl !== undefined && !quellenfrage && Boolean(dokumenttext?.trim());
     const relevant = quellenfrage
       ? quellenAmStandort(context, orte)
-      : teamPruefung
+      : fundstellenPruefung
         ? context
         : waehleKandidaten(auswahlfrage, context, DEFAULT_TOP_K, relevanz);
     // FR-RSN-03: ohne belastbares Wissen keine Rateantwort — Modell wird gar nicht erst befragt.
@@ -3333,10 +3340,11 @@ export class ModelProvider implements ReasonerProvider {
     // Regel, die nur im Fließtext steht, erreichte das Modell nie (Begründung und Deckel bei
     // `dokumentAuszuege`). Die Nummerierung, die Reihenfolge und die Zeile selbst bleiben unverändert
     // — ein Ref ohne passenden Auszug sieht Zeichen für Zeichen aus wie vorher.
-    const auszuege = quellenfrage ? undefined : dokumentAuszuege(auswahlfrage, relevant);
-    const passagen = quellenfrage ? suchPassagen(relevant) : undefined;
+    const fundstellen = quellenfrage || dokumentNachsuche ? suchPassagen(relevant) : undefined;
+    const auszuege = fundstellen ? undefined : dokumentAuszuege(auswahlfrage, relevant);
+    const passagen = quellenfrage ? fundstellen : undefined;
     const grounding =
-      passagen?.grounding ??
+      fundstellen?.grounding ??
       relevant
         .map((r, i) => {
           const gruppe =
@@ -3363,8 +3371,8 @@ export class ModelProvider implements ReasonerProvider {
         ? mitLesefassung
           ? QUELLENFRAGE_AUFTRAG.replace(NUR_IDS, lesefassungAuftrag(locale))
           : QUELLENFRAGE_AUFTRAG
-        : teamPruefung
-          ? teamPruefauftrag(auswahl)
+        : fundstellenPruefung
+          ? fundstellenPruefauftrag(auswahl)
           : `${answerSystem(locale)}${dokumentauftrag ? ` ${dokumentauftrag}` : ""}`,
       locale,
     );
@@ -3502,6 +3510,7 @@ export class ModelProvider implements ReasonerProvider {
       ? dokumentAntwort &&
         dokumentAntwort.urteil !== "offen" &&
         dokumentAntwort.belege &&
+        (!dokumentNachsuche || !abbruch) &&
         (!quellenfrage || (!abbruch && dokumentAntwort.urteil === "sachfrage"))
         ? dokumentAntwort.belege
         : ABSAGE_MARKE
@@ -3564,7 +3573,9 @@ export class ModelProvider implements ReasonerProvider {
     // `citedSources` ist dann genau diese eine. `sources` bleibt die vollständige Transparenzliste
     // der herangezogenen Kandidaten (B3, mega52: was `sources` bedeutet, ändert dieser Auftrag nicht).
     const deckung = pruefeDeckung(answerText, relevant);
-    const suchsaetze = quellenfrage ? argumentationAus(deckung).map((glied) => glied.aussage) : [];
+    const argumentation = argumentationAus(deckung);
+    const belegsaetze = argumentation.map((glied) => glied.aussage);
+    const suchsaetze = quellenfrage ? belegsaetze : [];
     const suchzitateGueltig =
       quellenfrage &&
       deckung.gedeckt &&
@@ -3617,7 +3628,13 @@ export class ModelProvider implements ReasonerProvider {
     }
     if (
       !deckung.gedeckt ||
-      (dokumentAntwort && argumentationAus(deckung).length === 0) ||
+      (dokumentAntwort && argumentation.length === 0) ||
+      (dokumentNachsuche && !vollstaendigeSuchzitate(deckung, relevant, answerText)) ||
+      (dokumenttext &&
+        !teamPruefung &&
+        dokumentAntwort &&
+        dokumentAntwort.urteil !== "sachfrage" &&
+        !freieUmstaendeBelegt(dokumenttext, belegsaetze)) ||
       (quellenfrage && (!suchzitateGueltig || !bedingungenBelegt))
     ) {
       // Ein Prüfungsurteil darf nicht über einem ersetzten Beleg stehen bleiben. Eine kaputte
@@ -3732,10 +3749,16 @@ export class ModelProvider implements ReasonerProvider {
       steps: relevant.map((r) => ({
         description: sourceLabel(r.title, locale),
         sourceId: r.id,
-        snippet: r.statement,
+        snippet:
+          (dokumentNachsuche &&
+            argumentation
+              .filter((glied) => glied.belegtDurch === r.id)
+              .map((glied) => glied.aussage)
+              .join("\n")) ||
+          r.statement,
       })),
       // R-1643: die Argumentationskette — dieselbe Zuordnung, die `pruefeDeckung` oben gemessen hat.
-      argumentation: argumentationAus(deckung),
+      argumentation,
       demo: false,
     };
   }
