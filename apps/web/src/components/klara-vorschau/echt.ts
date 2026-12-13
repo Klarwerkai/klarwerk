@@ -932,6 +932,12 @@ async function frageStellen(
       objektbezug: bezug,
       quellen,
       lesesprache,
+      ...(antwort.gepruefteAussage &&
+      !r.abgeschnitten &&
+      r.belastbarkeit?.lage !== "belegt_mit_konflikt" &&
+      !r.belastbarkeit?.konflikte?.length
+        ? { wordPruefsatz: antwort.gepruefteAussage }
+        : {}),
       ...(!beantwortet && antwort.gap?.id ? { lueckeId: antwort.gap.id } : {}),
       ...(beantwortet && r.lesefassung?.text && r.lesefassung.sprache === lesesprache
         ? { modellLesetext: r.lesefassung.text }

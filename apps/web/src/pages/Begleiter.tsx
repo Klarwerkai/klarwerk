@@ -59,6 +59,7 @@ import {
   VorgangsLeiste,
 } from "../components/klara-vorschau/AssistenzMinimal";
 import { BegleiterDirektvergleich } from "../components/klara-vorschau/BegleiterDirektvergleich";
+import { GespeicherterSatzvergleich } from "../components/klara-vorschau/GespeicherterSatzvergleich";
 import {
   KlaraEchtGespraech,
   useKlaraKiLage,
@@ -245,6 +246,12 @@ function BegleiterInhalt(): JSX.Element {
   const echt = useEchtGespraech(sitzungBeantwortet && online ? kontoId : null);
   const gespraechskonto = echt.kontoId;
   const gespraechId = echt.gespraech?.id;
+  const letzterSatzvergleich = [...echt.nachrichten]
+    .reverse()
+    .find(
+      (n) => n.von === "klara" && n.gespeichert === "ja" && !n.rechteUngeprueft && n.satzvergleich,
+    );
+  const hatGespeichertenVergleich = Boolean(letzterSatzvergleich);
   const ki = useKlaraKiLage();
   const vorlese = useKlaraVorlesen();
   const auftritt = auftrittAus(useAssistenzProfil());
@@ -267,6 +274,7 @@ function BegleiterInhalt(): JSX.Element {
   const [vergleichVorFreierFrage, setVergleichVorFreierFrage] = useState<string | null>(null);
   const aktuellerVergleichRef = useRef<HTMLLIElement>(null);
   const gespraechsbereichRef = useRef<HTMLDivElement>(null);
+  const [vergleichsziel, setVergleichsziel] = useState<string | null>(null);
   const setzeVorfuehrung = (an: boolean): void => {
     setVorfuehrung(an);
     setVergleichVorFreierFrage(null);
@@ -728,6 +736,8 @@ function BegleiterInhalt(): JSX.Element {
     const ergebnis = aktuellerVergleichRef.current;
     if (
       !(vorfuehrung || passageSchonGezeigt) ||
+      (!vorfuehrung && hatGespeichertenVergleich) ||
+      document.activeElement === eingabeRef.current ||
       !offen ||
       menueSeite ||
       !vergleichId ||
@@ -741,7 +751,17 @@ function BegleiterInhalt(): JSX.Element {
       verlauf.clientTop +
       Number.parseFloat(getComputedStyle(verlauf).paddingTop || "0");
     verlauf.scrollTop += ergebnis.getBoundingClientRect().top - innenOben;
-  }, [vorfuehrung, passageSchonGezeigt, offen, menueSeite, vergleichId]);
+  }, [vorfuehrung, passageSchonGezeigt, offen, menueSeite, vergleichId, hatGespeichertenVergleich]);
+  // Nur der ausdrückliche Sprung bewegt den Fokus. Neue Nachrichten und Prüfzyklen tun das nicht.
+  useEffect(() => {
+    if (!vergleichsziel) return;
+    const ziel = document.getElementById(`klara-nachricht-${vergleichsziel}`);
+    if (ziel && gespraechsbereichRef.current?.contains(ziel)) {
+      ziel.focus({ preventScroll: true });
+      ziel.scrollIntoView({ block: "start" });
+    }
+    setVergleichsziel(null);
+  }, [vergleichsziel]);
   const adapterRef = useRef(adapter);
   adapterRef.current = adapter;
   /** Das Word-Ziel in diesem Augenblick — Fenster, Host, Titel, Auswahlstand (kein Text). */
@@ -1527,6 +1547,17 @@ function BegleiterInhalt(): JSX.Element {
     vorgaenge.length === 0 &&
     sichtbareAktionen.length === 0 &&
     !sprechen.auftrag;
+  const vergleichskarte = letzterSatzvergleich && (
+    <GespeicherterSatzvergleich
+      nachricht={letzterSatzvergleich}
+      zumEintrag={() => {
+        if (vorfuehrErgebnis) setzeVorfuehrung(false);
+        setMenueOffen(false);
+        setMenueSeite(null);
+        setVergleichsziel(letzterSatzvergleich.id);
+      }}
+    />
+  );
   const zurueck = (): void => {
     setMenueSeite(null);
     window.setTimeout(() => eingabeRef.current?.focus({ preventScroll: true }), 0);
@@ -1827,13 +1858,16 @@ function BegleiterInhalt(): JSX.Element {
             <NeuSeite kontext={bezug} onFertig={() => zurueck()} />
           ) : menueSeite === "verlauf" ? (
             gespraechskonto && (
-              <VerlaufSeite
-                pfad="/begleiter"
-                onZumGespraech={() => {
-                  if (vorfuehrErgebnis) setzeVorfuehrung(false);
-                  zurueck();
-                }}
-              />
+              <>
+                {vergleichskarte}
+                <VerlaufSeite
+                  pfad="/begleiter"
+                  onZumGespraech={() => {
+                    if (vorfuehrErgebnis) setzeVorfuehrung(false);
+                    zurueck();
+                  }}
+                />
+              </>
             )
           ) : menueSeite === "funktionen" ? (
             <div className="space-y-3">
@@ -2042,6 +2076,7 @@ function BegleiterInhalt(): JSX.Element {
             data-ansicht={vorfuehrErgebnis ? "pruefergebnis" : "gespraech"}
             className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 py-2.5"
           >
+            {vergleichskarte}
             {!passageSchonGezeigt && auswahlAktionen}
 
             {thema !== null &&

@@ -1,7 +1,12 @@
 import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
 import { askRoutes } from "../../services/app/src/routes/ask-routes";
-import { AskService, InMemoryGapRepo } from "../../services/ask";
+import {
+  AskService,
+  InMemoryAnswerSnapshotRepo,
+  InMemoryGapRepo,
+  modelAnswerTextHash,
+} from "../../services/ask";
 import { getippteAussage } from "../../services/ask/src/getippte-aussage";
 import { InMemoryKoRepo, KoService } from "../../services/knowledge-object";
 import { ModelProvider, Reasoner } from "../../services/reasoner";
@@ -60,7 +65,13 @@ async function aufbau(antwort: { urteil: string; belege: string }) {
     }),
   );
   await reasoner.setTaskConfig(mitKiFreigabe({ global: "openai", perTask: {} }));
-  const ask = new AskService({ koService: ko, reasoner, gaps: new InMemoryGapRepo() });
+  const snapshots = new InMemoryAnswerSnapshotRepo();
+  const ask = new AskService({
+    koService: ko,
+    reasoner,
+    gaps: new InMemoryGapRepo(),
+    answerSnapshots: snapshots,
+  });
   const app = Fastify();
   app.register(
     askRoutes({ ask, ko, conflicts: { unresolved: async () => [] } as never }, {
@@ -69,7 +80,7 @@ async function aufbau(antwort: { urteil: string; belege: string }) {
     } as never),
   );
   await app.ready();
-  return { app, prompts, quellen };
+  return { app, prompts, quellen, snapshots };
 }
 
 describe("Klara, ohne Dokument fragen", () => {
@@ -87,7 +98,10 @@ describe("Klara, ohne Dokument fragen", () => {
       // Nur der Modelltransport ist kontrolliert. Auswahl, Rechte, Quellenprüfung, Fassung
       // und Auslieferung durchlaufen den produktiven HTTP-Pfad, einschließlich Gesprächsfaden.
       const art = stimmt ? "bestaetigt" : "widersprochen";
-      const { app, prompts, quellen } = await aufbau({ urteil: art, belege: `${fall.beleg} [1]` });
+      const { app, prompts, quellen, snapshots } = await aufbau({
+        urteil: art,
+        belege: `${fall.beleg} [1]`,
+      });
       try {
         const aussage = stimmt ? fall.beleg : fall.falsch;
         const frage = `${fall.frage} ${fall.locale === "de" ? "„" : "“"}${aussage}${fall.locale === "de" ? "“" : "”"}`;
@@ -111,6 +125,13 @@ describe("Klara, ohne Dokument fragen", () => {
           citedSources: [id],
         });
         expect(antwort.result.answer).toContain(fall.beleg);
+        expect(antwort.gepruefteAussage).toBe(aussage);
+        expect((await snapshots.findRecord(antwort.answerId))?.wordPruefung).toMatchObject({
+          art,
+          sprache: fall.locale,
+          satzHash: modelAnswerTextHash(aussage),
+          stellen: [{ id, fassung: 1, hash: modelAnswerTextHash(fall.beleg) }],
+        });
         expect(antwort.quellenStand).toEqual({ [id!]: 1 });
         expect(prompts).toHaveLength(1);
         expect(prompts[0]).toContain(aussage);
@@ -137,6 +158,7 @@ describe("Klara, ohne Dokument fragen", () => {
       });
       expect(res.statusCode).toBe(200);
       expect(res.json().result.dokumentUrteil).toBeUndefined();
+      expect(res.json().gepruefteAussage).toBeUndefined();
       expect(prompts).toHaveLength(0);
     } finally {
       await app.close();

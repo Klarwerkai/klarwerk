@@ -44,7 +44,11 @@ import { begleiterEntwurfZuruecksetzen } from "../../apps/web/src/lib/begleiterE
 import { Begleiter } from "../../apps/web/src/pages/Begleiter";
 import { AppShell } from "../../apps/web/src/shell/AppShell";
 import { APP_VERSION } from "../../apps/web/src/version";
+import { assembleServices, inMemoryRepos } from "../../services/app/src/build-app";
 import { BEGLEITER_AUFTRAEGE_MERKEN_MAX } from "../../services/app/src/klara-begleiter";
+import { AskService } from "../../services/ask";
+import { ModelProvider, Reasoner } from "../../services/reasoner";
+import { mitKiFreigabe } from "../../services/reasoner/src/testhelfer-ki-freigabe";
 import {
   bis as bisInEchtzeit,
   klick,
@@ -56,6 +60,7 @@ import {
 } from "../fe003-tutorial-fragen/huelle";
 import {
   type Aufbau,
+  type Dienste,
   type Draht,
   type Konto,
   adapterUmgebungSetzen,
@@ -160,8 +165,8 @@ function abbauen(): void {
   container = null;
 }
 
-async function vorrichtung(): Promise<void> {
-  const a = await appAufbauen(false);
+async function vorrichtung(dienste?: () => Dienste): Promise<void> {
+  const a = await appAufbauen(false, dienste);
   aufbau = a;
   draht.setzeApp(a.app);
   leser = await neuesKonto(a.app, "begleiter", a.admin);
@@ -231,6 +236,149 @@ function figur(): HTMLButtonElement {
 }
 
 const nachrichten = (art: string) => anApp.filter((n) => n.art === art);
+
+it("öffnet den selbst getippten Satzvergleich nach 16 späteren Nachrichten mit der damaligen Fassung, Fragesprache und Sprungstelle", async () => {
+  const original = "Die Eintrittskarte für das fiktive Puppentheater trägt einen violetten Stern.";
+  const satz = original.replace("violetten", "grünen");
+  const titel = "Prüfblatt für die Eintrittskarte";
+  const repos = inMemoryRepos();
+  const dienste = assembleServices(repos);
+  const reasoner = new Reasoner(
+    new ModelProvider({
+      name: "cloud:openai:test",
+      complete: async () => JSON.stringify({ urteil: "widersprochen", belege: `${original} [1]` }),
+    }),
+  );
+  await reasoner.setTaskConfig(mitKiFreigabe({ global: "openai", perTask: {} }));
+  const ask = new AskService({
+    reasoner,
+    koService: dienste.ko,
+    gaps: repos.gaps,
+    answerSnapshots: repos.answerSnapshots,
+  });
+  await vorrichtung(() => ({ ...dienste, ask }));
+  if (!aufbau || !leser) throw new Error("App fehlt");
+  const { app, admin } = aufbau;
+  const autor = (await app.inject({ url: "/api/auth/me", headers: admin.kopf })).json().id;
+  const ko = await dienste.ko.create({
+    title: "Entwurfsname",
+    statement: original,
+    type: "best_practice",
+    category: "Betrieb",
+    author: autor,
+    confidentiality: "intern",
+  });
+  await dienste.ko.revise(ko.id, { title: titel }, autor);
+  expect(
+    (
+      await app.inject({
+        method: "PUT",
+        url: `/api/kos/${ko.id}`,
+        headers: admin.kopf,
+        payload: { action: "admin-validate" },
+      })
+    ).statusCode,
+  ).toBe(200);
+  await montiere();
+  await gespraechOffen();
+  expect(q(document, "begleiter-letzter-satzvergleich")).toBeNull();
+  const feld = q<HTMLInputElement>(document, "begleiter-eingabe");
+  if (!feld) throw new Error("Eingabe fehlt");
+  await tippe(
+    feld,
+    `Stimmt diese Aussage laut dem Pilottest zur Eintrittskarte für das Puppentheater? „${satz}“`,
+  );
+  await klick(q(document, "begleiter-senden"));
+  await klick(q(document, "begleiter-word-hilfe-allgemein"));
+  await klick(q(document, "begleiter-einwilligung-erteilen"));
+  await bis(() => Boolean(q(document, "begleiter-letzter-satzvergleich")), 160);
+  const ges = await app.inject({ url: "/api/me/klara/gespraech", headers: leser.kopf });
+  const g = ges.json().gespraech;
+  const appAntwort = g.nachrichten.find((n: { satzvergleich?: unknown }) => n.satzvergleich);
+  expect(appAntwort.satzvergleich).toMatchObject({
+    art: "widersprochen",
+    sprache: "de",
+    dokument: satz,
+    belege: [{ id: ko.id, fassung: 2, titel, text: original }],
+  });
+  // Derselbe Schreibvertrag wie beim Word-Fenster, auch bei alten Nachrichten ohne Quellenangaben.
+  const geschrieben = await app.inject({
+    method: "POST",
+    url: `/api/me/klara/gespraeche/${g.id}/nachrichten`,
+    headers: leser.kopf,
+    payload: {
+      von: "klara",
+      modus: appAntwort.modus,
+      text: appAntwort.text,
+      objektbezug: appAntwort.objektbezug,
+      antwortId: appAntwort.antwortId,
+      quellen: [ko.id],
+      wordPruefsatz: satz,
+    },
+  });
+  expect(geschrieben.statusCode, geschrieben.body).toBe(201);
+  const n = geschrieben.json().nachricht;
+  expect(n.id).not.toBe(appAntwort.id);
+  for (let i = 0; i < 16; i++) {
+    const r = await app.inject({
+      method: "POST",
+      url: `/api/me/klara/gespraeche/${g.id}/nachrichten`,
+      headers: leser.kopf,
+      payload: {
+        von: "klara",
+        modus: "hilfetext",
+        text: `Spätere Nachricht ${i} – Stimmt mit der Quelle überein`,
+        objektbezug: { pfad: "/fragen", seitenName: "Fragen", objekt: "Eigene Frage" },
+      },
+    });
+    expect(r.statusCode, r.body).toBe(201);
+  }
+  await dienste.ko.revise(ko.id, { title: "Der neue Kartenname" }, autor);
+  const gelesen = await app.inject({ url: "/api/me/klara/gespraech", headers: leser.kopf });
+  const archiviert = gelesen
+    .json()
+    .gespraech.nachrichten.find((m: { id: string }) => m.id === n.id);
+  expect(archiviert.satzvergleich.belege).toMatchObject([{ id: ko.id, fassung: 2, titel }]);
+  abbauen();
+  vergiss();
+  await i18n.changeLanguage("en");
+  await montiere();
+  await gespraechOffen();
+  const karte = () => q(document, "begleiter-letzter-satzvergleich");
+  await bis(() => karte()?.dataset.vergleichId === n.id);
+  expect(karte()?.querySelector("h3")?.textContent).toBe("Latest sentence comparison");
+  expect(karte()?.querySelector('[lang="de"]')?.textContent).toBe("Widerspricht der Quelle");
+  const quelle = karte()?.querySelector<HTMLAnchorElement>("a");
+  expect(quelle?.textContent).toContain(titel);
+  expect(quelle?.search).toContain("fassung=2");
+  expect(new URLSearchParams(quelle?.hash.slice(1)).get("zitat")).toBe(original);
+  const nachricht = document.querySelector<HTMLElement>(`[data-nachricht-id="${n.id}"]`);
+  expect(nachricht?.textContent).toContain(original);
+  expect(document.body.textContent).toContain("Spätere Nachricht 15");
+  await klick(q(document, "begleiter-menue-knopf"));
+  await klick(q(document, "klara-menue-verlauf"));
+  expect(karte()?.dataset.vergleichId).toBe(n.id);
+  const scrollen = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+    value: vi.fn(),
+    configurable: true,
+  });
+  try {
+    await klick(q(document, "begleiter-vergleich-zum-eintrag"));
+    expect((document.activeElement as HTMLElement)?.dataset.nachrichtId).toBe(n.id);
+  } finally {
+    if (scrollen) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", scrollen);
+    else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+  }
+  act(() => window.dispatchEvent(new Event("offline")));
+  expect(karte()).toBeNull();
+  expect(document.querySelector(`a[href^="/wissen/${ko.id}"]`)).toBeNull();
+  await dienste.ko.setQuellrechte(ko.id, { stufe: "intern", leser: [autor] }, autor);
+  act(() => window.dispatchEvent(new Event("online")));
+  await bis(() => Boolean(q(document, "klara-inhalt-nicht-verfuegbar")), 160);
+  expect(karte()).toBeNull();
+  expect(document.body.textContent).not.toContain(original);
+});
 
 describe("J · Desktop-Schnellsuche im erhaltenen Begleiter", () => {
   // Die Palette verwendet einen eigenen Eingabe-Debounce. Beide Bedienfälle laufen in Echtzeit.

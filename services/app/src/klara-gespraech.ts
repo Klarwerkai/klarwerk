@@ -159,7 +159,13 @@ export interface KlaraNachricht {
     art: "bestaetigt" | "widersprochen" | "offen";
     sprache: "de" | "en" | "nl";
     dokument: string;
-    belege: readonly { id: string; fassung: number; text: string; eindeutig: boolean }[];
+    belege: readonly {
+      id: string;
+      fassung: number;
+      titel: string;
+      text: string;
+      eindeutig: boolean;
+    }[];
   };
   /** The gap ID is rechecked against the question and its current participants before display. */
   readonly lueckeId?: string;

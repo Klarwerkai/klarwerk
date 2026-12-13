@@ -33,6 +33,7 @@ import { type ExternStand, externStand } from "../../shell/ExternStatus";
 import { AnswerMarkdown } from "../AnswerMarkdown";
 import { Quellreichweite } from "../fragen/Quellreichweite";
 import { KlaraQuelllink } from "./BegleiterVergleichsquelle";
+import { GespeicherterSatzvergleich } from "./GespeicherterSatzvergleich";
 import { KiArbeitsweg } from "./KiArbeitsweg";
 import { KlaraBrowserAuftraege } from "./KlaraBrowserAuftraege";
 import { VorlesenKnopf } from "./KlaraSprache";
@@ -358,6 +359,9 @@ function NachrichtEcht({
   return (
     <li
       data-testid="klara-nachricht"
+      id={`klara-nachricht-${n.id}`}
+      data-nachricht-id={n.id}
+      tabIndex={n.satzvergleich ? -1 : undefined}
       data-von={n.von}
       data-modus={n.modus}
       data-gespeichert={n.gespeichert}
@@ -371,48 +375,56 @@ function NachrichtEcht({
               : "mr-2 border border-ai/30 bg-ai-surface-2 text-text"
       }`}
     >
-      {istAntwort && (
-        <div data-testid="klara-antworttext" className="text-[14px] leading-relaxed text-text">
-          {wartetAufLesefassung && (
-            <output>
-              {t("klaragespraech.lesefassungLaedt", n.lesesprache ? { lng: n.lesesprache } : {})}
-            </output>
-          )}
-          {(n.lesefassung?.text === null ||
-            (n.lesesprache && n.gespeichert === "nein" && n.quellen.length > 0)) && (
-            <p className="mb-1 text-[12px] text-muted">
-              {t("klaragespraech.lesefehlt", {
-                lng: n.lesesprache ?? n.lesefassung?.sprache ?? i18n.language,
-              })}
-            </p>
-          )}
-          {wartetAufLesefassung ? null : kurz && !keineBelegteAntwort ? (
-            <>
-              {absatzende > 0 && (
-                <AnswerMarkdown
-                  className="font-semibold"
-                  text={nachrichtentext.slice(0, absatzende)}
-                />
-              )}
-              <details data-testid="klara-antwort-kurz">
-                <summary className="cursor-pointer font-semibold text-brand-text">
-                  {t("klaragedaechtnis.vollstaendig")}
-                </summary>
-                <AnswerMarkdown
-                  text={
-                    absatzende > 0 ? nachrichtentext.slice(absatzende).trimStart() : nachrichtentext
-                  }
-                />
-              </details>
-            </>
-          ) : keineBelegteAntwort && n.themenquelle ? (
-            <Quellreichweite quelle={n.themenquelle} sprache={n.lesesprache} />
-          ) : (
-            <AnswerMarkdown className="[&>p:first-child]:font-semibold" text={nachrichtentext} />
-          )}
+      {istAntwort && n.satzvergleich ? (
+        <div data-testid="klara-antworttext">
+          <GespeicherterSatzvergleich nachricht={n} />
         </div>
+      ) : (
+        istAntwort && (
+          <div data-testid="klara-antworttext" className="text-[14px] leading-relaxed text-text">
+            {wartetAufLesefassung && (
+              <output>
+                {t("klaragespraech.lesefassungLaedt", n.lesesprache ? { lng: n.lesesprache } : {})}
+              </output>
+            )}
+            {(n.lesefassung?.text === null ||
+              (n.lesesprache && n.gespeichert === "nein" && n.quellen.length > 0)) && (
+              <p className="mb-1 text-[12px] text-muted">
+                {t("klaragespraech.lesefehlt", {
+                  lng: n.lesesprache ?? n.lesefassung?.sprache ?? i18n.language,
+                })}
+              </p>
+            )}
+            {wartetAufLesefassung ? null : kurz && !keineBelegteAntwort ? (
+              <>
+                {absatzende > 0 && (
+                  <AnswerMarkdown
+                    className="font-semibold"
+                    text={nachrichtentext.slice(0, absatzende)}
+                  />
+                )}
+                <details data-testid="klara-antwort-kurz">
+                  <summary className="cursor-pointer font-semibold text-brand-text">
+                    {t("klaragedaechtnis.vollstaendig")}
+                  </summary>
+                  <AnswerMarkdown
+                    text={
+                      absatzende > 0
+                        ? nachrichtentext.slice(absatzende).trimStart()
+                        : nachrichtentext
+                    }
+                  />
+                </details>
+              </>
+            ) : keineBelegteAntwort && n.themenquelle ? (
+              <Quellreichweite quelle={n.themenquelle} sprache={n.lesesprache} />
+            ) : (
+              <AnswerMarkdown className="[&>p:first-child]:font-semibold" text={nachrichtentext} />
+            )}
+          </div>
+        )
       )}
-      {istAntwort && n.quellen.length > 0 ? (
+      {istAntwort && !n.satzvergleich && n.quellen.length > 0 ? (
         <QuellenZeile n={n} kompakt={kompakt} herkunft={herkunft} />
       ) : null}
       {keineBelegteAntwort && n.lueckeId && (

@@ -684,6 +684,8 @@ export interface AskResult {
    * „die Antwort hat keine Identitaet": eine Kennung ohne Beleg waere eine leere Zusage.
    */
   answerId: string | null;
+  /** Der eigene getippte Satz, gebunden an den Prüfbeleg dieses Laufs. */
+  gepruefteAussage?: string;
   gap: Gap | null;
   // FUNKE-FIX P0 (bens ROT-1): opaker Beleg über (Nutzer + ausgelieferte Quell-KOs). Der Client
   // reicht ihn beim „Danke" (/api/ask/helpful) zurück; der Server verifiziert die Quellen-Bindung.
@@ -1442,16 +1444,17 @@ export class AskService {
       !!grundlageSichtbarFuer &&
       !erkenneSchutzdaten([frageImZusammenhang]).length;
     const quellenvergleichErlaubt = sichereNachsuche && !prueftext && !opts?.selection;
-    // Only the Word session can release a document passage to the answer model.
-    // The selected sentence supplies the subject of its search, even for "Is this correct?".
-    const dokumentNachsuche =
+    // Grundlage ist nur die von Word freigegebene Passage oder der selbst eingegebene
+    // Prüfsatz. Eine mitgeschickte, nicht freigegebene Markierung bleibt ausgeschlossen.
+    const satzNachsuche =
       sichereNachsuche &&
-      dokumenttext !== undefined &&
+      prueftext !== undefined &&
+      (dokumenttext !== undefined || (aufrufer.kind === "user" && !opts?.selection)) &&
       !opts?.zweitmeinung &&
-      !erkenneSchutzdaten([dokumenttext]).length;
-    const suchanlass = dokumentNachsuche ? dokumenttext : question;
-    const nachsuchterme = dokumentNachsuche ? queryTokens(suchanlass) : frageterme;
-    const dokumentOrte = dokumentNachsuche ? suchStandorte(suchanlass) : [];
+      !erkenneSchutzdaten([prueftext]).length;
+    const suchanlass = satzNachsuche ? prueftext : question;
+    const nachsuchterme = satzNachsuche ? queryTokens(suchanlass) : frageterme;
+    const dokumentOrte = satzNachsuche ? suchStandorte(suchanlass) : [];
     const suchterme = quellenvergleichErlaubt
       ? mehrsprachigeSuchterme(frageImZusammenhang, eingabeMitFaden)
       : eingabeMitFaden;
@@ -1647,7 +1650,7 @@ export class AskService {
     // Thema und Übersetzungen mit, statt von ihnen aus dem Deckel verdrängt zu werden.
     const nachsucheMoeglich =
       !titelquelle &&
-      (quellenvergleichErlaubt || dokumentNachsuche) &&
+      (quellenvergleichErlaubt || satzNachsuche) &&
       !stichwortsuche &&
       nachsuchterme.length > 0 &&
       nurObjekt !== null &&
@@ -1677,7 +1680,7 @@ export class AskService {
       // request. With a larger inventory, reload only the earlier Word candidates (at most
       // eight) that the new search missed before giving them to the model again.
       let bisherige = prefiltered.filter((ko) => !gefunden.has(ko.id));
-      if (dokumentNachsuche) {
+      if (satzNachsuche) {
         const fehlende = vollstaendigerBestand
           ? []
           : worttreffer.filter((ref) => !gefunden.has(ref.id));
@@ -1729,14 +1732,14 @@ export class AskService {
         .filter(({ id }) => !amDokumentort || amDokumentort.has(id))
         .sort((a, b) => b.treffer - a.treffer || a.i - b.i);
       return semantischeSuchauswahl(
-        dokumentNachsuche ? auswahlfrage : frageImZusammenhang,
+        satzNachsuche ? auswahlfrage : frageImZusammenhang,
         rang.flatMap(({ i }) => fundstellen[i] ?? []),
         rang.flatMap(({ i }) => zulaessig[i] ?? []),
         nurObjekt,
         "nachsuche",
       );
     };
-    if (nachsucheMoeglich && (bedeutungPruefen || dokumentNachsuche) && !candidates.length)
+    if (nachsucheMoeglich && (bedeutungPruefen || satzNachsuche) && !candidates.length)
       candidates = await nachsuchen();
     // R-0284: der Rahmen dieser Suche, aus genau den Werten, die den Weg bestimmt haben.
     const pruefrahmen: AskPruefrahmen = {
@@ -1832,7 +1835,7 @@ export class AskService {
             // Providers — NICHT in den Modellprompt; der baut unverändert auf `question` auf.
             relevanz,
             prueftext,
-            ...(dokumentNachsuche && nachgesucht
+            ...(satzNachsuche && nachgesucht
               ? (["dokumentfundstellen"] as const)
               : bedeutungPruefen
                 ? ([quellenauftrag] as const)
@@ -1848,9 +1851,9 @@ export class AskService {
       const weitere = await nachsuchen();
       if (
         weitere.length &&
-        ((!dokumentNachsuche && !bedeutungPruefen) || weitere.some((ref) => !vorgelegt.has(ref.id)))
+        ((!satzNachsuche && !bedeutungPruefen) || weitere.some((ref) => !vorgelegt.has(ref.id)))
       ) {
-        bedeutungPruefen = !dokumentNachsuche;
+        bedeutungPruefen = !satzNachsuche;
         candidates = weitere;
         pruefrahmen.verglichen = candidates.length;
         this.pruefeKiSperre("antwortweg", kiBeginn);
@@ -2123,19 +2126,9 @@ export class AskService {
               : {}),
           }
         : undefined;
-    const answerId = await this.schreibeAntwortbeleg(
-      result,
-      prefiltered,
-      aufrufer,
-      kiBeginn,
-      modelllauf,
-      result.answer === rawMitLauf.answer ? antwortRolle : undefined,
-      lesefassung && result.answer !== null
-        ? klaraLesefassungHash(result.answer, lesefassung.sprache, lesefassung.text)
-        : undefined,
-      offeneFrage,
-      dokumenttext && aufrufer.kind === "user" && opts?.validatedOnly
-        ? await wordPruefbeleg(dokumenttext, locale, result, prefiltered, async (ko) => {
+    const vergleichsbeleg =
+      prueftext && aufrufer.kind === "user" && opts?.validatedOnly
+        ? await wordPruefbeleg(prueftext, locale, result, prefiltered, async (ko) => {
             // The search projection normalises whitespace and typography. Bind offsets in
             // the actual published body of this cited edition, as the saved viewer reads it.
             if (!volltexte.has(ko.id)) return;
@@ -2153,8 +2146,22 @@ export class AskService {
             )
               return aktuell.bodyHtml;
           })
+        : undefined;
+    const answerId = await this.schreibeAntwortbeleg(
+      result,
+      prefiltered,
+      aufrufer,
+      kiBeginn,
+      modelllauf,
+      result.answer === rawMitLauf.answer ? antwortRolle : undefined,
+      lesefassung && result.answer !== null
+        ? klaraLesefassungHash(result.answer, lesefassung.sprache, lesefassung.text)
         : undefined,
+      offeneFrage,
+      vergleichsbeleg,
     );
+    const getippterSatz =
+      getippt && vergleichsbeleg && answerId ? { gepruefteAussage: getippt.aussage } : {};
     // REF-01: die Aussage-zu-Passagen-Bindung. Grundlage ist der VOLLSTÄNDIG AUSGELIEFERTE Text —
     // samt der Wörterbucherklärungen des Zuschnitts. Sie sind Teil der Antwort; was keine Fundstelle
     // in einer tragenden Quelle hat, steht ausdrücklich als Deckungslücke da, und eine geänderte
@@ -2269,6 +2276,7 @@ export class AskService {
           gap: null,
           receipt,
           quellenStand,
+          ...getippterSatz,
           ...ungeprueftFeld,
           ...verschlossenFeld,
           ...zweitmeinungFeld,
@@ -2312,6 +2320,7 @@ export class AskService {
             gap: null,
             receipt,
             quellenStand,
+            ...getippterSatz,
             ...ungeprueftFeld,
             ...verschlossenFeld,
             ...zweitmeinungFeld,
@@ -2340,6 +2349,7 @@ export class AskService {
           gap,
           receipt,
           quellenStand,
+          ...getippterSatz,
           ...ungeprueftFeld,
           ...verschlossenFeld,
           ...zweitmeinungFeld,
@@ -2358,6 +2368,7 @@ export class AskService {
         gap: null,
         receipt,
         quellenStand,
+        ...getippterSatz,
         ...ungeprueftFeld,
         ...verschlossenFeld,
         ...zweitmeinungFeld,

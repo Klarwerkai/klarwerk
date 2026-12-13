@@ -9,7 +9,7 @@ import { AiGeneratedNotice } from "../AiGeneratedNotice";
 import { Quellverweis } from "./BegleiterVergleichsquelle";
 import "./BegleiterDirektvergleich.css";
 
-const URTEIL = {
+export const VERGLEICHSURTEIL = {
   bestaetigt: { symbol: CheckCircle2, farbe: "bg-trust-pos-bg text-trust-pos-text" },
   widersprochen: { symbol: TriangleAlert, farbe: "bg-trust-crit-bg text-trust-crit-text" },
   offen: { symbol: CircleHelp, farbe: "bg-trust-warn-bg text-trust-warn-text" },
@@ -60,7 +60,7 @@ export function BegleiterDirektvergleich({
   zeigen: (() => void) | undefined;
 }): JSX.Element {
   const { t } = useTranslation();
-  const { symbol: Standzeichen, farbe } = URTEIL[vergleich.art];
+  const { symbol: Standzeichen, farbe } = VERGLEICHSURTEIL[vergleich.art];
   const widerspruch = vergleich.art === "widersprochen";
   const quellen = [...new Set(vergleich.belege.flatMap((beleg) => beleg.quellen))];
   const { user } = useSession();

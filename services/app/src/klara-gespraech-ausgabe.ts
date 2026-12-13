@@ -308,7 +308,13 @@ export class KlaraGespraechAusgabe {
       const text = inhalt.slice(stelle.start, stelle.start + stelle.laenge);
       if (!text || text.length !== stelle.laenge || modelAnswerTextHash(text) !== stelle.hash)
         return;
-      belege.push({ id: stelle.id, fassung: stelle.fassung, text, eindeutig: stelle.eindeutig });
+      belege.push({
+        id: stelle.id,
+        fassung: stelle.fassung,
+        titel: quelle.title,
+        text,
+        eindeutig: stelle.eindeutig,
+      });
     }
     if (
       (beleg.art === "offen") !== !belege.length ||

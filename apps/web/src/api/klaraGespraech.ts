@@ -78,6 +78,13 @@ export type KlaraModus =
   | "fehler";
 
 export interface KlaraGespraechNachricht {
+  /** Vom Server für die heutige Leseberechtigung aus dem ursprünglichen Prüfbeleg gebildet. */
+  satzvergleich?: {
+    art: "bestaetigt" | "widersprochen" | "offen";
+    sprache: ReasonerLocale;
+    dokument: string;
+    belege: { id: string; fassung: number; titel: string; text: string; eindeutig: boolean }[];
+  };
   lueckeId?: string;
   themenquelle?: AskPruefrahmen["themenquelle"];
   pruefungUnvollstaendig?: { anzahl: number; gesamt: number };
@@ -120,6 +127,7 @@ export interface KlaraGespraech {
 
 /** Was Klara festhalten will — der Server prüft jedes Feld selbst. */
 export interface KlaraNachrichtEingabe {
+  wordPruefsatz?: string;
   lueckeId?: string;
   lesesprache?: ReasonerLocale;
   modellLesetext?: string;
@@ -136,6 +144,7 @@ export interface KlaraNachrichtEingabe {
 
 /** Die Antwort von `POST /api/ask`, soweit Klara sie liest — `answerId` bindet die Ablage. */
 export interface KlaraAskAntwort {
+  gepruefteAussage?: string;
   gap?: { id: string } | null;
   aussagen?: AntwortAussagenBeleg;
   result: AnswerResult;

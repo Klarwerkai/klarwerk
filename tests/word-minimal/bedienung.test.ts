@@ -2232,6 +2232,182 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
     }
   });
   it.each([
+    [
+      "de",
+      "de-DE",
+      "Letzter Satzvergleich",
+      "widersprochen",
+      "Widerspricht der Quelle",
+      "Die Schränke dürfen offen bleiben.",
+    ],
+    [
+      "en",
+      "en-US",
+      "Latest sentence comparison",
+      "bestaetigt",
+      "Matches the source",
+      "The cabinets must be locked.",
+    ],
+    [
+      "nl",
+      "nl-NL",
+      "Laatste zinsvergelijking",
+      "widersprochen",
+      "In strijd met de bron",
+      "De kasten mogen open blijven.",
+    ],
+  ] as const)(
+    "findet den letzten authentischen Satzvergleich nach 104 normalen Fragen (%s)",
+    async (sprache, host, heading, art, verdict, satz) => {
+      const original = "Die Schränke sind abzuschließen.";
+      const objekt = { koId: "schraenke", titel: "Schließdienst", fassung: 3 };
+      const nachricht = (id: string, dokument: string) => ({
+        id,
+        von: "klara",
+        modus: "ki",
+        text: "Gespeicherte Antwort",
+        quellen: [objekt.koId],
+        ...(sprache === "en"
+          ? {}
+          : {
+              quellenAngaben: [
+                { ...objekt, titel: sprache === "nl" ? objekt.titel : "Anderer Titel" },
+              ],
+            }),
+        satzvergleich: {
+          art,
+          sprache,
+          dokument,
+          belege: [
+            {
+              id: objekt.koId,
+              fassung: 3,
+              text: original,
+              eindeutig: true,
+              ...(sprache === "nl" ? {} : { titel: objekt.titel }),
+            },
+          ],
+        },
+      });
+      const normale = (start: number, anzahl: number) =>
+        Array.from({ length: anzahl }, (_, n) => [
+          {
+            id: `frage-${start + n}`,
+            von: "du",
+            modus: "frage",
+            text: `Normale Frage ${start + n}`,
+          },
+          { id: `antwort-${start + n}`, von: "klara", modus: "manuell", text: verdict },
+        ]).flat();
+      const nachrichten = [
+        nachricht("alter-vergleich", "Ein anderer Satz."),
+        ...normale(0, 25),
+        nachricht("letzter-vergleich", satz),
+        ...normale(25, 104),
+      ];
+      let konto = "altes-konto";
+      let darfLesen = true;
+      let pause: Promise<void> | null = null;
+      let freigeben: (() => void) | undefined;
+      const page = await open("taskpane.html", false, "", host, undefined, async (p) => {
+        await p.route("**/api/auth/me", (r) =>
+          r.fulfill({ json: { id: konto, name: "Alex", role: "editor" } }),
+        );
+        await p.route("**/api/me/klara/gespraech", async (r) => {
+          if (pause) await pause;
+          return r.fulfill({
+            status: darfLesen ? 200 : 403,
+            json: { gespraech: konto === "altes-konto" ? { id: "verlauf-1", nachrichten } : null },
+          });
+        });
+      });
+      const finder = page.locator("#mini-latest-comparison");
+      const history = page.locator("#mini-page-history");
+      try {
+        await finder.getByRole("heading", { name: heading }).waitFor();
+        expect(await finder.getAttribute("data-view")).toBe("home");
+        await page.reload();
+        await finder.getByRole("heading", { name: verdict }).waitFor();
+        expect(await finder.locator(".mini-latest-sentence").innerText()).toBe(satz);
+        const input = page.locator("#ask-input");
+        await input.fill("Unvollständiger Entwurf");
+        await page.evaluate("window.kwWordUi.refreshProfile()");
+        expect(await page.evaluate("document.activeElement?.id")).toBe("ask-input");
+        expect(await input.inputValue()).toBe("Unvollständiger Entwurf");
+        await choose(page, "history");
+        await finder.locator(".mini-latest-source").waitFor();
+        await page.reload();
+        await finder.locator(".mini-latest-source").waitFor();
+        await expect.poll(() => finder.getAttribute("data-view")).toBe("history");
+        expect(await finder.getAttribute("data-comparison-message-id")).toBe("letzter-vergleich");
+        expect(await finder.getAttribute("data-urteil")).toBe(art);
+        expect(await finder.locator(".mini-latest-source").innerText()).toContain("Schließdienst");
+        expect(await finder.locator(".mini-latest-version").innerText()).toBe("v3");
+        expect(await finder.locator(".mini-latest-source > span").first().innerText()).toBe(
+          objekt.titel,
+        );
+        await page.screenshot({ path: join(images, `word-letzter-satzvergleich-${sprache}.png`) });
+        expect(await history.locator(".kw-vergleich").count()).toBe(2);
+        await page.evaluate(
+          "const v = document.querySelector('.mini-viewport'); v.scrollTop = v.scrollHeight",
+        );
+        const top = await page.locator(".mini-viewport").boundingBox();
+        expect((await finder.boundingBox())!.y).toBeCloseTo(top!.y, 0);
+        await finder.locator(".mini-latest-jump").click();
+        expect(
+          await page.evaluate(
+            "document.activeElement?.closest('[data-message-id]')?.dataset.messageId",
+          ),
+        ).toBe("letzter-vergleich");
+        const target = await history
+          .locator('[data-message-id="letzter-vergleich"] .kw-vergleich')
+          .boundingBox();
+        const box = await finder.boundingBox();
+        expect(target!.y).toBeGreaterThanOrEqual(box!.y + box!.height);
+        expect(target!.y).toBeLessThan(top!.y + top!.height);
+        await page.keyboard.press("Escape");
+        await page.locator('button[data-mini-text="clear"]').click();
+        expect(await finder.isVisible()).toBe(false);
+        await choose(page, "history");
+        await finder.getByRole("heading", { name: heading }).waitFor();
+        const wach = page.waitForRequest((r) => r.url().endsWith("/api/me/klara/gespraech"));
+        pause = new Promise((resolve) => {
+          freigeben = resolve;
+        });
+        await page.evaluate(`for (const hidden of [true, false]) {
+          Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+          document.dispatchEvent(new Event("visibilitychange"));
+        }`);
+        await wach;
+        expect(await finder.isVisible()).toBe(false);
+        freigeben?.();
+        pause = null;
+        await finder.locator(".mini-latest-source").waitFor();
+        await page.keyboard.press("Escape");
+        expect(await finder.isVisible()).toBe(false);
+        darfLesen = false;
+        await choose(page, "history");
+        await page.locator(".mini-status").waitFor();
+        expect(await finder.isVisible()).toBe(false);
+        expect(await page.locator("#mini-feed").innerText()).not.toContain(satz);
+        darfLesen = true;
+        konto = "anderes-konto";
+        await page.evaluate(`for (const hidden of [true, false]) {
+          Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+          document.dispatchEvent(new Event("visibilitychange"));
+        }`);
+        await page.waitForFunction(
+          "window.kwWordUi.account === 'anderes-konto' && !document.querySelector('.mini-rechecking')",
+        );
+        expect(await finder.locator("a").count()).toBe(0);
+        expect(await page.evaluate("JSON.stringify(localStorage)")).not.toContain(satz);
+      } finally {
+        freigeben?.();
+        await page.close();
+      }
+    },
+  );
+  it.each([
     ["de", "Stimmt das?", "Widerspricht der Quelle", "Originalstelle öffnen"],
     ["en", "Is this correct?", "Matches the source", "Open original passage"],
     ["nl", "Klopt dit?", "In strijd met de bron", "Oorspronkelijke passage openen"],
@@ -2325,13 +2501,14 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
           .toBe("beantwortet");
         expect(posts.at(-1)).toMatchObject({ wordPruefsatz: dokument, antwortId: aus.answerId });
         expect(posts.at(-1)).not.toHaveProperty("satzvergleich");
+        expect(posts.at(-1)).not.toHaveProperty("quellenAngaben");
         const g = (await api("GET", "/api/me/klara/gespraech")).json().gespraech;
         const nachricht = g.nachrichten.at(-1);
         expect(nachricht).not.toHaveProperty("wordPruefsatz");
         expect(nachricht.satzvergleich).toMatchObject({
           art,
           dokument,
-          belege: [{ text: aussage, id: ko.id, fassung: 1 }],
+          belege: [{ text: aussage, id: ko.id, fassung: 1, titel: ko.title }],
         });
         const path = `/api/me/klara/gespraeche/${g.id}`;
         expect((await anfrage(app, fremd.token)("GET", path)).statusCode).toBe(404);
@@ -2343,9 +2520,14 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
         });
         expect(falsch.statusCode).toBe(201);
         expect(falsch.json().nachricht.satzvergleich).toBeUndefined();
-        await services.ko.revise(ko.id, { statement: "A newer and different rule." }, autor.id, {
-          expectedVersion: 1,
-        });
+        await services.ko.revise(
+          ko.id,
+          { title: "Later edition", statement: "A newer and different rule." },
+          autor.id,
+          {
+            expectedVersion: 1,
+          },
+        );
         await choose(page, "history");
         await page.reload();
         const history = page.locator("#mini-page-history");
@@ -2381,6 +2563,19 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
         expect(href.pathname).toBe(`/wissen/${ko.id}`);
         expect(href.search).toBe("?fassung=1&ansicht=gespeichert");
         expect(new URLSearchParams(href.hash.slice(1)).get("zitat")).toBe(aussage);
+        const finder = page.locator("#mini-latest-comparison");
+        const kurzlink = finder.locator(".mini-latest-source");
+        expect(await finder.getAttribute("data-comparison-message-id")).toBe(nachricht.id);
+        expect(await kurzlink.locator("span").first().innerText()).toBe(ko.title);
+        expect(await kurzlink.innerText()).not.toContain("Later edition");
+        expect(await kurzlink.getAttribute("href")).toBe(href.href);
+        await kurzlink.click();
+        const kurzdialog = new URL(await page.evaluate("window.pruefUrl"));
+        expect(kurzdialog.searchParams.get("ko")).toBe(ko.id);
+        expect(kurzdialog.searchParams.get("fassung")).toBe("1");
+        expect(kurzdialog.hash).toBe(href.hash);
+        await page.evaluate("window.zumVerlauf()");
+        expect(await page.evaluate("document.activeElement?.className")).toBe("mini-latest-source");
         await link.click();
         const dialog = new URL(await page.evaluate("window.pruefUrl"));
         expect(dialog.searchParams.get("ko")).toBe(ko.id);
@@ -2395,6 +2590,8 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
         await services.ko.delete(ko.id, autor.id, { forceTrash: true });
         await page.reload();
         await history.locator(".mini-klara").first().waitFor();
+        expect(await finder.isVisible()).toBe(false);
+        expect(await finder.textContent()).toBe("");
         expect(
           await history.locator(".kw-vergleich, .mini-klara a, .mini-answer-actions").count(),
         ).toBe(0);
@@ -2477,6 +2674,10 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
       expect(await karte.locator(".kw-vergleich-symbol").textContent()).toBe("?");
       expect(await karte.locator("dd").innerText()).toBe(aussage);
       expect(await karte.locator("mark, a").count()).toBe(0);
+      const finder = page.locator("#mini-latest-comparison");
+      await finder.getByRole("heading", { name: "Onvoldoende bewijs" }).waitFor();
+      expect(await finder.locator(".mini-latest-sentence").innerText()).toBe(aussage);
+      expect(await finder.locator("a").count()).toBe(0);
       expect(await history.locator(".mini-answer-actions").count()).toBe(0);
       expect(await history.locator(".mini-klara").last().locator(".kw-vergleich").count()).toBe(0);
     } finally {

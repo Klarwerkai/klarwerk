@@ -99,12 +99,15 @@
     },
     sourceHref: (id) => koDetailUrl(window.location.origin, id),
     renderSavedComparison: askGespeichertenVergleichZeigen,
+    renderLatestComparison: askLetztenVergleichZeigen,
+    refreshAccount: checkSession,
     renderOpenQuestion: (parent, message, language) =>
       askOffeneFrageZeigen(parent, message.themenquelle, message.lueckeId, language),
     request: (path, method, body) =>
       fetch(path, {
         method,
         credentials: "include",
+        ...(method === "GET" && path === "/api/me/klara/gespraech" ? { cache: "no-store" } : {}),
         ...(body === undefined
           ? {}
           : {

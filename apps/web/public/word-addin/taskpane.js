@@ -7034,6 +7034,51 @@
       return zeile;
     }
 
+    function askGespeicherterBelegLink(b, sprache, aktuellerLink) {
+      var link = document.createElement("a");
+      var zitat = b.eindeutig === true && b.text.length <= 600 ? b.text : null;
+      link.href = askStelleHref({ id: b.id, zitierteFassung: b.fassung, passage: zitat });
+      link.textContent = t(zitat ? "askScopeOriginal" : "askVergleichQuellfassung", null, sprache);
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      wordQuellfenster(link, sprache, function () { return !!aktuellerLink(link.href); }, function () {
+        var lesen = window.kwWordUi?.pendingConversationRead;
+        var fokus = document.activeElement;
+        if (lesen) lesen.then(function () {
+          if (fokus === document.activeElement || document.activeElement === document.body) aktuellerLink(link.href)?.focus();
+        });
+        else aktuellerLink(link.href)?.focus();
+      }, function () { window.kwWordUi.notify(t("askQuelleExtern", null, sprache)); });
+      return link;
+    }
+
+    function askLetztenVergleichZeigen(el, nachricht, aktuellerLink) {
+      var v = nachricht.satzvergleich;
+      el.dataset.urteil = v.art;
+      var urteil = askVergleichKopf(v.art, v.sprache);
+      urteil.lang = v.sprache;
+      var satz = document.createElement("p");
+      satz.className = "mini-latest-sentence";
+      satz.textContent = v.dokument;
+      el.append(urteil, satz);
+      var b = v.belege.find(function (beleg) { return beleg.eindeutig === true && beleg.text.length <= 600; }) || v.belege[0];
+      if (!b) return;
+      var quelle = nachricht.quellenAngaben?.find(function (q) { return q.koId === b.id && q.fassung === b.fassung; });
+      var link = askGespeicherterBelegLink(b, v.sprache, aktuellerLink);
+      link.className = "mini-latest-source";
+      link.lang = v.sprache;
+      var label = document.createElement("span");
+      var titel = (typeof b.titel === "string" && b.titel.trim()) || (typeof quelle?.titel === "string" && quelle.titel.trim());
+      label.textContent = titel || link.textContent;
+      link.title = link.textContent + (titel ? " · " + titel : "") + " · v" + b.fassung;
+      link.setAttribute("aria-label", link.title);
+      var version = document.createElement("span");
+      version.className = "mini-latest-version";
+      version.textContent = "v" + b.fassung;
+      link.replaceChildren(label, " · ", version);
+      el.append(link);
+    }
+
     function askGespeichertenVergleichZeigen(el, v, aktuellerLink) {
       if (!v || !["de", "en", "nl"].includes(v.sprache) || !["offen", "bestaetigt", "widersprochen"].includes(v.art) || typeof v.dokument !== "string" ||
           !v.dokument.trim() || !Array.isArray(v.belege) || (v.art === "offen") !== !v.belege.length ||
@@ -7052,17 +7097,9 @@
       v.belege.forEach(function (b) {
         var zeile = askVergleichZeile("askVergleichQuelle", b.text, marken.belegMarke, sprache, true);
         zeile.classList.add("kw-vergleich-quelle");
-        var link = document.createElement("a");
-        var zitat = b.eindeutig === true && b.text.length <= 600 ? b.text : null;
-        link.href = askStelleHref({ id: b.id, zitierteFassung: b.fassung, passage: zitat });
-        link.textContent = t(zitat ? "askScopeOriginal" : "askVergleichQuellfassung", null, sprache);
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
+        var link = askGespeicherterBelegLink(b, sprache, aktuellerLink);
         zeile.lastElementChild.append(document.createElement("br"), link);
         zeilen.append(zeile);
-        wordQuellfenster(link, sprache, function () { return !!aktuellerLink(link.href); }, function () {
-          aktuellerLink(link.href)?.focus();
-        }, function () { window.kwWordUi.notify(t("askQuelleExtern", null, sprache)); });
       });
       block.append(zeilen);
       el.append(block);

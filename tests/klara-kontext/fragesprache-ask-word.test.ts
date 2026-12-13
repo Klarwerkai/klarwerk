@@ -351,6 +351,66 @@ describe("Word prüft den Dokumenttext gegen anderssprachige Originale", () => {
     nl: "Klopt dit volgens onze bedrijfskennis?",
   };
   it.each([
+    [
+      "en",
+      "Is this statement correct according to the fictional Nordkai test sheet?",
+      en,
+      "bestaetigt",
+    ],
+    ["nl", "Klopt deze uitspraak volgens het fictieve testblad van Nordkai?", nl, "widersprochen"],
+    [
+      "en",
+      "Is this statement correct according to the fictional Nordkai test sheet?",
+      "Workers must wear safety glasses when grinding by hand outdoors at Nordkai.",
+      "offen",
+    ],
+  ] as const)(
+    "prüft einen in der App getippten Satz gegen das deutsche Original (%s, %s, %s, %s)",
+    async (sprache, frage, satz, art) => {
+      modell.mockImplementation(async (system, input) => {
+        if (system.startsWith("The user explicitly refers to a situation beyond a boundary"))
+          return JSON.stringify({ covered: false });
+        expect(input).toContain(satz);
+        expect(input).toContain(rahmen);
+        const stelle = input
+          .split("\n")
+          .find((zeile) => zeile.endsWith(`| ${BRILLE}`))
+          ?.split(" | ")[0];
+        expect(stelle).toBeTruthy();
+        return JSON.stringify({ urteil: art === "offen" ? "bestaetigt" : art, stellen: [stelle] });
+      });
+      const r = await pruefblatt.app.inject({
+        method: "POST",
+        url: "/api/ask",
+        payload: {
+          question: `${frage} “${satz}”`,
+          locale: sprache,
+          getippteAussagePruefen: true,
+          antwortInFragesprache: true,
+        },
+      });
+      expect(r.statusCode, r.body).toBe(200);
+      const antwort = r.json();
+      expect(antwort.gepruefteAussage).toBe(satz);
+      const id = pruefblatt.ids.get(BRILLE);
+      const beleg = (await pruefblatt.snapshots.findRecord(antwort.answerId))?.wordPruefung;
+      expect(beleg).toMatchObject({ art, sprache });
+      if (art === "offen") {
+        expect(antwort.result).toMatchObject({ answered: false, citedSources: [] });
+        expect(beleg?.stellen).toEqual([]);
+      } else {
+        expect(antwort.result).toMatchObject({
+          answered: true,
+          dokumentUrteil: { art },
+          citedSources: [id],
+        });
+        expect(beleg?.stellen).toMatchObject([
+          { id, fassung: 2, feld: "body", laenge: BRILLE.length },
+        ]);
+      }
+    },
+  );
+  it.each([
     ["de", BRILLE.replace("eine Schutzbrille", "keine Schutzbrille"), "widersprochen"],
     ["en", en, "bestaetigt"],
     ["nl", nl, "widersprochen"],

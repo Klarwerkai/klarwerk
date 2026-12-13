@@ -10,6 +10,8 @@
       new: "Neues Gespräch",
       clear: "Leeren",
       history: "Verlauf",
+      latestComparison: "Letzter Satzvergleich",
+      jumpToComparison: "Zum Vergleich im Gespräch",
       functions: "Meine Funktionen",
       teamAssistants: "Teamassistenten",
       teamWorkflows: "Teamworkflows in Klarwerk öffnen",
@@ -129,6 +131,8 @@
       new: "New conversation",
       clear: "Clear",
       history: "History",
+      latestComparison: "Latest sentence comparison",
+      jumpToComparison: "Go to comparison in conversation",
       functions: "My functions",
       teamAssistants: "Team assistants",
       teamWorkflows: "Open team workflows in Klarwerk",
@@ -247,6 +251,8 @@
       new: "Nieuw gesprek",
       clear: "Wissen",
       history: "Geschiedenis",
+      latestComparison: "Laatste zinsvergelijking",
+      jumpToComparison: "Naar vergelijking in het gesprek",
       functions: "Mijn functies",
       teamAssistants: "Teamassistenten",
       teamWorkflows: "Teamworkflows openen in Klarwerk",
@@ -403,6 +409,9 @@
     let account = null;
     let generation = 0;
     let conversation = null;
+    let readFailed = false;
+    let readSequence = 0;
+    let resumeRead = null;
     let initialConversation = null;
     let conversationCreation = 0;
     let profile = null;
@@ -487,6 +496,15 @@
     ongoing.setAttribute("aria-label", t("stop"));
     ongoing.dataset.miniLabel = "stop";
     const viewport = node("main", "mini-viewport");
+    const latest = config.renderLatestComparison ? node("section", "mini-latest-comparison") : null;
+    const lastComparison = new Map();
+    let latestKey = null;
+    if (latest) {
+      latest.id = "mini-latest-comparison";
+      latest.setAttribute("aria-labelledby", "mini-latest-heading");
+      latest.hidden = true;
+      viewport.append(latest);
+    }
     const home = node("section", "mini-home");
     const feed = node("div", "mini-feed");
     feed.id = "mini-feed";
@@ -595,6 +613,7 @@
       context.title = t("context");
       home.hidden = page !== "home";
       for (const [key, el] of rooms) el.hidden = key !== page;
+      renderLatest();
       // Die Eingabe bleibt derselbe Knoten und damit samt Fokus-/Hosthandlern erhalten.
       composer.hidden = page !== "home";
       menuButton.setAttribute("aria-expanded", String(!menu.hidden));
@@ -699,20 +718,46 @@
       objekt: config.hostName?.() || "Word",
       bezug: "frei",
     });
-    async function loadConversation(history) {
+    async function loadConversation(history, refresh = false) {
       return guarded(async (stamp) => {
         if (!account) {
           if (history) room("history").replaceChildren(node("p", "", t("login")));
           return;
         }
-        if (history) room("history").replaceChildren(node("p", "", t("loading")));
+        if (history) {
+          room("history").replaceChildren(node("p", "", t("loading")));
+          renderLatest();
+        }
         if (history && initialConversation) {
           await initialConversation;
           if (stamp === generation) renderHistory();
           return;
         }
-        const data = await request(`${base}/gespraech`);
-        if (stamp !== generation || (!history && conversation)) return;
+        const read = ++readSequence;
+        const previous = conversation;
+        let data;
+        try {
+          data = await request(`${base}/gespraech`);
+        } catch (error) {
+          if (read !== readSequence || stamp !== generation) return;
+          if (latest && previous?.id === conversation?.id) {
+            conversation = null;
+            readFailed = true;
+            renderFeed();
+            if (rooms.has("history")) renderHistory();
+            renderData();
+          }
+          throw error;
+        }
+        if (stamp !== generation || read !== readSequence) return;
+        if (previous !== conversation || (!history && !refresh && conversation)) {
+          if (history && page === "history") renderHistory();
+          return;
+        }
+        readFailed = false;
+        // A retained Office pane can wake with a focused control or a partly read
+        // history. An identical authorized read needs no new DOM or scroll position.
+        if (refresh && JSON.stringify(previous) === JSON.stringify(data.gespraech)) return previous;
         conversation = data.gespraech;
         renderFeed();
         renderData();
@@ -720,10 +765,11 @@
         return conversation;
       });
     }
-    function renderMessages(parent, messages) {
+    function renderMessages(parent, messages, showLatest = true) {
       parent.replaceChildren();
       const owner = generation;
       const conversationId = conversation?.id;
+      let last = null;
       for (const message of messages) {
         const article = node("article", `mini-message mini-${message.von}`);
         article.dataset.messageId = message.id;
@@ -759,6 +805,7 @@
               Array.from(current.querySelectorAll(".kw-vergleich a")).find((a) => a.href === href)
             );
           });
+        if (comparison && showLatest) last = { message, article };
         if (open) {
           const scope = node("div", "mini-scope");
           scope.lang = language;
@@ -829,6 +876,72 @@
         }
         parent.append(article);
       }
+      if (latest) {
+        if (last) {
+          // A new server read may change a source's visibility or its title. Retain the
+          // controls (and keyboard focus) only while the displayed data still match.
+          last.key = JSON.stringify([
+            owner,
+            conversationId,
+            last.message.id,
+            last.message.satzvergleich,
+            last.message.quellenAngaben,
+          ]);
+          lastComparison.set(parent, last);
+        } else lastComparison.delete(parent);
+        renderLatest();
+      }
+    }
+    function currentLatest() {
+      if (!account || (page !== "history" && page !== "home")) return null;
+      const parent = page === "history" ? rooms.get("history") : feed;
+      const row = lastComparison.get(parent);
+      return row && conversation?.nachrichten?.includes(row.message) && parent.contains(row.article)
+        ? row
+        : null;
+    }
+    function renderLatest() {
+      if (!latest) return;
+      const row = currentLatest();
+      const key = row ? `${page}/${locale}/${row.key}` : null;
+      if (latestKey === key) return;
+      latestKey = key;
+      latest.replaceChildren();
+      latest.hidden = !row;
+      if (!row) {
+        delete latest.dataset.comparisonMessageId;
+        delete latest.dataset.urteil;
+        return;
+      }
+      latest.dataset.view = page;
+      latest.dataset.comparisonMessageId = row.message.id;
+      const heading = node("h2", "", t("latestComparison"));
+      heading.id = "mini-latest-heading";
+      latest.append(heading);
+      config.renderLatestComparison(latest, row.message, (href) => {
+        const link = latest.querySelector(".mini-latest-source");
+        return latestKey === key && currentLatest()?.key === row.key && link?.href === href
+          ? link
+          : null;
+      });
+      latest.append(
+        button(
+          "jumpToComparison",
+          () => {
+            const current = currentLatest();
+            if (latestKey !== key || current?.key !== row.key) return;
+            const target = current.article.querySelector(".kw-vergleich");
+            if (!target) return;
+            target.tabIndex = -1;
+            target.focus({ preventScroll: true });
+            const inset =
+              root.getComputedStyle(latest).position === "sticky" ? latest.offsetHeight : 0;
+            viewport.scrollTop +=
+              target.getBoundingClientRect().top - viewport.getBoundingClientRect().top - inset - 8;
+          },
+          "mini-latest-jump",
+        ),
+      );
     }
     function comparisonOffset() {
       if (page !== "home" || !revealedComparison?.getClientRects().length) return null;
@@ -846,7 +959,11 @@
       const before = comparisonOffset();
       const messages = conversation?.nachrichten || [];
       const start = feedWindow ? messages.findIndex((m) => m.id === feedWindow.firstMessage) : 0;
-      renderMessages(feed, start < 0 ? [] : messages.slice(start, beforeTurn));
+      // The active answer already displays its own comparison. An older saved row
+      // must not be labelled "latest" while this newer one is on screen.
+      const current =
+        Number.isFinite(beforeTurn) && messages.slice(beforeTurn).some((m) => m.satzvergleich);
+      renderMessages(feed, start < 0 ? [] : messages.slice(start, beforeTurn), !current);
       if (before !== null && before >= -1 && before <= 24) {
         viewport.scrollTop += comparisonOffset() - before;
       }
@@ -875,6 +992,10 @@
         throw error;
       }
       if (!conversation && initialConversation) await initialConversation;
+      if (!conversation && readFailed) {
+        await loadConversation(false, true);
+        if (readFailed) return null;
+      }
       if (stamp !== generation || owner !== account) return null;
       if (conversation) return conversation;
       const operation = ++conversationCreation;
@@ -1081,6 +1202,8 @@
         if (page === "history") page = "home";
       }
       generation++;
+      readFailed = false;
+      lastComparison.clear();
       account = id;
       root.dispatchEvent(new root.Event("kw-office-kontowechsel"));
       conversation = null;
@@ -1245,6 +1368,35 @@
     function read(text) {
       config.read?.(text);
     }
+    if (latest) {
+      let sleeping = false;
+      function suspend() {
+        sleeping = true;
+        viewport.classList.add("mini-rechecking");
+      }
+      function resume() {
+        if (!sleeping || doc.hidden) return;
+        sleeping = false;
+        const fresh = (async () => {
+          await config.refreshAccount();
+          if (initialConversation) await initialConversation;
+          else if (account) await loadConversation(false, true);
+        })();
+        resumeRead = fresh;
+        fresh.finally(() => {
+          if (!sleeping && resumeRead === fresh) {
+            resumeRead = null;
+            viewport.classList.remove("mini-rechecking");
+          }
+        });
+      }
+      doc.addEventListener("visibilitychange", () => {
+        if (doc.hidden) suspend();
+        else resume();
+      });
+      root.addEventListener("pagehide", suspend);
+      root.addEventListener("pageshow", resume);
+    }
     root.addEventListener("pagehide", () => {
       clearArticles();
       observer.disconnect();
@@ -1277,6 +1429,9 @@
       ensureConversation,
       get conversationId() {
         return conversation?.id || null;
+      },
+      get pendingConversationRead() {
+        return resumeRead;
       },
       isToolPage: () => page.startsWith("tool-"),
       get account() {
