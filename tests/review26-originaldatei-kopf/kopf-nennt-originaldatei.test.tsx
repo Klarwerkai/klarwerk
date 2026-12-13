@@ -128,18 +128,13 @@ describe("JOB 3474 · der Kopf nennt die Originaldatei, die im Bericht hängt", 
     expect(text(knopf("bib-sprung-originaldatei"))).toContain(DATEI_NAME);
   });
 
-  it("F2 · der Widerspruch ist weg: neben der Datei steht keine unqualifizierte Leerfassung mehr", async () => {
+  it("F2 · ohne weitere Anhänge bleibt die verlinkte Originaldatei das einzige Sprungziel", async () => {
     await i18n.changeLanguage("de");
     await mount(BODY_MIT_DATEI);
-    const anhang = knopf("bib-sprung-anhaenge");
-    expect(
-      text(anhang),
-      "der Kopf behauptet weiter „Anhänge · keine“, während die Datei im Text hängt",
-    ).not.toBe(i18n.t("lib.lesen.sprung.anhaengeLeer"));
-    expect(text(anhang)).toBe(i18n.t("lib.lesen.sprung.anhaengeLeerNebenDatei"));
-    // Variante A des Auftrags (Lieferung 4): der neue Knopf steht VOR dem Anhangknopf.
-    const datei = knopf("bib-sprung-originaldatei");
-    expect(datei.compareDocumentPosition(anhang) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(4);
+    expect(suche('[data-testid="bib-sprung-anhaenge"]')).toBeNull();
+    expect([...el("bib-kopf-spruenge").querySelectorAll("button")]).toEqual([
+      knopf("bib-sprung-originaldatei"),
+    ]);
   });
 
   it("F3 · ein Klick führt zur Datei: ihr Link bekommt den Fokus und kommt ins Bild", async () => {
@@ -180,9 +175,7 @@ describe("JOB 3474 · der Kopf nennt die Originaldatei, die im Bericht hängt", 
         "Originaldatei",
       );
       expect(text(b)).toContain(DATEI_NAME);
-      expect(text(knopf("bib-sprung-anhaenge"))).toBe(
-        i18n.t("lib.lesen.sprung.anhaengeLeerNebenDatei"),
-      );
+      expect(suche('[data-testid="bib-sprung-anhaenge"]')).toBeNull();
     }
     await i18n.changeLanguage("de");
   });

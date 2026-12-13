@@ -25,7 +25,7 @@ import { Fragment, type ReactNode, useLayoutEffect, useRef, useState } from "rea
 import { useTranslation } from "react-i18next";
 import { useKoVersions, useQuellrevision } from "../api/hooks";
 import type { KoVersionSnapshot, QuellrevisionInhalt } from "../api/types";
-import { eindeutigeZitatstelle, markiereFundstelle } from "../lib/belegstelle";
+import { eindeutigeZitatstelle, markiereFundstelle, passageNormal } from "../lib/belegstelle";
 import { formatKoTimestamp } from "../lib/koDates";
 import { PRODUKTWISSEN_SPACE } from "../lib/produktwissen";
 import { quellabschnitteAus } from "../lib/quellabschnitt";
@@ -33,6 +33,7 @@ import { useAuthorName } from "../lib/useAuthorName";
 import { workflowWissensquelle } from "../lib/workflowWissensquelle";
 import { ArtikelLesesprache } from "./ArtikelLesesprache";
 import { Belegtitel } from "./Belegtitel";
+import { QuellenVertrauenszeile } from "./QuellenVertrauenszeile";
 import { SanitizedHtml } from "./SanitizedHtml";
 import { Card } from "./ui";
 
@@ -116,13 +117,11 @@ function Fassungswortlaut({
   }, [zitat, meldeTreffer]);
   return (
     <>
-      <p
-        ref={aussageRef}
-        className="mt-1 text-[13px] text-muted"
-        data-testid={`${GESPEICHERT_MARKE}-aussage`}
-      >
-        {aussage}
-      </p>
+      {zitat && (
+        <p ref={aussageRef} className="mt-1 text-[13px] text-muted">
+          {aussage}
+        </p>
+      )}
       <div ref={koerperRef} className={handbuch ? "handbuch-lesetext" : undefined}>
         {html ? (
           <SanitizedHtml
@@ -143,12 +142,14 @@ export function GespeicherteFassungAnsicht({
   lage,
   lesewerkzeuge,
   quellinhalt,
+  autor = null,
   freigabeperson = null,
   freigabezeit = null,
 }: {
   fassung: number;
   ankerId: string | null;
   zitat?: string;
+  autor?: string | null;
   freigabeperson?: string | null;
   freigabezeit?: string | null;
   lage: GespeicherteFassungLage;
@@ -183,9 +184,13 @@ export function GespeicherteFassungAnsicht({
     <Fassungskarte
       key={JSON.stringify([satz.koId, satz.version, zitat])}
       satz={satz}
+      verlauf={lage.fassungen
+        .filter((v) => v.koId === satz.koId && v.version <= satz.version)
+        .sort((a, b) => b.version - a.version)}
       lesewerkzeuge={lesewerkzeuge}
       ankerId={ankerId}
       zitat={zitat}
+      autor={autor}
       freigabeperson={freigabeperson}
       freigabezeit={freigabezeit}
       quellinhalt={quellinhalt}
@@ -207,17 +212,21 @@ function BeschlussFreigabe({ konto }: { konto: string | undefined }) {
 
 function Fassungskarte({
   satz,
+  verlauf,
   lesewerkzeuge,
   ankerId,
   zitat,
+  autor,
   freigabeperson,
   freigabezeit,
   quellinhalt,
 }: {
   satz: KoVersionSnapshot;
+  verlauf: readonly KoVersionSnapshot[];
   lesewerkzeuge?: ReactNode;
   ankerId: string | null;
   zitat: string;
+  autor: string | null;
   freigabeperson: string | null;
   freigabezeit: string | null;
   quellinhalt: QuellinhaltPlatz | undefined;
@@ -225,6 +234,7 @@ function Fassungskarte({
   const { t, i18n } = useTranslation();
   const [gefunden, meldeTreffer] = useState<Zitatumfeld | null>(null);
   const ko = satz.snapshot;
+  const zitatIstAussage = Boolean(zitat && passageNormal(ko.statement) === passageNormal(zitat));
   const beschluss = ko.proposals?.find(
     (v) => v.status === "uebernommen" && v.resultVersion === satz.version && v.notizbeleg,
   );
@@ -247,6 +257,40 @@ function Fassungskarte({
       {t("quellen.gespeichert.titel", { version: satz.version, zeit })}
     </p>
   );
+  const zitierteStelle = (
+    <div className="my-4">
+      <p className="mb-3 text-sm font-semibold text-brand-text">{t("quellen.fokus.stelle")}</p>
+      {gefunden ? (
+        <div className="space-y-2" dir="auto">
+          {gefunden.davor && (
+            <p data-testid="quellenfokus-davor" className="text-sm text-muted">
+              {gefunden.davor}
+            </p>
+          )}
+          <blockquote
+            data-testid={zitatIstAussage ? undefined : "quellenfokus-zitat"}
+            className="border-l-4 border-amber-500 pl-4 text-lg font-semibold leading-snug text-text"
+          >
+            <mark
+              dir="auto"
+              className="box-decoration-clone rounded-sm bg-amber-100 px-0.5 text-slate-950"
+            >
+              {zitat}
+            </mark>
+          </blockquote>
+          {gefunden.danach && (
+            <p data-testid="quellenfokus-danach" className="text-sm text-muted">
+              {gefunden.danach}
+            </p>
+          )}
+        </div>
+      ) : (
+        <p data-testid="quellenfokus-ohne-zitat" className="text-base text-muted">
+          {t("quellen.fokus.keineStelle")}
+        </p>
+      )}
+    </div>
+  );
   return (
     <Card
       className={zitat ? "mx-auto w-full max-w-3xl p-5 sm:p-8" : "mb-3"}
@@ -254,41 +298,6 @@ function Fassungskarte({
       data-testid={GESPEICHERT_MARKE}
       data-fassung={String(satz.version)}
     >
-      {zitat && (
-        <div className="mb-5">
-          <p className="mb-3 text-sm font-semibold text-brand-text">{t("quellen.fokus.stelle")}</p>
-          {gefunden ? (
-            <div className="space-y-2" dir="auto">
-              {gefunden.davor && (
-                <p data-testid="quellenfokus-davor" className="text-sm text-muted">
-                  {gefunden.davor}
-                </p>
-              )}
-              <blockquote
-                data-testid="quellenfokus-zitat"
-                className="border-l-4 border-amber-500 pl-4 text-2xl font-semibold leading-snug text-text sm:text-3xl"
-              >
-                <mark
-                  dir="auto"
-                  className="box-decoration-clone rounded-sm bg-amber-100 px-0.5 text-slate-950"
-                >
-                  {zitat}
-                </mark>
-              </blockquote>
-              {gefunden.danach && (
-                <p data-testid="quellenfokus-danach" className="text-sm text-muted">
-                  {gefunden.danach}
-                </p>
-              )}
-            </div>
-          ) : (
-            <p data-testid="quellenfokus-ohne-zitat" className="text-base text-muted">
-              {t("quellen.fokus.keineStelle")}
-            </p>
-          )}
-        </div>
-      )}
-      {!zitat && zeitzeile}
       <h2
         className={
           zitat
@@ -300,15 +309,34 @@ function Fassungskarte({
       >
         <Belegtitel titel={ko.title} demoSeed={ko.demoSeed} />
       </h2>
-      {zitat && (
-        <p data-testid="quellenfokus-freigabe" className="mt-1 text-sm text-muted">
-          {freigabeperson
-            ? t("begleiter.vergleich.freigegebenVon", { person: freigabeperson })
-            : t("begleiter.vergleich.freigabeUnbekannt")}
-          {" · "}
-          {t("quellen.fokus.fassung", { version: satz.version })}
-        </p>
+      {ko.statement.trim() && (
+        <div className="mt-2">
+          <span className="text-xs font-semibold text-muted">
+            {t("quellen.fokus.fassungsAussage")}
+          </span>
+          <p
+            data-testid={`${GESPEICHERT_MARKE}-aussage`}
+            dir="auto"
+            className="break-words text-lg font-medium leading-snug text-text"
+          >
+            {gefunden && zitatIstAussage ? (
+              <span data-testid="quellenfokus-zitat">
+                <mark className="box-decoration-clone rounded-sm bg-amber-100 px-0.5 text-slate-950">
+                  {ko.statement}
+                </mark>
+              </span>
+            ) : (
+              ko.statement
+            )}
+          </p>
+        </div>
       )}
+      <QuellenVertrauenszeile
+        autor={autor}
+        freigabeperson={freigabeperson}
+        fassung={satz.version}
+      />
+      {zitat && (!zitatIstAussage || !gefunden) && zitierteStelle}
       {lesewerkzeuge}
       <Volltext>
         {zitat && (
@@ -319,10 +347,7 @@ function Fassungskarte({
             {t("quellen.fokus.volltext")}
           </summary>
         )}
-        {zitat && freigabezeit && (
-          <p className={HINWEIS}>{t("quellen.fokus.freigabeAm", { zeit: freigabezeit })}</p>
-        )}
-        {zitat && zeitzeile}
+        {zitatIstAussage && (gefunden?.davor || gefunden?.danach) && zitierteStelle}
         <Fassungswortlaut
           key={`${satz.koId}:${satz.version}`}
           handbuch={ko.spaceId === PRODUKTWISSEN_SPACE}
@@ -431,6 +456,30 @@ function Fassungskarte({
           </div>
         ) : null}
       </Volltext>
+      <details className="mt-4 border-t border-hairline pt-2" data-testid="quellenfokus-protokoll">
+        <summary className="cursor-pointer py-1 text-sm font-medium text-text">
+          {t("quellen.fokus.pruefprotokoll")}
+        </summary>
+        {freigabezeit && (
+          <p className={HINWEIS}>{t("quellen.fokus.freigabeAm", { zeit: freigabezeit })}</p>
+        )}
+        {zeitzeile}
+      </details>
+      <details className="mt-2" data-testid="quellenfokus-historie">
+        <summary className="cursor-pointer py-1 text-sm font-medium text-text">
+          {t("ko.mehr.historie")}
+        </summary>
+        <ol className="mt-1 space-y-1 text-sm text-muted">
+          {verlauf.map((stand) => (
+            <li key={stand.version}>
+              {t("quellen.fokus.fassung", { version: stand.version })} ·{" "}
+              <time dateTime={stand.at}>
+                {formatKoTimestamp(stand.at, i18n.language) ?? stand.at}
+              </time>
+            </li>
+          ))}
+        </ol>
+      </details>
       {!zitat && (
         <p className={`mt-2 ${HINWEIS}`}>
           {t("quellen.gespeichert.hinweis", { version: satz.version })}
@@ -523,6 +572,7 @@ export function GespeicherteFassung({
   fassung,
   ankerId,
   zitat = "",
+  quellautor,
   freigabeperson = null,
   freigabezeit = null,
 }: {
@@ -530,37 +580,39 @@ export function GespeicherteFassung({
   fassung: number;
   ankerId: string | null;
   zitat?: string;
+  quellautor?: string | null;
   freigabeperson?: string | null;
   freigabezeit?: string | null;
 }): JSX.Element {
   const abfrage = useKoVersions(koId);
-  const { t } = useTranslation();
   const name = useAuthorName();
-  const snapshot = abfrage.data?.find((v) => v.koId === koId && v.version === fassung)?.snapshot;
-  const autor = snapshot?.quellautor !== undefined ? snapshot.quellautor : snapshot?.originalAuthor;
+  const fassungen = abfrage.data?.filter(
+    (v) => v.koId === koId && v.snapshot.id === koId && v.snapshot.version === v.version,
+  );
+  const snapshot = fassungen?.find((v) => v.version === fassung)?.snapshot;
+  const autor =
+    quellautor !== undefined
+      ? quellautor
+      : snapshot?.quellautor !== undefined
+        ? snapshot.quellautor
+        : snapshot?.originalAuthor;
 
   const lage: GespeicherteFassungLage = abfrage.isError
     ? { art: "fehler" }
-    : abfrage.data
-      ? { art: "da", fassungen: abfrage.data }
+    : fassungen
+      ? { art: "da", fassungen }
       : { art: "laedt" };
   return (
     <GespeicherteFassungAnsicht
       fassung={fassung}
       ankerId={ankerId}
       zitat={zitat}
+      autor={autor ? name(autor) : null}
       freigabeperson={freigabeperson}
       freigabezeit={freigabezeit}
       lage={lage}
       lesewerkzeuge={
-        <>
-          <span className="text-xs text-muted">
-            {autor
-              ? t("begleiter.quellenautor.name", { person: name(autor) })
-              : t("begleiter.quellenautor.unbekannt")}
-          </span>
-          <ArtikelLesesprache key={`${koId}:${fassung}`} koId={koId} fassung={fassung} />
-        </>
+        <ArtikelLesesprache key={`${koId}:${fassung}`} koId={koId} fassung={fassung} />
       }
       quellinhalt={(sourceRecordId, gewaehlt) => (
         <DamaligerQuellinhalt koId={koId} sourceRecordId={sourceRecordId} anfangsOffen={gewaehlt} />

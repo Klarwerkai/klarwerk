@@ -268,7 +268,7 @@ describe("JOB 3121 · UX-14 · die Bibliothek auf dem Telefon (Chromium, gebaute
   // und die beschrifteten Sprünge „Quellen" und „Anhänge" stehen im ersten Bild und innerhalb der
   // Breite; ein Tipp auf den Quellensprung öffnet den Bereich. Die Bezeichnung „Mehr" bleibt
   // unberührt (Umbenennung ist nur ein Bedienvorschlag).
-  it("C7 · N-0037 · 390 px nach Neuladen: Titel und Sprünge zu Quellen/Anhängen ohne Rollen im Bild; der Quellensprung öffnet den Bereich", async () => {
+  it("C7 · 390 px nach Neuladen: Titel und belegter Quellensprung sind ohne Rollen erreichbar", async () => {
     expect(fehler).toBeNull();
     const s = stand as H4Stand;
     await s.seite.setViewportSize({ width: 390, height: 844 });
@@ -323,10 +323,10 @@ describe("JOB 3121 · UX-14 · die Bibliothek auf dem Telefon (Chromium, gebaute
     expect(m.davor.filter((x) => x.was === "kenntnisnahme-bereich" && x.top < titelOben)).toEqual(
       [],
     );
+    expect(m.anhaenge, "der Bericht hat keine Anhänge").toBeNull();
     for (const [name, k] of [
       ["Titel", m.titel],
       ["Quellen", m.quellen],
-      ["Anhänge", m.anhaenge],
     ] as const) {
       expect(k, `${name} fehlt`).not.toBeNull();
       const kante = k as Kante;

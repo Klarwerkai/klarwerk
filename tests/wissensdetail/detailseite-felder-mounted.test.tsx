@@ -63,7 +63,12 @@ vi.mock("../../apps/web/src/api/endpoints", () => {
       conflicts: { list: vi.fn(async () => globalThis.__wissensdetailKonflikte ?? []) },
       duplicateSignal: { list: leer },
       audit: { list: leer },
-      directory: { list: vi.fn(async () => [{ id: "u1", name: "Eva" }]) },
+      directory: {
+        list: vi.fn(async () => [
+          { id: "u1", name: "Eva" },
+          { id: "u2", name: "Mira" },
+        ]),
+      },
       lifecycle: { pending: leer, linked: leer },
       external: { policy: vi.fn(async () => ({ stage: "blocked", enabled: false })) },
       uploadLimits: {
@@ -88,6 +93,7 @@ import { RoleProvider } from "../../apps/web/src/app/RoleContext";
 import { ToastProvider } from "../../apps/web/src/app/ToastContext";
 import i18n from "../../apps/web/src/i18n";
 import { KnowledgeDetail } from "../../apps/web/src/pages/KnowledgeDetail";
+import { warteAufLesespalte } from "../support/lesespalte";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -141,7 +147,10 @@ const flush = async (): Promise<void> => {
   }
 };
 
-async function mount(teil: Partial<KnowledgeObject> = {}): Promise<HTMLDivElement> {
+async function mount(
+  teil: Partial<KnowledgeObject> = {},
+  adresse = "/wissen/ko-1",
+): Promise<HTMLDivElement> {
   globalThis.__wissensdetailKo = ko(teil);
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
@@ -171,7 +180,7 @@ async function mount(teil: Partial<KnowledgeObject> = {}): Promise<HTMLDivElemen
                 null,
                 createElement(
                   MemoryRouter,
-                  { initialEntries: ["/wissen/ko-1"] },
+                  { initialEntries: [adresse] },
                   createElement(
                     Routes,
                     null,
@@ -190,6 +199,7 @@ async function mount(teil: Partial<KnowledgeObject> = {}): Promise<HTMLDivElemen
     await flush();
   });
   await act(flush);
+  await warteAufLesespalte(flaeche);
   await act(flush);
   return flaeche;
 }
@@ -240,8 +250,10 @@ describe("Wissensdetail · die Felder stehen benannt auf der Detailseite", () =>
     const felder = teil(c, "bib-felder");
     expect(felder, "der Felderblock fehlt").not.toBeNull();
     const f = text(felder);
-    expect(f).toContain(i18n.t("ko.statement"));
-    expect(f).toContain(AUSSAGE);
+    expect(text(teil(c, "bib-feld-aussage"))).toBe(AUSSAGE);
+    expect(text(teil(c, "bib-feld-aussage")?.parentElement)).toContain(
+      i18n.t("quellen.fokus.gueltigeAussage"),
+    );
     expect(f).toContain(i18n.t("ko.conditions"));
     expect(f).toContain(BEDINGUNG);
     expect(f).toContain(i18n.t("ko.measures"));
@@ -257,14 +269,80 @@ describe("Wissensdetail · die Felder stehen benannt auf der Detailseite", () =>
     expect(fliesstext).not.toContain(BEDINGUNG);
     expect(fliesstext).not.toContain(MASSNAHME);
     // Der Felderblock folgt dem Text und steht vor den Chips (Lesereihenfolge).
-    const chips = teil(c, "bib-chips") as HTMLElement;
+    expect(teil(c, "bib-chips")).toBeNull();
     expect(
       (teil(c, "bib-text") as HTMLElement).compareDocumentPosition(felder as HTMLElement) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(
-      (felder as HTMLElement).compareDocumentPosition(chips) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+  });
+
+  it.each([
+    ["de", "Gültige Aussage", "Autor: Eva · Freigegeben von Mira · Fassung 2"],
+    ["en", "Approved statement", "Author: Eva · Approved by Mira · Version 2"],
+    ["nl", "Goedgekeurde uitspraak", "Auteur: Eva · Goedgekeurd door Mira · Versie 2"],
+  ])(
+    "öffnet den Nordkai-Beleg mit Originalaussage und Trustzeile in %s",
+    async (sprache, label, nachweis) => {
+      await i18n.changeLanguage(sprache);
+      const aussage =
+        "In der Schleiferei am Nordkai ist beim Arbeiten an den Maschinen eine Schutzbrille zu tragen.";
+      const c = await mount(
+        {
+          title: "Nordkai – Schutzbrille in der Schleiferei",
+          statement: aussage,
+          bodyHtml: "<p>Einzelheiten zur Werkstatt.</p>",
+          version: 2,
+          author: "u2",
+          quellautor: "u1",
+          annahme: {
+            fassung: 2,
+            person: "u2",
+            zeitpunkt: "2026-08-03T00:00:00Z",
+            kontoregel: null,
+          },
+          history: [
+            { version: 2, author: "u2", at: "2026-08-03T00:00:00Z", note: "Maschinen präzisiert" },
+          ],
+        },
+        `/wissen/ko-1?${new URLSearchParams({ stelle: aussage, fassung: "2" })}`,
+      );
+      const header = teil(c, "bib-lesen")?.firstElementChild;
+      expect(header?.tagName).toBe("HEADER");
+      expect(header?.firstElementChild).toBe(teil(c, "bib-titel"));
+      expect(header?.children[1]?.textContent).toBe(label + aussage);
+      expect(header?.children[1]?.querySelector("mark[data-bib-belegstelle]")?.textContent).toBe(
+        aussage,
+      );
+      expect(header?.children[2]?.textContent).toBe(nachweis);
+      const protokoll = teil(c, "bib-pruefprotokoll") as HTMLDetailsElement;
+      expect(protokoll.open).toBe(false);
+      expect(protokoll.contains(teil(c, "bib-annahme"))).toBe(true);
+      await klick(protokoll.querySelector("summary") as HTMLElement);
+      expect(protokoll.open).toBe(true);
+      const historie = [...protokoll.querySelectorAll("button")].find(
+        (b) => text(b) === i18n.t("ko.mehr.historie"),
+      );
+      await klick(historie as HTMLElement);
+      const verlauf = c.querySelector<HTMLDetailsElement>('[data-bib-abschnitt="historie"]');
+      expect(verlauf?.open).toBe(true);
+      expect(verlauf?.textContent).toContain("Maschinen präzisiert");
+      expect(document.activeElement).toBe(verlauf?.querySelector("summary"));
+    },
+  );
+
+  it("kennzeichnet einen offenen Stand und übernimmt keine Freigabeperson aus einer anderen Fassung", async () => {
+    await i18n.changeLanguage("de");
+    const c = await mount({
+      status: "offen",
+      version: 3,
+      annahme: { fassung: 2, person: "u2", zeitpunkt: "2026-08-03T00:00:00Z", kontoregel: null },
+    });
+    const kopf = teil(c, "bib-lesen")?.querySelector("header");
+    expect(kopf?.textContent).toContain("Aussage im Entwurf");
+    expect(kopf?.textContent).not.toContain("Gültige Aussage");
+    expect(teil(c, "quellenfokus-freigabe")?.textContent).toBe(
+      "Autor: Eva · Freigabeperson nicht belegt · Fassung 3",
+    );
   });
 
   it("W2 · ohne Fließtext trägt der Text die Aussage — sie steht nicht ein zweites Mal da", async () => {
@@ -275,6 +353,30 @@ describe("Wissensdetail · die Felder stehen benannt auf der Detailseite", () =>
     expect(vorkommen(text(teil(c, "bib-lesen")), AUSSAGE)).toBe(1);
     // Die übrigen Felder bleiben benannt.
     expect(text(teil(c, "bib-felder"))).toContain(BEDINGUNG);
+  });
+
+  it("zeigt eine reine Absatzkopie nur einmal und fokussiert die zitierte Aussage im Kopf", async () => {
+    await i18n.changeLanguage("de");
+    const c = await mount(
+      { bodyHtml: `<p>${AUSSAGE}</p>` },
+      `/wissen/ko-1?${new URLSearchParams({ stelle: AUSSAGE, fassung: "1" })}`,
+    );
+    const marke = teil(c, "bib-lesen")?.querySelector("header mark");
+    expect(marke?.textContent).toBe(AUSSAGE);
+    expect(document.activeElement).toBe(marke);
+    expect(vorkommen(text(teil(c, "bib-lesen")), AUSSAGE)).toBe(1);
+  });
+
+  it("erhält Links und Bilder, auch wenn der Fließtext dieselben Worte wie die Aussage enthält", async () => {
+    await i18n.changeLanguage("de");
+    const c = await mount({
+      bodyHtml: `<p><a href="https://beispiel.test/plan">${AUSSAGE}</a><img src="/api/objects/plan/raw" alt="Plan"/></p>`,
+    });
+    const textbereich = teil(c, "bib-text");
+    expect(textbereich?.querySelector("a")?.getAttribute("href")).toBe(
+      "https://beispiel.test/plan",
+    );
+    expect(textbereich?.querySelector("img")?.getAttribute("alt")).toBe("Plan");
   });
 
   it("W3 · leere Felder zeichnen nichts — kein erfundener Inhalt, kein leerer Block", async () => {
@@ -294,8 +396,8 @@ describe("Wissensdetail · die Felder stehen benannt auf der Detailseite", () =>
     await i18n.changeLanguage("en");
     const c = await mount();
     const f = text(teil(c, "bib-felder"));
-    expect(f).toContain(i18n.t("ko.statement"));
-    expect(i18n.t("ko.statement")).toBe("Statement");
+    expect(text(teil(c, "bib-feld-aussage")?.parentElement)).toContain("Approved statement");
+    expect(text(teil(c, "bib-feld-aussage"))).toBe(AUSSAGE);
     expect(f).toContain(i18n.t("ko.conditions"));
     expect(f).toContain(i18n.t("ko.measures"));
     expect(f).toContain(i18n.t("capture.fAsset"));

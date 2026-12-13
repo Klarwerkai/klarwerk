@@ -589,16 +589,13 @@ describe("JOB 4145 · WIKI-ORIENTIERUNG — die Gliederung steht in der Lesespal
     await mount();
   });
 
-  it("O8 · REGRESSION: Kopfspruenge, Tabelle, Bild und Bildergalerie stehen unveraendert", async () => {
+  it("O8 · ohne externe Belege bleiben Tabelle, Bild und Bildergalerie im Text erreichbar", async () => {
     box.bodyHtml = TEXT_MIT_TABELLE_UND_BILD;
     await mount();
-    // Die drei Kopfspruenge sind unberuehrt und stehen weiter VOR dem Titel.
-    const kopf = el("bib-kopf-spruenge");
-    expect(kopf.compareDocumentPosition(el("bib-titel")) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-      4,
-    );
-    expect(el("bib-sprung-quellen").tagName).toBe("BUTTON");
-    expect(el("bib-sprung-anhaenge").tagName).toBe("BUTTON");
+    expect(container.querySelector('[data-testid="bib-kopf-spruenge"]')).toBeNull();
+    expect(
+      el("bib-titel").compareDocumentPosition(el("bib-text")) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(4);
     // Tabelle und Bild aus dem `bodyHtml` stehen im Fliesstext.
     const flaeche = el("bib-text");
     const prosa = flaeche.querySelector<HTMLElement>(".prose-kw");

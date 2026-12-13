@@ -1,6 +1,6 @@
 // The dialog belongs to this Word task pane. Its only message requests navigation back.
 function wordQuellfenster(link, sprache, darfZurueck, zurueck, meldeFehler) {
-  if (!window.Office?.context?.ui?.displayDialogAsync || !darfZurueck()) return;
+  if (!window.Office?.context?.ui?.displayDialogAsync) return;
   let offen = false;
   let extern = false;
   link.addEventListener("click", (event) => {

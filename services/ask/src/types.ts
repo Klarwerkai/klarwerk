@@ -506,6 +506,21 @@ export interface AnswerRecord {
   readonly owner?: AnswerOwner;
   /** `klaraLesefassungHash` der mit dieser Antwort herausgegebenen Lesefassung; nie ihr Text. */
   readonly lesefassungHash?: string;
+  /** Word may save the checked sentence later, with conversation consent. This receipt contains no document or source text. */
+  readonly wordPruefung?: {
+    readonly satzHash: string;
+    readonly sprache: "de" | "en" | "nl";
+    readonly art: "bestaetigt" | "widersprochen" | "offen";
+    readonly stellen: readonly {
+      id: string;
+      fassung: number;
+      feld: "statement" | "body";
+      start: number;
+      laenge: number;
+      hash: string;
+      eindeutig: boolean;
+    }[];
+  };
   /** Private navigation for a genuine gap. Only identifiers, offsets and digests, no question or quotation. */
   readonly offeneFrage?: {
     frageHash: string;

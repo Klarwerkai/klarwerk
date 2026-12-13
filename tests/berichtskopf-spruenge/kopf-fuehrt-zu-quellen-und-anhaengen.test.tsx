@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // @vitest-environment jsdom
 // ================================================================================================
 // JOB 3108 · UX-03 — DER KOPF DES BERICHTS FÜHRT ZU QUELLEN UND ANHÄNGEN.
@@ -29,7 +30,7 @@
 // der Browser aus `Enter` macht — öffnet und fokussiert den Abschnitt. Dass Chromium `Enter`
 // wirklich in diese Aktivierung übersetzt, misst `kopf-sprung-in-chromium.test.ts` (B3) an der
 // gebauten Seite; hier wird es nicht behauptet.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { warteAufLesespalte } from "../support/lesespalte";
 
 const box = vi.hoisted(() => ({
   mitBestand: true,
@@ -246,7 +247,7 @@ async function mount(): Promise<void> {
     await flush();
   });
   await act(flush);
-  await act(flush);
+  await warteAufLesespalte(container);
 }
 
 function el(testId: string): HTMLElement {
@@ -321,14 +322,17 @@ describe("JOB 3108 · UX-03 — die Sprungzeile steht am Kopf und führt wirklic
     expect(abschnitt("quellen")).toBeNull();
   });
 
-  it("A1 · die Sprungzeile steht im DOM VOR der Überschrift, nicht unter dem Fließtext", async () => {
+  it("A1 · belegte Sprungziele stehen nach Titel und Aussage, vor dem langen Fließtext", async () => {
     await mount();
     const spruenge = el("bib-kopf-spruenge");
     const titel = el("bib-titel");
-    // DOCUMENT_POSITION_FOLLOWING (4): `titel` kommt NACH `spruenge`.
-    expect(spruenge.compareDocumentPosition(titel) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(4);
-    // Und die Gegenrichtung, damit der Fall nicht an einer Verschachtelung vorbeimisst.
-    expect(spruenge.contains(titel)).toBe(false);
+    expect(titel.compareDocumentPosition(spruenge) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(4);
+    expect(
+      el("bib-feld-aussage").compareDocumentPosition(spruenge) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(4);
+    expect(
+      spruenge.compareDocumentPosition(el("bib-text")) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(4);
     // Der alte Ort bleibt, wo er war — der Kopf ist ein zweiter Zugang, kein Ersatz (§8.7).
     const chips = el("bib-chips");
     expect(el("bib-text").compareDocumentPosition(chips) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
@@ -427,19 +431,15 @@ describe("JOB 3108 · UX-03 — die Sprungzeile steht am Kopf und führt wirklic
     );
   });
 
-  it("A7 · ohne Quellen und ohne Anhänge: Leerfassung IM Knopf, aktiv, und sie führt zum Leersatz", async () => {
+  it("A7 · leere Belege und Anhänge stehen nur unter „Mehr“", async () => {
     box.mitBestand = false;
     await mount();
-    const q = knopf("bib-sprung-quellen");
-    const a = knopf("bib-sprung-anhaenge");
-    expect(text(q)).toBe(i18n.t("lib.lesen.sprung.quellenLeer"));
-    expect(text(a)).toBe(i18n.t("lib.lesen.sprung.anhaengeLeer"));
-    expect(q.disabled, "der leere Knopf ist abgeschaltet statt ehrlich").toBe(false);
-    expect(a.disabled, "der leere Knopf ist abgeschaltet statt ehrlich").toBe(false);
-
-    await klick(q);
+    expect(container.querySelector('[data-testid="bib-kopf-spruenge"]')).toBeNull();
+    expect(container.querySelector('[data-testid="bib-chips"]')).toBeNull();
+    await klick(knopf("bib-mehr"));
+    await vonHand("quellen", true);
     expect(text(abschnitt("quellen") as HTMLDetailsElement)).toContain(i18n.t("ko.sourcesEmpty"));
-    await klick(a);
+    await vonHand("anhaenge", true);
     expect(text(abschnitt("anhaenge") as HTMLDetailsElement)).toContain(
       i18n.t("ko.attachmentsEmpty"),
     );

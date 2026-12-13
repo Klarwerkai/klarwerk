@@ -463,6 +463,7 @@ export function BibliothekFlaeche({
   beiWahl,
   beiLoeschung,
   nachDemInhalt,
+  leseuebersetzung,
 }: {
   /** Kennung aus `/wissen/:id` — die Fläche startet mit diesem Eintrag rechts. */
   vorgewaehlt?: string | undefined;
@@ -475,6 +476,7 @@ export function BibliothekFlaeche({
    * `/wissen/:id` „Space und Verantwortung"). Nur am vorgewählten Eintrag — die Angaben gehören zur
    * Adresse, nicht zu einem Eintrag, der danach in der Liste gewählt wird.
    */
+  leseuebersetzung?: ReactNode;
   nachDemInhalt?: ReactNode | undefined;
 }): JSX.Element {
   const { t } = useTranslation();
@@ -2874,12 +2876,8 @@ export function BibliothekFlaeche({
                   // unverändert `standQuelle`: WO er steht, hat sich geändert, DASS er genau einmal
                   // steht, nicht.
                   hinweisSchonGesagt={standQuelle !== null}
-                  // JOB 3362: dieselbe Regel eine Zeile tiefer, für die übersetzte Lesart. Auf
-                  // `/wissen/:id` — und nur dort ist `vorgewaehlt` gesetzt — steht sie seit JOB 3326
-                  // schon über dieser Fläche (`pages/KnowledgeDetail.tsx`); dann schweigt die
-                  // Lesefläche dazu und fragt sie auch nicht ein zweites Mal ab. Auf `/bibliothek`
-                  // gibt es diese Karte nicht, und die Lesefläche trägt die Übersetzung selbst.
                   lesevarianteSchonGesagt={vorgewaehlt !== undefined}
+                  leseuebersetzung={gewaehltEffektiv === vorgewaehlt ? leseuebersetzung : undefined}
                   nachDemInhalt={gewaehltEffektiv === vorgewaehlt ? nachDemInhalt : undefined}
                   onBearbeiten={setLeseBearbeitet}
                   // JOB 3104 · UX-02: die gelöschte Wahl verlässt die ADRESSE — sonst zeigte sie nach

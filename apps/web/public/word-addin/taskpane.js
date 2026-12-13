@@ -1891,6 +1891,7 @@
         askVergleichFehlt: "Die freigegebenen Firmenquellen reichen für dieses Urteil nicht aus.",
         askVergleichDokument: "Dein Satz",
         askVergleichQuelle: "Freigegebener Wortlaut",
+        askVergleichQuellfassung: "Quellfassung öffnen",
         askVergleichBeleg: "Quellengestützte Antwort",
         askVergleichZeigen: "In Word zeigen",
         askQuellenautor: "Autor: {person}",
@@ -2335,6 +2336,7 @@
         askVergleichFehlt: "The approved company sources do not establish whether this statement is correct.",
         askVergleichDokument: "Your sentence",
         askVergleichQuelle: "Approved wording",
+        askVergleichQuellfassung: "Open source version",
         askVergleichBeleg: "Source-based answer",
         askVergleichZeigen: "Show in Word",
         askQuellenautor: "Author: {person}",
@@ -2742,6 +2744,7 @@
         askVergleichFehlt: "De goedgekeurde bedrijfsbronnen geven onvoldoende houvast om deze uitspraak te beoordelen.",
         askVergleichDokument: "Jouw zin",
         askVergleichQuelle: "Goedgekeurde tekst",
+        askVergleichQuellfassung: "Bronversie openen",
         askVergleichBeleg: "Antwoord op basis van de bron",
         askVergleichZeigen: "Tonen in Word",
         askQuellenautor: "Auteur: {person}",
@@ -6999,15 +7002,27 @@
       }
     }
 
-    function askVergleichZeile(label, text, marke) {
+    function askVergleichKopf(art, sprache, korrigiert) {
+      var kopf = document.createElement("h3");
+      var symbol = document.createElement("span");
+      symbol.className = "kw-vergleich-symbol";
+      symbol.setAttribute("aria-hidden", "true");
+      symbol.textContent = art === "offen" ? "?" : art === "bestaetigt" ? "✓" : "×";
+      var titel = art === "offen" ? "askVergleichOffen" : art === "bestaetigt" ? "askVergleichJa" : "askVergleichNein";
+      kopf.append(symbol, t(korrigiert ? "askKorrekturBestaetigt" : titel, null, sprache));
+      return kopf;
+    }
+
+    function askVergleichZeile(label, text, marke, sprache, mitKontext) {
       var zeile = document.createElement("div");
       zeile.className = "kw-vergleich-zeile";
       var titel = document.createElement("dt");
-      titel.textContent = t(label);
+      titel.textContent = t(label, null, sprache);
       var wert = document.createElement("dd");
-      if (marke && !marke.nurKontext && Number.isInteger(marke.start) && Number.isInteger(marke.end) &&
+      if (marke && (mitKontext || !marke.nurKontext) && Number.isInteger(marke.start) && Number.isInteger(marke.end) &&
           marke.start >= 0 && marke.start < marke.end && marke.end <= text.length) {
         var markierung = document.createElement("mark");
+        if (marke.nurKontext) markierung.className = "kw-vergleich-kontext";
         markierung.textContent = text.slice(marke.start, marke.end);
         wert.append(text.slice(0, marke.start), markierung, text.slice(marke.end));
       } else {
@@ -7015,6 +7030,41 @@
       }
       zeile.append(titel, wert);
       return zeile;
+    }
+
+    function askGespeichertenVergleichZeigen(el, v, aktuellerLink) {
+      if (!v || !["de", "en", "nl"].includes(v.sprache) || !["offen", "bestaetigt", "widersprochen"].includes(v.art) || typeof v.dokument !== "string" ||
+          !v.dokument.trim() || !Array.isArray(v.belege) || (v.art === "offen") !== !v.belege.length ||
+          !v.belege.every(function (b) { return b && typeof b.text === "string" && b.text.trim() &&
+            typeof b.id === "string" && b.id && Number.isSafeInteger(b.fassung) && b.fassung > 0; })) return false;
+      var sprache = v.sprache;
+      var block = document.createElement("section");
+      block.className = "kw-vergleich";
+      block.dataset.urteil = v.art;
+      block.lang = sprache;
+      block.appendChild(askVergleichKopf(v.art, sprache));
+      var zeilen = document.createElement("dl");
+      var marken = { art: v.art, dokument: v.dokument, belege: v.belege };
+      if (v.belege.length === 1) askVergleichMarken(marken);
+      zeilen.appendChild(askVergleichZeile("askVergleichDokument", v.dokument, marken.dokumentMarke, sprache, true));
+      v.belege.forEach(function (b) {
+        var zeile = askVergleichZeile("askVergleichQuelle", b.text, marken.belegMarke, sprache, true);
+        zeile.classList.add("kw-vergleich-quelle");
+        var link = document.createElement("a");
+        var zitat = b.eindeutig === true && b.text.length <= 600 ? b.text : null;
+        link.href = askStelleHref({ id: b.id, zitierteFassung: b.fassung, passage: zitat });
+        link.textContent = t(zitat ? "askScopeOriginal" : "askVergleichQuellfassung", null, sprache);
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        zeile.lastElementChild.append(document.createElement("br"), link);
+        zeilen.append(zeile);
+        wordQuellfenster(link, sprache, function () { return !!aktuellerLink(link.href); }, function () {
+          aktuellerLink(link.href)?.focus();
+        }, function () { window.kwWordUi.notify(t("askQuelleExtern", null, sprache)); });
+      });
+      block.append(zeilen);
+      el.append(block);
+      return true;
     }
 
     var askKorrekturInArbeit = null;
@@ -7038,14 +7088,7 @@
       var block = istOffen ? luecke : antwort;
       block.dataset.urteil = vergleich.art;
       var bestaetigt = vergleich.art === "bestaetigt";
-      var kopf = document.createElement("h3");
-      var symbol = document.createElement("span");
-      symbol.className = "kw-vergleich-symbol";
-      symbol.setAttribute("aria-hidden", "true");
-      symbol.textContent = istOffen ? "?" : bestaetigt ? "✓" : "×";
-      var titel = istOffen ? "askVergleichOffen" : bestaetigt ? "askVergleichJa" : "askVergleichNein";
-      kopf.append(symbol, t(outcome.bestaetigteWortaenderung ? "askKorrekturBestaetigt" : titel));
-      block.appendChild(kopf);
+      block.appendChild(askVergleichKopf(vergleich.art, lang, outcome.bestaetigteWortaenderung));
       if (outcome.bestaetigteWortaenderung) block.appendChild(askKorrekturAusschnitt(outcome.bestaetigteWortaenderung));
       var zeilen = document.createElement("dl");
       var dokZeile = askVergleichZeile("askVergleichDokument", vergleich.dokument, bestaetigt ? null : vergleich.dokumentMarke);

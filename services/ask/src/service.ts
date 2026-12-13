@@ -153,6 +153,7 @@ import {
   vergleichsQuelle,
   zitierteVergleichsquellen,
 } from "./wissensstand-vergleich";
+import { wordPruefbeleg } from "./word-pruefbeleg";
 
 const HELPFUL_TRUST_STEP = 2;
 
@@ -2096,6 +2097,9 @@ export class AskService {
         ? klaraLesefassungHash(result.answer, lesefassung.sprache, lesefassung.text)
         : undefined,
       offeneFrage,
+      dokumenttext && aufrufer.kind === "user" && opts?.validatedOnly
+        ? wordPruefbeleg(dokumenttext, locale, result, prefiltered)
+        : undefined,
     );
     // REF-01: die Aussage-zu-Passagen-Bindung. Grundlage ist der VOLLSTÄNDIG AUSGELIEFERTE Text —
     // samt der Wörterbucherklärungen des Zuschnitts. Sie sind Teil der Antwort; was keine Fundstelle
@@ -2610,6 +2614,7 @@ export class AskService {
     antwortRolle: ReferenzRolle | undefined,
     lesefassungHash?: string,
     offeneFrage?: AnswerRecord["offeneFrage"],
+    wordPruefung?: AnswerRecord["wordPruefung"],
   ): Promise<string | null> {
     const repo = this.answerSnapshots;
     if (!repo) {
@@ -2766,6 +2771,7 @@ export class AskService {
         owner: aufrufer,
         ...(lesefassungHash ? { lesefassungHash } : {}),
         ...(offeneFrage ? { offeneFrage } : {}),
+        ...(wordPruefung ? { wordPruefung } : {}),
       });
       // D5 (Runde 3, Bens Befund): zwischen den beiden Schreibaufrufen liegt ein Warten. Wurde
       // inzwischen abgeschaltet, wird der Beleg nicht fortgeschrieben.

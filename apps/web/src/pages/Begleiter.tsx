@@ -23,6 +23,7 @@ import { useQuery } from "@tanstack/react-query";
 // begleiter.js`) über den Kanal des eigenen Kontos. Ein inaktives Fenster liefert keine Auswahl;
 // Fragen zur Markierung und das Einfügen laufen über dieses Word-Fenster zurück. Das Gespräch hier
 // übergibt Dokumentfragen an Word. Ohne Verbindung lässt sich die Anleitung im Fragefeld öffnen.
+import { ChevronRight } from "lucide-react";
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -1483,7 +1484,7 @@ function BegleiterInhalt(): JSX.Element {
     : !wordStandBekannt
       ? t("begleiter.kontext.laden")
       : !adapter
-        ? t("begleiter.figur.ohneWord")
+        ? t("begleiter.kontext.ohneDokument")
         : !adapter.aktiv
           ? t("begleiter.zeile.inaktiv", { host, titel })
           : auswahl
@@ -1494,6 +1495,23 @@ function BegleiterInhalt(): JSX.Element {
     : ki.ohneModell
       ? t("assistenzminimal.ki.ohneModell")
       : null;
+  const begruessungZeigen =
+    echt.laden === "bereit" &&
+    echt.nachrichten.length === 0 &&
+    !echt.gespraech?.letzterSchritt &&
+    !letzteWordFrage &&
+    !passage &&
+    !thema &&
+    !wordHilfeFuer &&
+    !einwilligungFuer &&
+    !zielFrage;
+  const leererEinstieg =
+    begruessungZeigen &&
+    !menueSeite &&
+    !menueOffen &&
+    vorgaenge.length === 0 &&
+    sichtbareAktionen.length === 0 &&
+    !sprechen.auftrag;
   const zurueck = (): void => {
     setMenueSeite(null);
     window.setTimeout(() => eingabeRef.current?.focus({ preventScroll: true }), 0);
@@ -1634,7 +1652,7 @@ function BegleiterInhalt(): JSX.Element {
       data-darstellung={dunkel ? "dunkel" : "hell"}
       data-vorfuehrung={vorfuehrung ? "an" : "aus"}
       data-einwilligung={echt.gespraech?.einwilligungAm ? "ja" : "nein"}
-      className="flex h-screen w-screen flex-col overflow-hidden rounded-card border border-hairline bg-page text-text shadow-lg"
+      className={`flex h-screen w-screen flex-col overflow-hidden rounded-card border border-hairline bg-page text-text shadow-lg ${leererEinstieg ? "after:min-h-0 after:flex-1 after:content-['']" : ""}`}
       onKeyDown={(e) => {
         if (e.key !== "Escape") {
           return;
@@ -1718,7 +1736,22 @@ function BegleiterInhalt(): JSX.Element {
             }
             setMenueSeite(seite);
           }}
-        />
+        >
+          <label className="mt-1 flex min-h-9 cursor-pointer items-center gap-2 border-t border-hairline px-2.5 pt-1.5 text-[13px] font-medium text-text">
+            <input
+              type="checkbox"
+              data-testid="begleiter-vorfuehransicht"
+              checked={vorfuehrung}
+              onChange={(event) => {
+                setzeVorfuehrung(event.target.checked);
+                setMenueOffen(false);
+                menueKnopfRef.current?.focus({ preventScroll: true });
+              }}
+              className="size-4 accent-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            />
+            {t("begleiter.vergleich.vorfuehransicht")}
+          </label>
+        </MenueListe>
       ) : null}
       {kontoId && sitzungBeantwortet && echt.kontoId === kontoId && (
         <nav
@@ -1985,106 +2018,6 @@ function BegleiterInhalt(): JSX.Element {
         </Unterseite>
       ) : (
         <>
-          {/* 2 · Kontext: eine Zeile; ein Klick zeigt Fenster, Host, Fassung, Weg, Datenweg. */}
-          <details data-testid="begleiter-kontext" className="border-b border-hairline bg-surface">
-            <summary
-              data-testid="begleiter-kontext-zeile"
-              title={t("assistenzminimal.kontext.label")}
-              className="flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-[12px] text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
-            >
-              <span className="min-w-0 flex-1 truncate">{kontextZeile}</span>
-              {kiKurz && !sichtbareAktionen.some((aktion) => aktion.vergleich) ? (
-                <span
-                  data-testid="begleiter-verfuegbarkeit"
-                  className="shrink-0 rounded-pill border border-hairline px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase text-muted"
-                >
-                  {kiKurz}
-                </span>
-              ) : null}
-            </summary>
-            <div className="space-y-2 px-3 pb-2.5">
-              {kontextFehler ? (
-                <p
-                  role="alert"
-                  data-testid="begleiter-kontext-fehler"
-                  className="rounded-btn bg-trust-crit-bg px-2.5 py-1.5 text-[11.5px] text-trust-crit-text"
-                >
-                  {t("begleiter.kontext.fehler", { grund: kontextFehler })}
-                </p>
-              ) : kontext === null ? (
-                <p className="text-[11.5px] text-muted-2">{t("begleiter.kontext.laden")}</p>
-              ) : kontext.adapter.length === 0 ? (
-                <p data-testid="begleiter-kontext-leer" className="text-[11.5px] text-muted">
-                  {t("begleiter.kontext.leer")}
-                </p>
-              ) : (
-                <ul className="space-y-1">
-                  {kontext.adapter.map((a) => {
-                    const gebunden = adapter?.instanz === a.instanz;
-                    return (
-                      <li
-                        key={a.instanz}
-                        data-testid="begleiter-fenster"
-                        data-aktiv={a.aktiv ? "ja" : "nein"}
-                        data-gebunden={gebunden ? "ja" : "nein"}
-                        className={`rounded-btn border px-2.5 py-1.5 text-[11.5px] ${
-                          gebunden ? "border-brand bg-surface" : "border-hairline bg-page"
-                        }`}
-                      >
-                        <p className="font-semibold text-ink">
-                          {a.dokument.titel || t("begleiter.kontext.ohneTitel")}
-                        </p>
-                        <p className="text-muted">
-                          {t(`begleiter.kontext.host.${a.host}`)}
-                          {a.hostFassung
-                            ? ` · ${t("begleiter.kontext.fassung", { fassung: a.hostFassung })}`
-                            : ""}
-                          {" · "}
-                          {a.aktiv ? t("begleiter.kontext.aktiv") : t("begleiter.kontext.inaktiv")}
-                        </p>
-                        {gebunden ? (
-                          <p className="text-[11px] font-semibold text-brand-text">
-                            {t("begleiter.kontext.gebunden")}
-                          </p>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setGewaehlt(a.instanz)}
-                            className={`${KNOPF} mt-1`}
-                          >
-                            {t("begleiter.kontext.binden")}
-                          </button>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-              {passageSchonGezeigt && passagenpruefung}
-              <div>
-                <p className={KLEINTITEL}>{t("assistenzminimal.kontext.datenweg")}</p>
-                <p className="text-[11.5px] leading-relaxed text-text">
-                  {t("begleiter.gespraech.hinweis")}
-                </p>
-              </div>
-            </div>
-          </details>
-
-          {passage || vergleichId || vorfuehrung ? (
-            <div className="flex justify-end border-b border-hairline bg-surface px-3">
-              <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-[13px] font-semibold text-ink">
-                <input
-                  type="checkbox"
-                  data-testid="begleiter-vorfuehransicht"
-                  checked={vorfuehrung}
-                  onChange={(event) => setzeVorfuehrung(event.target.checked)}
-                  className="size-4 accent-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-                />
-                {t("begleiter.vergleich.vorfuehransicht")}
-              </label>
-            </div>
-          ) : null}
-
           {/* 3 · Gespräch */}
           <div
             ref={gespraechsbereichRef}
@@ -2178,7 +2111,7 @@ function BegleiterInhalt(): JSX.Element {
 
             {!vorfuehrErgebnis && (
               <KlaraEchtGespraech
-                mitWordAntwort={Boolean(letzteWordFrage?.stand === "erledigt")}
+                begruessungImVerlauf={false}
                 minimal
                 kontext={bezug}
                 pfad="/begleiter"
@@ -2203,11 +2136,106 @@ function BegleiterInhalt(): JSX.Element {
             )}
           </div>
 
-          {/* 4 · Eingabe — nötige Rückfragen erscheinen genau hier, am Auftrag. */}
+          <details
+            data-testid="begleiter-kontext"
+            className={`group shrink-0 ${leererEinstieg ? "mx-2" : "border-t border-hairline bg-surface"}`}
+          >
+            <summary
+              data-testid="begleiter-kontext-zeile"
+              title={t("assistenzminimal.kontext.label")}
+              className="flex min-h-9 cursor-pointer items-center gap-1.5 px-3 py-1.5 text-[13px] text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+            >
+              <ChevronRight
+                aria-hidden="true"
+                size={14}
+                className="shrink-0 group-open:rotate-90"
+              />
+              <span className="min-w-0 flex-1 truncate">{kontextZeile}</span>
+              {kiKurz && !sichtbareAktionen.some((aktion) => aktion.vergleich) ? (
+                <span
+                  data-testid="begleiter-verfuegbarkeit"
+                  className="shrink-0 rounded-pill border border-hairline px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase text-muted"
+                >
+                  {kiKurz}
+                </span>
+              ) : null}
+            </summary>
+            <div className="max-h-[32vh] space-y-2 overflow-y-auto px-3 pb-2.5">
+              {kontextFehler ? (
+                <p
+                  role="alert"
+                  data-testid="begleiter-kontext-fehler"
+                  className="rounded-btn bg-trust-crit-bg px-2.5 py-1.5 text-[11.5px] text-trust-crit-text"
+                >
+                  {t("begleiter.kontext.fehler", { grund: kontextFehler })}
+                </p>
+              ) : kontext === null ? (
+                <p className="text-[11.5px] text-muted-2">{t("begleiter.kontext.laden")}</p>
+              ) : kontext.adapter.length === 0 ? (
+                <p data-testid="begleiter-kontext-leer" className="text-[11.5px] text-muted">
+                  {t("begleiter.passage.anleitung")}
+                </p>
+              ) : (
+                <ul className="space-y-1">
+                  {kontext.adapter.map((a) => {
+                    const gebunden = adapter?.instanz === a.instanz;
+                    return (
+                      <li
+                        key={a.instanz}
+                        data-testid="begleiter-fenster"
+                        data-aktiv={a.aktiv ? "ja" : "nein"}
+                        data-gebunden={gebunden ? "ja" : "nein"}
+                        className={`rounded-btn border px-2.5 py-1.5 text-[11.5px] ${
+                          gebunden ? "border-brand bg-surface" : "border-hairline bg-page"
+                        }`}
+                      >
+                        <p className="font-semibold text-ink">
+                          {a.dokument.titel || t("begleiter.kontext.ohneTitel")}
+                        </p>
+                        <p className="text-muted">
+                          {t(`begleiter.kontext.host.${a.host}`)}
+                          {a.hostFassung
+                            ? ` · ${t("begleiter.kontext.fassung", { fassung: a.hostFassung })}`
+                            : ""}
+                          {" · "}
+                          {a.aktiv ? t("begleiter.kontext.aktiv") : t("begleiter.kontext.inaktiv")}
+                        </p>
+                        {gebunden ? (
+                          <p className="text-[11px] font-semibold text-brand-text">
+                            {t("begleiter.kontext.gebunden")}
+                          </p>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setGewaehlt(a.instanz)}
+                            className={`${KNOPF} mt-1`}
+                          >
+                            {t("begleiter.kontext.binden")}
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {kontextBestaetigt && adapter && !adapter.aktiv && !kontextFehler ? (
+                <p className="text-[12px] text-muted">{t("begleiter.passage.anleitung")}</p>
+              ) : null}
+              {passageSchonGezeigt && passagenpruefung}
+              <div>
+                <p className={KLEINTITEL}>{t("assistenzminimal.kontext.datenweg")}</p>
+                <p className="text-[11.5px] leading-relaxed text-text">
+                  {t("begleiter.gespraech.hinweis")}
+                </p>
+              </div>
+            </div>
+          </details>
+
+          {/* Rückfragen und Dokumentbezug stehen direkt bei der Eingabe. */}
           <form
             data-testid="begleiter-eingabe-form"
             onSubmit={senden}
-            className="space-y-1.5 border-t border-hairline bg-surface px-3 py-2"
+            className={`space-y-2 pb-3 pt-1.5 ${leererEinstieg ? "px-5" : "bg-surface px-3"}`}
           >
             {wordHilfeFuer !== null ? (
               <section
@@ -2408,27 +2436,19 @@ function BegleiterInhalt(): JSX.Element {
                 {sprechen.hinweis}
               </output>
             ) : null}
-            {kontextBestaetigt && !adapter?.aktiv && wordHilfeFuer === null ? (
-              <details
-                data-testid="begleiter-word-verbinden"
-                className="rounded-btn border border-hairline bg-page px-2.5 py-2 text-[12px]"
-              >
-                <summary
-                  data-testid="begleiter-word-verbinden-knopf"
-                  className="cursor-pointer font-semibold text-brand-text focus-visible:outline-brand"
-                >
-                  {t("begleiter.passage.verbinden")}
-                </summary>
-                <p className="mt-1.5 leading-relaxed text-text">
-                  {t("begleiter.passage.anleitung")}
-                </p>
-              </details>
-            ) : null}
             {!passageSchonGezeigt && passagenpruefung}
+            <label
+              htmlFor={eingabeId}
+              data-testid={begruessungZeigen ? "klara-echt-leer" : undefined}
+              className={
+                begruessungZeigen ? "block text-xl font-semibold leading-snug text-ink" : "sr-only"
+              }
+            >
+              {begruessungZeigen
+                ? t("assistenzminimal.leer")
+                : t("assistenzminimal.eingabe.label", { name })}
+            </label>
             <div className="flex items-center gap-1.5">
-              <label htmlFor={eingabeId} className="sr-only">
-                {t("assistenzminimal.eingabe.label", { name })}
-              </label>
               <input
                 ref={eingabeRef}
                 id={eingabeId}
@@ -2442,7 +2462,7 @@ function BegleiterInhalt(): JSX.Element {
                   }
                 }}
                 placeholder={t("assistenzminimal.eingabe.platzhalter")}
-                className="h-9 min-w-0 flex-1 rounded-btn border border-hairline bg-page px-2 text-[12.5px] text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+                className={`h-9 min-w-0 flex-1 rounded-btn border border-hairline px-2 text-[12.5px] text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${leererEinstieg ? "bg-surface" : "bg-page"}`}
               />
               {sprechen.moeglich ? (
                 <button

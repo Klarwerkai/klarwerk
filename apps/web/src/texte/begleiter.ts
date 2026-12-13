@@ -40,6 +40,7 @@ export default {
     "begleiter.figur.zustand.hoert": "hört zu",
     "begleiter.figur.zustand.spricht": "liest vor",
     "begleiter.figur.ohneWord": "kein Word-Fenster verbunden",
+    "begleiter.kontext.ohneDokument": "Ohne Dokument",
     "begleiter.schliessen": "Gespräch schließen",
     "begleiter.kontext.titel": "Word-Kontext",
     "begleiter.kontext.laden": "Word-Kontext wird gelesen …",
@@ -211,7 +212,7 @@ export default {
     "begleiter.funktionen.einfuegen":
       "Eine Antwort hinter der Markierung in Word einfügen – nur, solange die Markierung unverändert ist.",
     "begleiter.hilfe.grundansicht":
-      "Oben Figur, Name, Menü und Einklappen; darunter das verbundene Word-Fenster in einer Zeile. Ein Klick darauf zeigt alle Fenster, Fassungen und den Verbindungsweg.",
+      "Stelle deine Frage im Fragefeld. Die Zeile darüber zeigt die Verbindung zu Word. Öffne sie für Dokumentdetails oder Hilfe beim Verbinden. Die Vorführansicht findest du im Menü.",
     "begleiter.hilfe.word":
       "Markierst du in Word etwas, erscheint es hier mit „Erklären“ und „Verbessern“. Weitere Möglichkeiten stehen darunter.",
   },
@@ -243,6 +244,7 @@ export default {
     "begleiter.figur.zustand.hoert": "listening",
     "begleiter.figur.zustand.spricht": "reading aloud",
     "begleiter.figur.ohneWord": "no Word window connected",
+    "begleiter.kontext.ohneDokument": "Without a document",
     "begleiter.schliessen": "Close conversation",
     "begleiter.kontext.titel": "Word context",
     "begleiter.kontext.laden": "Reading Word context …",
@@ -400,7 +402,7 @@ export default {
     "begleiter.funktionen.einfuegen":
       "Insert an answer after the selection in Word – only while the selection is unchanged.",
     "begleiter.hilfe.grundansicht":
-      "At the top: figure, name, menu and Collapse; below, the connected Word window in one line. Clicking it shows all windows, versions and how to connect.",
+      "Type your question in the question field. The line above it shows the Word connection. Open it for document details or help connecting. Presentation view is in the menu.",
     "begleiter.hilfe.word":
       "When you select something in Word, it appears here with “Explain” and “Improve”. More options are below it.",
   },
@@ -433,6 +435,7 @@ export default {
     "begleiter.figur.zustand.hoert": "luistert",
     "begleiter.figur.zustand.spricht": "leest voor",
     "begleiter.figur.ohneWord": "geen Word-venster verbonden",
+    "begleiter.kontext.ohneDokument": "Zonder document",
     "begleiter.schliessen": "Gesprek sluiten",
     "begleiter.kontext.titel": "Word-context",
     "begleiter.kontext.laden": "Word-context wordt gelezen …",
@@ -593,7 +596,7 @@ export default {
     "begleiter.funktionen.einfuegen":
       "Een antwoord achter de markering in Word invoegen – alleen zolang de markering ongewijzigd is.",
     "begleiter.hilfe.grundansicht":
-      "Bovenaan figuur, naam, menu en Inklappen; daaronder het verbonden Word-venster op één regel. Een klik daarop toont alle vensters, versies en de verbindingsweg.",
+      "Stel je vraag in het vraagveld. De regel erboven toont de verbinding met Word. Open die voor documentgegevens of hulp bij het verbinden. De presentatieweergave staat in het menu.",
     "begleiter.hilfe.word":
       "Markeer je iets in Word, dan verschijnt het hier met „Uitleggen” en „Verbeteren”. Meer mogelijkheden staan eronder.",
   },

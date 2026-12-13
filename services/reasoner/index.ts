@@ -80,6 +80,7 @@ export {
   parseExtractResponse,
   excerptFoundInDocument,
   findExcerptInDocument,
+  excerptRangesInDocument,
   MAX_EXTRACT_POINTS,
   MAX_EXCERPT_LENGTH,
   MAX_EXTRACT_DOCUMENT_LENGTH,

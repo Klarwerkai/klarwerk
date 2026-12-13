@@ -585,19 +585,24 @@ describe("Direktvergleich in der Klara-App", () => {
     await vorrichtung();
     await montiere();
     await gespraechOffen();
-    for (const [sprache, verbindung, schalter] of [
-      ["de", "Word verbinden", "Klara-App verbinden"],
-      ["en", "Connect Word", "Connect Klara app"],
-      ["nl", "Word verbinden", "Klara-app verbinden"],
+    for (const [sprache, verbindung, gruss, schalter] of [
+      ["de", "Ohne Dokument", "Wie kann ich helfen?", "Klara-App verbinden"],
+      ["en", "Without a document", "How can I help?", "Connect Klara app"],
+      ["nl", "Zonder document", "Hoe kan ik helpen?", "Klara-app verbinden"],
     ]) {
       await befehlDerApp("einstellungen-oeffnen");
       await klick(q(document, `sprach-schalter-${sprache}`));
       await taste(q(document, "begleiter-gespraech") as HTMLElement, "Escape");
-      await bis(
-        () => q(document, "begleiter-word-verbinden-knopf")?.textContent === verbindung,
-        160,
-      );
-      expect(q(document, "begleiter-word-verbinden")?.textContent).toContain(schalter);
+      await bis(() => q(document, "begleiter-kontext-zeile")?.textContent === verbindung, 160);
+      const feld = q<HTMLInputElement>(document, "begleiter-eingabe");
+      expect(feld?.labels?.[0]?.textContent).toBe(gruss);
+      const kontext = q<HTMLDetailsElement>(document, "begleiter-kontext");
+      expect(kontext?.nextElementSibling).toBe(feld?.closest("form"));
+      expect(kontext?.open).toBe(false);
+      await klick(q(document, "begleiter-kontext-zeile"));
+      expect(kontext?.open).toBe(true);
+      expect(q(document, "begleiter-kontext-leer")?.textContent).toContain(schalter);
+      await klick(q(document, "begleiter-kontext-zeile"));
       expect(nachrichten("sprache").at(-1)).toMatchObject({ sprache });
       expect(q(document, "begleiter-passage-pruefen")).toBeNull();
     }
@@ -745,8 +750,7 @@ describe("Direktvergleich in der Klara-App", () => {
     expect(bereich.querySelector('[data-stand="fehler"]')).not.toBeNull();
     const feld = q<HTMLInputElement>(flaeche, "begleiter-eingabe") as HTMLInputElement;
     await tippe(feld, "Meine nächste Frage");
-    const schalter = q<HTMLInputElement>(flaeche, "begleiter-vorfuehransicht") as HTMLInputElement;
-    await klick(schalter);
+    await klick(await vorfuehrschalterImMenue());
     expect(bereich.dataset.ansicht).toBe("pruefergebnis");
     expect(q(bereich, "begleiter-aktionen")?.children).toHaveLength(1);
     expect(q(bereich, "begleiter-direktvergleich")?.textContent).toContain(MARKIERUNG);
@@ -813,7 +817,7 @@ describe("Direktvergleich in der Klara-App", () => {
     await klick(schalter());
     expect(satzanzahl()).toBe(2);
     await klick(schalter());
-    await klick(q(document, "begleiter-vorfuehransicht"));
+    await klick(await vorfuehrschalterImMenue());
     expect(karte()?.querySelector("h3")?.textContent).toContain(
       "Wortgleich mit der freigegebenen Quelle",
     );
@@ -822,7 +826,10 @@ describe("Direktvergleich in der Klara-App", () => {
     expect(schalter()?.getAttribute("aria-controls")).toBe(karte()?.querySelector("dl")?.id);
     expect(schalter()?.textContent).toBe("Beide Fassungen anzeigen");
     expect(karte()?.querySelector("a")?.textContent).toBe(quelle.titel);
-    expect(karte()?.textContent).toContain("Version 1 · Freigegeben von admin");
+    const quellverweis = karte()?.querySelector("a")?.parentElement;
+    expect(quellverweis?.textContent).toContain("Version 1");
+    expect(quellverweis?.textContent).toContain("Autor: admin");
+    expect(quellverweis?.textContent).toContain("Freigegeben von admin");
     await klick(schalter());
     expect(satzanzahl()).toBe(2);
     expect(schalter()?.getAttribute("aria-expanded")).toBe("true");
@@ -950,23 +957,24 @@ describe("Direktvergleich in der Klara-App", () => {
     expect(wortpaar.lastElementChild?.lastChild?.textContent).toBe("not");
     expect(wortpaar.textContent).not.toContain("must provide");
     const g = q(document, "begleiter-gespraech") as HTMLElement;
-    const schalter = q<HTMLInputElement>(g, "begleiter-vorfuehransicht") as HTMLInputElement;
+    await tippe(feld, "My unsent question");
+    expect(q(g, "begleiter-vorfuehransicht")).toBeNull();
+    const schalter = await vorfuehrschalterImMenue();
     expect(schalter.labels?.[0]?.textContent).toContain("Presentation view");
     expect(schalter.checked).toBe(false);
     const anzahlVorUmschalten = draht.aufrufe.filter((a) => a.url.endsWith("/aktionen")).length;
-    await tippe(feld, "My unsent question");
     await klick(schalter);
     expect(g.dataset.vorfuehrung).toBe("an");
-    expect(schalter.checked).toBe(true);
+    expect(q(g, "klara-menue")).toBeNull();
+    expect(document.activeElement).toBe(q(g, "begleiter-menue-knopf"));
     expect(feld.value).toBe("My unsent question");
-    await taste(schalter, "Escape");
+    await taste(g, "Escape");
     expect(g.dataset.vorfuehrung).toBe("aus");
-    expect(schalter.checked).toBe(false);
     expect(q(document, "begleiter-gespraech")).toBe(g);
     expect(draht.aufrufe.filter((a) => a.url.endsWith("/aktionen"))).toHaveLength(
       anzahlVorUmschalten,
     );
-    await klick(schalter);
+    await klick(await vorfuehrschalterImMenue());
     expect(Array.from(widerspruch.querySelectorAll("mark"), (m) => m.textContent)).toEqual(["not"]);
     await bis(() => widerspruch.textContent?.includes("Approved by admin") === true);
     const quelllink = widerspruch.querySelector("a");
@@ -1032,7 +1040,8 @@ describe("Direktvergleich in der Klara-App", () => {
     await gespraechOffen();
     await bis(() => Boolean(q(document, "begleiter-fenster")), 160);
     expect(q(document, "begleiter-direktvergleich")).toBeNull();
-    expect(q<HTMLInputElement>(document, "begleiter-vorfuehransicht")?.checked).toBe(true);
+    expect((await vorfuehrschalterImMenue()).checked).toBe(true);
+    await klick(q(document, "begleiter-menue-knopf"));
     const neuFeld = q<HTMLInputElement>(document, "begleiter-eingabe") as HTMLInputElement;
     for (const [index, art] of (["bestaetigt", "offen"] as const).entries()) {
       await tippe(neuFeld, "Is this correct?");
@@ -1109,6 +1118,14 @@ function sichtbareBedienelemente(wurzel: Element): string[] {
     .map((el) => el.dataset.testid ?? el.tagName.toLowerCase());
 }
 
+async function vorfuehrschalterImMenue(): Promise<HTMLInputElement> {
+  await klick(q(document, "begleiter-menue-knopf"));
+  const menue = q(document, "klara-menue");
+  const schalter = menue && q<HTMLInputElement>(menue, "begleiter-vorfuehransicht");
+  if (!schalter) throw new Error("Vorführansicht im geöffneten Menü fehlt.");
+  return schalter;
+}
+
 async function gespraechOffen(): Promise<HTMLElement> {
   await klick(figur());
   await bis(() => Boolean(q(document, "begleiter-gespraech")));
@@ -1142,7 +1159,7 @@ describe("S5 · UI-MIN-01/11 — Gespräch der Begleitapp: vier Bereiche, Rest i
     const g = await gespraechOffen();
     expect(g.dataset.oberflaeche).toBe("minimal");
     expect(q<HTMLDetailsElement>(g, "begleiter-kontext")?.open).toBe(false);
-    expect(q(g, "begleiter-kontext-zeile")?.textContent).toContain("kein Word-Fenster verbunden");
+    expect(q(g, "begleiter-kontext-zeile")?.textContent).toBe("Ohne Dokument");
     expect(q(g, "klara-echt-leer")?.textContent).toBe("Wie kann ich helfen?");
     for (const id of [
       "begleiter-version",
@@ -1167,7 +1184,6 @@ describe("S5 · UI-MIN-01/11 — Gespräch der Begleitapp: vier Bereiche, Rest i
       "begleiter-nav-notizen",
       "begleiter-nav-kalender",
       "begleiter-kontext-zeile",
-      "begleiter-word-verbinden-knopf",
       "begleiter-eingabe",
       "begleiter-senden",
     ]);

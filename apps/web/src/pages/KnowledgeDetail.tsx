@@ -6,7 +6,6 @@ import { useKo } from "../api/hooks";
 import { useRole } from "../app/RoleContext";
 import { AufgegangenHinweis } from "../components/AufgegangenHinweis";
 import { ChatGespraechKnopf } from "../components/ChatGespraechKnopf";
-import { GespeicherteFassung } from "../components/GespeicherteFassung";
 import { HelpTip } from "../components/HelpTip";
 import { LesevarianteHinweis } from "../components/LesevarianteHinweis";
 import { SanitizedHtml } from "../components/SanitizedHtml";
@@ -48,20 +47,8 @@ import { useGelesenerStand } from "../lib/useGelesenerStand";
 // vom Seitenaufbau zum Adress-Adapter geworden.
 //
 // ==================================================================================================
-// JOB 3326 · LESEVARIANTE — DIE ÜBERSETZTE LESEANSICHT STEHT VOR DER FLÄCHE.
-// ==================================================================================================
-//
-// Steht die Oberfläche auf einer anderen Sprache als das Original UND liegt für dieses Objekt eine
-// Leseübersetzung vor, führt diese Seite die übersetzte Leseansicht (Titel, Kernaussage, Inhalt) mit
-// dem sichtbaren Hinweis „Übersetzung · Original: Englisch" und dem Umschalter „Original anzeigen".
-// Die Fläche darunter bleibt WÖRTLICH unverändert: dieselbe Kennung, dieselbe Quelle, derselbe
-// Prüfstatus, dieselbe Freigabe, derselbe Originaltext. Das ist die Zusage dieses Jobs — die
-// Übersetzung ist eine zweite LESART, nie eine zweite Wahrheit.
-//
-// WARUM DIE ÜBERSETZUNG NICHT IN DIE FLÄCHE HINEINGESCHRIEBEN WIRD: `components/bibliothek/*`
-// gehört nicht zu den Zielpfaden dieses Auftrags. Die übersetzte Lesart steht deshalb VOR ihr,
-// ausdrücklich benannt, statt still in fremden Dateien den Titel auszutauschen. Was daraus folgt
-// (die Bibliotheks-LISTE zeigt weiter den Originaltitel), steht in der Rückgabe unter ABWEICHUNGEN.
+// Die Detailroute reicht eine verfügbare Leseübersetzung an die Lesespalte. Ihr Original
+// und der Nachweis der gelesenen Fassung bleiben auch beim Sprachwechsel zuerst sichtbar.
 export function KnowledgeDetail(): JSX.Element {
   const { id = "" } = useParams();
   const [params] = useSearchParams();
@@ -220,38 +207,6 @@ function Wissenseintrag(): JSX.Element {
           Übersetzung, sondern sagt, WANN eine dasteht. Kein Sichtfeld-Element: `HelpTip` rendert
           nichts. */}
       <HelpTip title={t("seitenhilfe.wissen.title")} body={t("seitenhilfe.wissen.body")} />
-      {variante ? (
-        <Card className="mb-3" data-testid="lesevariante-leseansicht">
-          <LesevarianteHinweis
-            variante={variante}
-            zeigtOriginal={zeigtOriginal}
-            onUmschalten={() => setZeigtOriginal((v) => !v)}
-            onWiderspruch={(begruendung) =>
-              endpoints.lesevarianten.widerspruchKo(id, variante.lang, begruendung)
-            }
-          />
-          {zeigtOriginal ? (
-            <p className="mt-2 text-[12.5px] text-muted">{t("lesevariante.originalUnten")}</p>
-          ) : (
-            <div className="mt-2">
-              <SectionLabel>{t("lesevariante.leseansicht")}</SectionLabel>
-              <h2 data-testid="lesevariante-titel" className="text-[17px] font-semibold text-text">
-                {variante.title}
-              </h2>
-              <p className="mt-1 text-[13px] text-muted">{variante.statement}</p>
-              <SanitizedHtml
-                html={variante.bodyHtml}
-                className="prose-kw mt-2 text-[13px] text-muted"
-              />
-            </div>
-          )}
-        </Card>
-      ) : null}
-      {lage.zustand === "fehlt" ? (
-        <p data-testid="lesevariante-fehler" className="mb-3 text-[12.5px] text-trust-warn-text">
-          {t("lesevariante.abrufFehler")}
-        </p>
-      ) : null}
       {/* Arbeitswege am selben Artikel: der Rückweg (aus Fragen oder Klara) nennt die Fassung, aus
           der er kam. Hat sich der Beitrag seitdem geändert, steht das hier — ausserhalb der Fläche,
           die keinen Erklärtext trägt, und nur dann; bei gleicher Fassung bleibt die Seite still.
@@ -272,9 +227,10 @@ function Wissenseintrag(): JSX.Element {
         </p>
       ) : null}
       {/* AW03-K02: aus einem Absatz geöffnet — die tatsächlich verwendete, gespeicherte Fassung
-          steht lesbar VOR dem heutigen Stand (`components/GespeicherteFassung.tsx`). */}
+          steht mit ihrem eigenen Freigabebeleg vor dem heutigen Stand. */}
       {gespeichert ? (
-        <GespeicherteFassung
+        <ZitierteQuellansicht
+          zitat=""
           koId={id}
           fassung={gespeichert.fassung}
           ankerId={gespeichert.ankerId}
@@ -284,6 +240,48 @@ function Wissenseintrag(): JSX.Element {
       <AufgegangenHinweis koId={id} />
       <BibliothekFlaeche
         vorgewaehlt={id}
+        leseuebersetzung={
+          <>
+            {variante ? (
+              <Card className="mb-3" data-testid="lesevariante-leseansicht">
+                <LesevarianteHinweis
+                  variante={variante}
+                  zeigtOriginal={zeigtOriginal}
+                  onUmschalten={() => setZeigtOriginal((v) => !v)}
+                  onWiderspruch={(begruendung) =>
+                    endpoints.lesevarianten.widerspruchKo(id, variante.lang, begruendung)
+                  }
+                />
+                {zeigtOriginal ? (
+                  <p className="mt-2 text-[12.5px] text-muted">{t("lesevariante.originalUnten")}</p>
+                ) : (
+                  <div className="mt-2">
+                    <SectionLabel>{t("lesevariante.leseansicht")}</SectionLabel>
+                    <h2
+                      data-testid="lesevariante-titel"
+                      className="text-[17px] font-semibold text-text"
+                    >
+                      {variante.title}
+                    </h2>
+                    <p className="mt-1 text-[13px] text-muted">{variante.statement}</p>
+                    <SanitizedHtml
+                      html={variante.bodyHtml}
+                      className="prose-kw mt-2 text-[13px] text-muted"
+                    />
+                  </div>
+                )}
+              </Card>
+            ) : null}
+            {lage.zustand === "fehlt" ? (
+              <p
+                data-testid="lesevariante-fehler"
+                className="mb-3 text-[12.5px] text-trust-warn-text"
+              >
+                {t("lesevariante.abrufFehler")}
+              </p>
+            ) : null}
+          </>
+        }
         beiWahl={beiWahl}
         beiLoeschung={beiLoeschung}
         // produkt:20261007:spaces: führender Space, Spacezuständigkeit und Artikelverantwortung

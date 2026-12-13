@@ -98,6 +98,7 @@
         .join(" · ");
     },
     sourceHref: (id) => koDetailUrl(window.location.origin, id),
+    renderSavedComparison: askGespeichertenVergleichZeigen,
     renderOpenQuestion: (parent, message, language) =>
       askOffeneFrageZeigen(parent, message.themenquelle, message.lueckeId, language),
     request: (path, method, body) =>

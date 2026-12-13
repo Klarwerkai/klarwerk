@@ -30,6 +30,7 @@
       saved: "Auf diesem Konto gespeichert",
       unsaved: "Nicht gespeichert",
       consent: "Gespräch auf diesem Konto speichern",
+      comparisonStorage: "Bei Satzvergleichen wird auch der geprüfte Dokumenttext gespeichert.",
       revoke: "Gesprächsspeicherung widerrufen",
       consentInfo:
         "Fragen, Antworten und Quellen werden erst nach deiner Zustimmung persönlich gespeichert. Die Freigabe für externe KI im Dokument bleibt davon getrennt.",
@@ -47,6 +48,7 @@
       noArticles: "Keine passenden Artikel in deiner Bibliothek.",
       sourceAuthorUnknown: "Autor nicht belegt",
       note: "Als Notiz sichern",
+      answerActions: "Weitere Aktionen",
       stop: "Stopp",
       stopped: "Gestoppt. Bereits ausgeführte Schritte werden dadurch nicht zurückgenommen.",
       working: "Frage wird bearbeitet",
@@ -146,6 +148,7 @@
       saved: "Saved to this account",
       unsaved: "Not saved",
       consent: "Save conversation to this account",
+      comparisonStorage: "Saved sentence comparisons include the document text you checked.",
       revoke: "Revoke conversation storage",
       consentInfo:
         "Questions, answers and sources are saved personally only with your consent. Permission to use external AI with this document remains separate.",
@@ -163,6 +166,7 @@
       noArticles: "No articles in your library match this search.",
       sourceAuthorUnknown: "Author not recorded",
       note: "Save as note",
+      answerActions: "More actions",
       stop: "Stop",
       working: "Processing question",
       stopped: "Stopped. Steps already performed are not undone.",
@@ -262,6 +266,8 @@
       saved: "Op dit account opgeslagen",
       unsaved: "Niet opgeslagen",
       consent: "Gesprek op dit account opslaan",
+      comparisonStorage:
+        "Bij zinsvergelijkingen wordt ook de gecontroleerde documenttekst opgeslagen.",
       revoke: "Toestemming voor gespreksopslag intrekken",
       consentInfo:
         "Vragen, antwoorden en bronnen worden alleen met jouw toestemming persoonlijk opgeslagen. Toestemming voor externe AI met dit document blijft apart.",
@@ -279,6 +285,7 @@
       noArticles: "Geen passende artikelen in je bibliotheek.",
       sourceAuthorUnknown: "Auteur niet vastgelegd",
       note: "Als notitie opslaan",
+      answerActions: "Meer acties",
       stop: "Stop",
       stopped: "Gestopt. Reeds uitgevoerde stappen worden hiermee niet teruggedraaid.",
       working: "Vraag verwerken",
@@ -715,8 +722,11 @@
     }
     function renderMessages(parent, messages) {
       parent.replaceChildren();
+      const owner = generation;
+      const conversationId = conversation?.id;
       for (const message of messages) {
         const article = node("article", `mini-message mini-${message.von}`);
+        article.dataset.messageId = message.id;
         article.append(
           node("strong", "", message.von === "du" ? t("you") : profile?.name || t("name")),
         );
@@ -726,6 +736,29 @@
           !message.quellen?.length &&
           message.grund === "keine_belegte_antwort";
         const unavailable = message.grund === "inhalt_nicht_verfuegbar";
+        const comparison =
+          !unavailable &&
+          message.von === "klara" &&
+          message.satzvergleich &&
+          (open
+            ? message.satzvergleich.art === "offen"
+            : (message.modus === "ki" || message.modus === "ohne_ki") &&
+              message.satzvergleich.art !== "offen") &&
+          config.renderSavedComparison?.(article, message.satzvergleich, (href) => {
+            if (
+              owner !== generation ||
+              conversation?.id !== conversationId ||
+              page !== (parent === feed ? "home" : "history")
+            )
+              return null;
+            const current = Array.from(parent.children).find(
+              (row) => row.dataset.messageId === message.id,
+            );
+            return (
+              current &&
+              Array.from(current.querySelectorAll(".kw-vergleich a")).find((a) => a.href === href)
+            );
+          });
         if (open) {
           const scope = node("div", "mini-scope");
           scope.lang = language;
@@ -733,7 +766,7 @@
             scope.append(node("p", "mini-message-text", TEXT[language].noEvidence));
           config.renderOpenQuestion?.(scope, message, language);
           article.append(scope);
-        } else {
+        } else if (!comparison) {
           article.append(
             node(
               "p",
@@ -770,7 +803,14 @@
           article.append(details);
         }
         if (message.von === "klara" && !open && !unavailable) {
-          article.append(
+          const actions = config.renderSavedComparison
+            ? node("details", "mini-answer-actions")
+            : article;
+          if (actions !== article) {
+            actions.append(node("summary", "", t("answerActions")));
+            article.append(actions);
+          }
+          actions.append(
             button(
               "note",
               () =>
@@ -850,7 +890,10 @@
       return conversation;
     }
     function renderData() {
-      data.replaceChildren(node("h2", "", t("memory")), node("p", "mini-meta", t("consentInfo")));
+      const info = config.renderSavedComparison
+        ? `${t("consentInfo")} ${t("comparisonStorage")}`
+        : t("consentInfo");
+      data.replaceChildren(node("h2", "", t("memory")), node("p", "mini-meta", info));
       data.append(
         button(conversation?.einwilligungAm ? "revoke" : "consent", () =>
           guarded(async (stamp) => {
@@ -1152,6 +1195,12 @@
               objektbezug: snapshot.reference,
               antwortId: result.answerId,
               quellen: open ? [] : result.sources || [],
+              ...(result.direktvergleich &&
+              !result.abgeschnitten &&
+              result.lage !== "belegt_mit_konflikt" &&
+              !result.konflikte?.length
+                ? { wordPruefsatz: result.direktvergleich.dokument }
+                : {}),
               ...(open ? { lesesprache: snapshot.language } : {}),
               ...(open && result.lueckeId ? { lueckeId: result.lueckeId } : {}),
             });

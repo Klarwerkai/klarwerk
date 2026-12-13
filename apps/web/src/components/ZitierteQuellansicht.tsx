@@ -94,31 +94,33 @@ export function ZitierteQuellansicht({
         fassung={fassung}
         ankerId={ankerId}
         zitat={zitat}
+        quellautor={beleg.data.autor}
         freigabeperson={
           beleg.data.freigegebenVonName ??
           (beleg.data.freigegebenVon ? name(beleg.data.freigegebenVon) : null)
         }
         freigabezeit={freigabezeit}
       />
-      {oeffneAktuellenEintrag ? (
-        <button
-          type="button"
-          data-testid="quellenfokus-aktuell"
-          className={linkKlasse}
-          onClick={oeffneAktuellenEintrag}
-        >
-          {aktuellerEintrag}
-        </button>
-      ) : (
-        <Link
-          to={`/wissen/${encodeURIComponent(koId)}${notizbezug ? `?${notizbezug.anQuelle}` : ""}`}
-          state={ausWordDialog ? { wordQuellobjekt: koId } : undefined}
-          data-testid="quellenfokus-aktuell"
-          className={linkKlasse}
-        >
-          {aktuellerEintrag}
-        </Link>
-      )}
+      {zitat &&
+        (oeffneAktuellenEintrag ? (
+          <button
+            type="button"
+            data-testid="quellenfokus-aktuell"
+            className={linkKlasse}
+            onClick={oeffneAktuellenEintrag}
+          >
+            {aktuellerEintrag}
+          </button>
+        ) : (
+          <Link
+            to={`/wissen/${encodeURIComponent(koId)}${notizbezug ? `?${notizbezug.anQuelle}` : ""}`}
+            state={ausWordDialog ? { wordQuellobjekt: koId } : undefined}
+            data-testid="quellenfokus-aktuell"
+            className={linkKlasse}
+          >
+            {aktuellerEintrag}
+          </Link>
+        ))}
     </section>
   );
 }

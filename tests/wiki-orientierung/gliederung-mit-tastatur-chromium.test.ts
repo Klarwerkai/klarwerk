@@ -237,11 +237,9 @@ describe("JOB 4145 R2 · die Gliederung in Chromium: echte Tastatur, echte Pixel
     expect(fehler).toBeNull();
     await frisch();
     const s = (stand as H4Stand).seite;
-    // Startpunkt ist der letzte Kopfsprung. Ab hier wird NUR getippt — keine `click()`, kein `focus()`
+    // Startpunkt ist der Fragen-Knopf im Artikelkopf. Ab hier wird NUR getippt — keine `click()`, kein `focus()`
     // auf das Ziel, kein `scrollIntoView` von Hand.
-    await s.evaluate(
-      fn(`() => document.querySelector('[data-testid="bib-sprung-anhaenge"]').focus()`),
-    );
+    await s.evaluate(fn(`() => document.querySelector('[data-testid="bib-fragen"]').focus()`));
     let schritte = 0;
     let erreicht = false;
     for (let i = 0; i < 12 && !erreicht; i++) {
@@ -333,9 +331,7 @@ describe("JOB 4145 R2 · die Gliederung in Chromium: echte Tastatur, echte Pixel
     expect((nachWechsel.dritteLage as Lage).top).toBeGreaterThan(nachWechsel.fenster);
 
     // JETZT NUR TASTATUR. In Runde 3 tat der Knopf hier NICHTS.
-    await s.evaluate(
-      fn(`() => document.querySelector('[data-testid="bib-sprung-anhaenge"]').focus()`),
-    );
+    await s.evaluate(fn(`() => document.querySelector('[data-testid="bib-fragen"]').focus()`));
     let schritte = 0;
     let erreicht = false;
     for (let i = 0; i < 12 && !erreicht; i++) {

@@ -85,10 +85,12 @@ export function MenueListe({
   id,
   ersterRef,
   onWahl,
+  children,
 }: {
   id: string;
   ersterRef: RefObject<HTMLButtonElement>;
   onWahl: (seite: MenueSeite) => void;
+  children?: ReactNode;
 }): JSX.Element {
   const { t } = useAssistenzT();
   return (
@@ -96,7 +98,7 @@ export function MenueListe({
       id={id}
       data-testid="klara-menue"
       aria-label={t("assistenzminimal.menue.label")}
-      className="border-b border-hairline bg-page px-2 py-1.5"
+      className="max-h-[45vh] shrink-0 overflow-y-auto border-b border-hairline bg-page px-2 py-1.5"
     >
       <ul className="grid gap-0.5">
         {MENUE_EINTRAEGE.map((seite, i) => (
@@ -113,6 +115,7 @@ export function MenueListe({
           </li>
         ))}
       </ul>
+      {children}
     </nav>
   );
 }

@@ -62,7 +62,7 @@ vi.mock("../../apps/web/src/api/endpoints", () => {
 });
 
 import i18n from "../../apps/web/src/i18n";
-import { LANGER_TEXT, el, knopf, mount, suche, text, unmount } from "./lesen-harness";
+import { LANGER_TEXT, el, mount, suche, text, unmount } from "./lesen-harness";
 
 /** Ein Bild im Body: eine `figure` ist KEINE Datei-Referenz (Auftrag §8.6 d). */
 const BILD_IM_BODY =
@@ -79,20 +79,8 @@ describe("JOB 3474 · ohne Datei-Referenz schweigt der Kopf über Dateien", () =
     await i18n.changeLanguage("de");
     await mount(LANGER_TEXT);
     expect(suche('[data-testid="bib-sprung-originaldatei"]')).toBeNull();
-    const kopf = text(el("bib-kopf-spruenge"));
-    expect(kopf, "der Kopf spricht über eine Originaldatei, die es nicht gibt").not.toContain(
-      "Originaldatei",
-    );
-    // Kalibrierung: der Kopf steht wirklich — die beiden alten Knöpfe sind da.
-    expect(kopf).toContain(i18n.t("lib.lesen.sprung.quellenLeer"));
-  });
-
-  it("F-N2 · ohne Datei bleibt die alte, engere Leerfassung des Anhangknopfs unverändert", async () => {
-    await i18n.changeLanguage("de");
-    await mount(LANGER_TEXT);
-    // Lieferung 4, Variante A: der Anhangknopf wird NUR dort qualifiziert, wo eine Datei im Text
-    // hängt. Ohne Datei ist „Anhänge · keine" wahr und bleibt stehen.
-    expect(text(knopf("bib-sprung-anhaenge"))).toBe(i18n.t("lib.lesen.sprung.anhaengeLeer"));
+    expect(suche('[data-testid="bib-kopf-spruenge"]')).toBeNull();
+    expect(text(el("bib-text")).length).toBeGreaterThan(2000);
   });
 
   it("F-N3 · Bilder im Body sind keine Originaldateien", async () => {
@@ -109,7 +97,7 @@ describe("JOB 3474 · ohne Datei-Referenz schweigt der Kopf über Dateien", () =
       `${LANGER_TEXT}<div class="attachment"><a href="https://fremd.example/x">Fremd.docx</a></div>`,
     );
     expect(suche('[data-testid="bib-sprung-originaldatei"]')).toBeNull();
-    expect(text(el("bib-kopf-spruenge"))).not.toContain("Fremd.docx");
+    expect(suche('[data-testid="bib-kopf-spruenge"]')).toBeNull();
   });
 
   // ================================================================================================
@@ -139,12 +127,6 @@ describe("JOB 3474 · ohne Datei-Referenz schweigt der Kopf über Dateien", () =
     );
     // Und der Kopf schweigt: kein Knopf, kein Dateiname, keine erfundene Object-Kennung.
     expect(suche('[data-testid="bib-sprung-originaldatei"]')).toBeNull();
-    const kopf = text(el("bib-kopf-spruenge"));
-    expect(kopf, "der Kopf behauptet eine Datei aus einem Attributtext").not.toContain(
-      "Fremd.docx",
-    );
-    expect(kopf).not.toContain("Originaldatei");
-    // Die alte, unqualifizierte Leerfassung gilt hier weiter — es hängt ja wirklich keine Datei.
-    expect(text(knopf("bib-sprung-anhaenge"))).toBe(i18n.t("lib.lesen.sprung.anhaengeLeer"));
+    expect(suche('[data-testid="bib-kopf-spruenge"]')).toBeNull();
   });
 });

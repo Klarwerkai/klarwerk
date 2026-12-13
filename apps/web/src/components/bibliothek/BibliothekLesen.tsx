@@ -41,7 +41,12 @@ import {
   fehlendePflichtangaben,
   mitNeuemInhalt,
 } from "../../lib/aussageAusInhalt";
-import { belegstelleAusAdresse, findePassage, markiereFundstelle } from "../../lib/belegstelle";
+import {
+  belegstelleAusAdresse,
+  findePassage,
+  markiereFundstelle,
+  passageNormal,
+} from "../../lib/belegstelle";
 import {
   applyBodyAssist,
   applyBodyAssistBlock,
@@ -88,6 +93,7 @@ import {
   reworkNextSteps,
   reworkValidationHref,
 } from "../../lib/reviewReworkContext";
+import { htmlToPlainText } from "../../lib/richText";
 import {
   type SpeicherAntwort,
   einreichSchluessel,
@@ -123,6 +129,7 @@ import { HelpTip } from "../HelpTip";
 import { KoRevisionSummary } from "../KoRevisionSummary";
 import { LesevarianteHinweis } from "../LesevarianteHinweis";
 import { Modal } from "../Modal";
+import { QuellenVertrauenszeile } from "../QuellenVertrauenszeile";
 import { RoleLink } from "../RoleLink";
 import { SanitizedHtml } from "../SanitizedHtml";
 import { WissensbeziehungenBereich } from "../WissensbeziehungenBereich";
@@ -1010,6 +1017,7 @@ export function BibliothekLesen({
   onGeloescht,
   hinweisSchonGesagt,
   lesevarianteSchonGesagt,
+  leseuebersetzung,
   onBearbeiten,
   nachDemInhalt,
 }: {
@@ -1028,17 +1036,10 @@ export function BibliothekLesen({
   // ================================================================================================
   // JOB 3362 · LESEVARIANTE-FLAECHEN — DIESELBE REGEL WIE BEIM AUFFRISCHUNGSSATZ: GENAU EINMAL.
   // ================================================================================================
-  // Auf `/wissen/:id` steht die übersetzte Leseansicht seit JOB 3326 SCHON über dieser Fläche
-  // (`pages/KnowledgeDetail.tsx:90-113`, eigene Karte mit Hinweis und Umschalter). Zeigte die
-  // Lesefläche sie dort ein zweites Mal, stünde dieselbe Übersetzung zweimal untereinander, mit zwei
-  // Umschaltern, die verschiedene Dinge tun — und der frische Abruf liefe zweimal je Öffnen.
-  // Der Aufrufer sagt deshalb, ob die Aussage schon dasteht; dann schweigt diese Fläche dazu UND
-  // fragt gar nicht erst (`koId: undefined` ⇒ kein GET, s. `useFrischeLesevariante`).
-  //
-  // WARUM NICHT DIE KARTE IN `KnowledgeDetail` ENTFERNEN — das wäre der bessere Weg und ist als
-  // Restschuld benannt: `pages/KnowledgeDetail.tsx` gehört nicht zu den Zielpfaden dieses Auftrags
-  // (REGELN §3). Die Kennzeichnung ist an beiden Orten dieselbe (`LesevarianteHinweis`).
+  // Die Detailroute lädt ihre eigene Leseübersetzung und reicht sie an die Lesespalte.
+  // Auf der Bibliotheksroute lädt die Lesespalte selbst.
   lesevarianteSchonGesagt?: boolean | undefined;
+  leseuebersetzung?: ReactNode;
   // AUFNAHME 20260922 · GESAMT-NAVIGATION (R-1023 b): sagt der Fläche, ob gerade bearbeitet wird —
   // sie klappt dann die Trefferliste daneben ein (`BibliothekFlaeche.tsx`, „Entlastung").
   onBearbeiten?: ((aktiv: boolean) => void) | undefined;
@@ -1104,6 +1105,7 @@ export function BibliothekLesen({
   // JOB 3474 · REVIEW26: der Fließtext als Sprungziel — der Kopfknopf zur Originaldatei holt IHREN
   // Link (er steht schon im Text) ins Bild und gibt ihm den Fokus. Der Bezug geht über den
   // gezeichneten Baum, nicht über eine zweite Adressrechnung.
+  const aussageRef = useRef<HTMLParagraphElement>(null);
   const textRef = useRef<HTMLDivElement | null>(null);
   // ================================================================================================
   // JOB 4145 R5 · DER KNOTEN DES FLIESSTEXTS IST EIN ZUSTAND, KEIN STILLES `ref`.
@@ -1149,7 +1151,6 @@ export function BibliothekLesen({
   const [belegLage, setBelegLage] = useState<
     "keine" | "markiert" | "nichtGefunden" | "andereFassung"
   >("keine");
-  const belegErledigt = useRef<string | null>(null);
   // R-0329: `?abschnitt=nachbarschaft` öffnet die Nachbarschaft (das Wissensnetz des Eintrags).
   const abschnittErledigt = useRef(false);
   const [loeschenOffen, setLoeschenOffen] = useState(false);
@@ -2407,6 +2408,18 @@ export function BibliothekLesen({
 
   // Arbeitswege am selben Artikel: welche Fassung hier gelesen wird — Klara und die Rückweg-Zeile
   // lesen sie aus `lib/objektbezug.ts`. Gemeldet wird, was ohnehin gezeichnet wird; kein Abruf.
+  const gelesen = zeigtOriginal ? undefined : lesevariante;
+  const aussage = (gelesen ? gelesen.statement : (query.data?.statement ?? "")).trim();
+  const inhalt = gelesen ? gelesen.bodyHtml : query.data?.bodyHtml;
+  // Ein identischer einfacher Absatz steht bereits im Kopf. Formatierte Inhalte,
+  // Dateiverweise und Bilder gehören in den vollständigen Artikel.
+  const gezeichneterText =
+    inhalt &&
+    (inhalt === aussage ||
+      (/^\s*<p>[^<>]*<\/p>\s*$/i.test(inhalt) &&
+        htmlToPlainText(inhalt) === passageNormal(aussage)))
+      ? null
+      : inhalt;
   const gelesenId = query.data?.id ?? null;
   const gelesenFassung = typeof query.data?.version === "number" ? query.data.version : null;
   useEffect(() => {
@@ -2476,24 +2489,32 @@ export function BibliothekLesen({
   // Browser-Zurück (`gemerkt`) bleibt die Stelle markiert, Rollstand und Fokus gehören aber der
   // zurückgeholten Leseposition.
   useEffect(() => {
-    if (!textKnoten || !query.data || belegPassage.length === 0) {
+    if (!belegPassage || !gelesenId) {
+      setBelegLage("keine");
       return;
     }
-    const schluessel = `${query.data.id}|${belegPassage}`;
-    if (belegErledigt.current === schluessel) {
-      return;
-    }
-    belegErledigt.current = schluessel;
-    if (belegFassung !== null && query.data.version !== belegFassung) {
+    if (belegFassung !== null && gelesenFassung !== belegFassung) {
       setBelegLage("andereFassung");
       return;
     }
-    const fund = findePassage(textKnoten, belegPassage);
+    if (!aussage && !gezeichneterText) {
+      setBelegLage("nichtGefunden");
+      return;
+    }
+    if (!textKnoten) return;
+    // Ein Zitat kann ausschließlich in der separat erfassten Aussage stehen.
+    let wurzel: HTMLElement = textKnoten;
+    let fund = findePassage(wurzel, belegPassage);
+    if (!fund && aussageRef.current) {
+      wurzel = aussageRef.current;
+      fund = findePassage(wurzel, belegPassage);
+    }
     if (!fund) {
       setBelegLage("nichtGefunden");
       return;
     }
-    const erste = markiereFundstelle(textKnoten, fund)[0];
+    const marken = markiereFundstelle(wurzel, fund);
+    const erste = marken[0];
     if (erste) {
       erste.tabIndex = -1;
       if (gemerkt === null) {
@@ -2502,7 +2523,19 @@ export function BibliothekLesen({
       }
     }
     setBelegLage("markiert");
-  }, [textKnoten, query.data, belegPassage, belegFassung, gemerkt]);
+    return () => {
+      for (const marke of marken) marke.replaceWith(...marke.childNodes);
+    };
+  }, [
+    textKnoten,
+    gelesenId,
+    gelesenFassung,
+    aussage,
+    gezeichneterText,
+    belegPassage,
+    belegFassung,
+    gemerkt,
+  ]);
 
   // ================================================================================================
   // N-0020 · DIE LESEPOSITION KOMMT ZURÜCK, SOBALD DER BERICHT DA IST.
@@ -2578,11 +2611,6 @@ export function BibliothekLesen({
     // Laden: leere Fläche. Ein Wort hier wäre der Erklärtext, den diese Seite abschafft.
     return <div data-testid="bib-lesen" className="w-[720px] max-w-full py-9" />;
   }
-
-  // JOB 3362: WAS in der Lesespalte steht — die Übersetzung oder das Original. EINE Ableitung, von
-  // Titel und Fließtext gemeinsam gelesen; `undefined` heisst „das Original". Der Leser hat mit
-  // „Original anzeigen" das letzte Wort, und ohne Variante gibt es diese Frage gar nicht.
-  const gelesen = zeigtOriginal ? undefined : lesevariante;
 
   // ================================================================================================
   // JOB 3667 R3 · WELCHER DER DREI WEGE HIER GILT — DREI ABLEITUNGEN, KEINE VIERTE.
@@ -2725,6 +2753,25 @@ export function BibliothekLesen({
     fassungsNummer !== null && fassungsNummer > 1
       ? formatKoTimestamp(verlauf[verlauf.length - 1]?.at, i18n.language)
       : null;
+  const annahme = ko.annahme?.fassung === fassungsNummer ? ko.annahme : undefined;
+  const eingeschraenkt =
+    ko.mergedInto ||
+    ko.geschlossen ||
+    (eigenesObjekt && (kollision.art === "konflikt" || kollision.art === "beides"));
+  const aussageTitel = gelesen
+    ? "quellen.fokus.leseuebersetzung"
+    : status === "validiert" && !eingeschraenkt
+      ? "quellen.fokus.gueltigeAussage"
+      : status === "offen" || status === "entwurf"
+        ? "quellen.fokus.entwurf"
+        : "ko.statement";
+  const leseherkunft = {
+    "data-klara-objekt": ko.id,
+    "data-klara-titel": ko.title,
+    "data-klara-fassung": fassungsNummer ?? undefined,
+    "data-klara-pruefstatus": ko.status === "validiert" ? "geprueft" : "ungeprueft",
+    "data-klara-lesart": gelesen ? "uebersetzung" : "original",
+  };
   // Auftrag §5.3/§5a: EINE verbindliche Aktion, für jeden gewählten Eintrag dieselbe — „Fragen",
   // mit der Herkunft dieses Eintrags (`ko=<id>`, ein Marker — kein Filter, s. `fragen.ts`),
   // vorbelegt mit dem aktuellen Suchtext. Der frühere
@@ -2756,7 +2803,6 @@ export function BibliothekLesen({
   //
   // GELESEN WIRD DER TEXT, DER WIRKLICH DASTEHT: bei aktiver Lesevariante ist das ihr Fließtext,
   // sonst das Original. Sonst zeigte der Kopf auf einen Link, den die Fläche gerade nicht zeichnet.
-  const gezeichneterText = gelesen ? (gelesen.bodyHtml ?? null) : ko.bodyHtml;
   const originalDateien = bodyFileLinksFromHtml(gezeichneterText);
   /**
    * JOB 4145 R3: der Sprung an eine Ueberschrift des LESETEXTS.
@@ -2859,6 +2905,97 @@ export function BibliothekLesen({
   // Formular; sie steht deshalb wie die Kenntnisnahme (LESEN-INHALT-ZUERST) auf JEDER Breite NACH
   // dem Inhalt, direkt hinter ihr — im Lesen wie im Bearbeiten.
   const veroeffentlichung = <VeroeffentlichungBereich koId={koId} />;
+  const darfWeisungSichten = Boolean(
+    ko.weisung &&
+      aktuelleWeisungsart(ko) === "punktweise" &&
+      !ko.weisung.sichtung.gesichtetAm &&
+      user?.id === ko.weisung.sichtung.verantwortlich,
+  );
+  const abschlussOffen = ko.weisungAbschlussOffen?.length ?? 0;
+  const darfAbschlussNachholen =
+    abschlussOffen > 0 && Boolean(ko.weisung && user?.id === ko.weisung.von);
+  const kollisionshinweis = kollisionZeigen ? (
+    // `<div>` und nicht `<p>`: die gesperrte Fassung von `RoleLink` ist ein `<div>`
+    // (`RoleLink.tsx:91-103`), und ein `<div>` in einem `<p>` ist ungültiges HTML — React
+    // meldete es als `validateDOMNesting`, der Browser hätte den Absatz vorzeitig geschlossen
+    // und die Zeile zerrissen. Am Aussehen ändert sich nichts (dieselben Klassen), an der
+    // Messung auch nicht: `data-bib-text` und der Testanker sitzen weiter hier.
+    <div
+      data-testid="job3025-kollision"
+      data-bib-text="kollision"
+      className="text-[13px] leading-relaxed text-muted"
+    >
+      {t(kollision.satzKey)}
+      {/* Der Deckungssatz. Welcher Satz das ist, entscheidet die Ableitung — und sie wählt
+        einen Satz MIT Platzhaltern nur, wenn beide Zahlen vorliegen (`DECKUNG_SATZ`,
+        eigeneKollision.ts). Hier wird deshalb blind eingesetzt: es kann kein Loch
+        entstehen, und `null` wird nirgends zu `0`. */}
+      {kollision.deckung ? (
+        <span data-testid="bib-deckungssatz">
+          {" "}
+          {t(kollision.deckung.satzKey, {
+            geprueft: kollision.deckung.geprueft,
+            bestand: kollision.deckung.bestand,
+          })}
+        </span>
+      ) : null}
+      {/* Der Vorbehalt über die Datenlage — nur NEBEN einem Befund. Ohne Befund trägt ihn
+        `satzKey` bereits selbst (`eigeneKollision.ts:263-264`), er stünde sonst doppelt. */}
+      {kollision.art !== "keine" && kollision.datenlageKey ? (
+        <span data-testid="bib-kollision-lage"> {t(kollision.datenlageKey)}</span>
+      ) : null}
+      {kollisionsWeg ? (
+        <>
+          {" "}
+          <RoleLink
+            to={kollisionsWeg.to}
+            className="font-semibold text-brand-text underline"
+            testId="bib-kollision-weg"
+          >
+            {() => t(kollisionsWeg.textKey)}
+          </RoleLink>
+        </>
+      ) : null}
+      {/* Kein Knopf ohne Wirkung: nur wo ein neuer Versuch etwas ändern kann (REGELN.md §7). */}
+      {kollision.wiederholenMoeglich ? (
+        <>
+          {" "}
+          <button
+            type="button"
+            data-testid="bib-kollision-wiederholen"
+            onClick={kollision.erneutPruefen}
+            className="font-semibold text-brand-text underline"
+          >
+            {t("kollision.wiederholen")}
+          </button>
+        </>
+      ) : null}
+      {/* Auftrag gesamt-dubletten-rueckzug (R-1615): am EIGENEN Eintrag, neben dem
+        Dublettenhinweis, der Rückzug der eigenen Seite. Kein zweiter Löschweg: der Knopf
+        öffnet dieselbe Rückfrage wie der Menüpunkt, und bestätigt wird derselbe eine Aufruf
+        von `endpoints.ko.remove`. Der Server schliesst den Befund dabei als
+        `withdrawn_own` mit der Kennung der Autorin; die Gegenseite fasst er nicht an. */}
+      {rueckzugMoeglich ? (
+        <>
+          {" "}
+          <button
+            type="button"
+            data-testid="bib-kollision-rueckzug"
+            onClick={() => {
+              if (!removeKo.isPending) {
+                removeKo.reset();
+              }
+              setAlsRueckzug(true);
+              setLoeschenOffen(true);
+            }}
+            className="font-semibold text-brand-text underline"
+          >
+            {t("rueckzug.knopf")}
+          </button>
+        </>
+      ) : null}
+    </div>
+  ) : null;
 
   return (
     <ImageDescribeProvider provenance={draftProvenance(ko.confidentiality, koId)}>
@@ -2869,6 +3006,47 @@ export function BibliothekLesen({
         data-objekt="wissen"
         className="flex w-[720px] max-w-full flex-col gap-[18px] py-9"
       >
+        {!edit && (
+          <header className="space-y-2">
+            <h1
+              data-testid="bib-titel"
+              data-bib-text="titel"
+              dir="auto"
+              // LESEN-INHALT-ZUERST: lange zusammengesetzte Wörter trennen statt über den Rand zu
+              // laufen (Mobil, 390 px).
+              className="hyphens-auto break-words text-[24px] font-[650] leading-[1.3] tracking-[-0.3px] text-text"
+            >
+              {gelesen ? gelesen.title : ko.title}
+            </h1>
+            {aussage && (
+              <div>
+                <span className="text-xs font-semibold text-muted">{t(aussageTitel)}</span>
+                <div
+                  ref={gezeichneterText ? undefined : textKnotenSetzen}
+                  data-testid={gezeichneterText ? "bib-feld-aussage" : "bib-text"}
+                  data-bib-text="text"
+                  {...leseherkunft}
+                >
+                  <p
+                    ref={aussageRef}
+                    dir="auto"
+                    className="break-words text-lg font-medium leading-snug text-text"
+                  >
+                    {aussage}
+                  </p>
+                </div>
+              </div>
+            )}
+            <QuellenVertrauenszeile
+              autor={erstellerId ? nameOf(erstellerId) : null}
+              freigabeperson={
+                annahme ? freigabename(ko, annahme.person, annahme.fassung, nameOf) : null
+              }
+              fassung={fassungsNummer}
+            />
+          </header>
+        )}
+        {leseuebersetzung}
         {/* JOB 3034 R2 · KONFLIKTRUNDE 2: derselbe Hinweis wie auf jeder anderen Fläche, aus
           derselben Quelle — seit JOB 3063 R6 auch in DERSELBEN Bauform (`AuffrischungHinweis`),
           nicht mehr als abgeschriebener Zwilling. Er schweigt, wenn die Liste es schon sagt. */}
@@ -2902,17 +3080,6 @@ export function BibliothekLesen({
           >
             {t(auskunft.labelKey)}
           </span>
-          <span data-testid="bib-meta" data-bib-text="meta" className="text-[12.5px] text-muted">
-            {meta}
-          </span>
-          {fassungsNummer === null ? null : (
-            <span data-testid="bib-fassungsstand" className="text-[12.5px] text-muted">
-              {t("fassungsangabe.kopfFassung", { version: fassungsNummer })}
-              {geaendertAm
-                ? ` · ${t("fassungsangabe.kopfGeaendert", { zeit: geaendertAm })}`
-                : null}
-            </span>
-          )}
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <RoleLink
               to={fragen}
@@ -3090,35 +3257,6 @@ export function BibliothekLesen({
           </div>
         </div>
 
-        {/* Aufnahme gesamt-wissen-herkunft (R-0228): wer wann fachlich prüfte und ob der
-            maschinelle Prüflauf vollständig war — unmittelbar am Eintrag, nicht in der Kette. */}
-        <Verifizierungsmarke
-          ko={ko}
-          nameOf={nameOf}
-          sichtenLaeuft={herkunftsEntscheid.isPending}
-          // Nacharbeit 14 (Ben B1): gesichtet wird die AKTUELLE Weisung. Ist sie die mit punktweiser
-          // Entscheidung, steht der Knopf hier — auch wenn früher eine Sichtung aus
-          // `weisung-validate` lief; ist es die eigene Weisung, führt sie der Prüfablauf.
-          {...(ko.weisung &&
-          aktuelleWeisungsart(ko) === "punktweise" &&
-          !ko.weisung.sichtung.gesichtetAm &&
-          user?.id === ko.weisung.sichtung.verantwortlich
-            ? { aufSichten: () => herkunftsEntscheid.mutate({ action: "weisung-sichten" }) }
-            : {})}
-          // Nacharbeit 14 (Ben B2): ein unvollständiger Abschluss überstimmter Punkte steht an der
-          // Marke; die weisende Person holt ihn hier nach.
-          {...(ko.weisungAbschlussOffen && ko.weisungAbschlussOffen.length > 0
-            ? {
-                abschlussOffen: ko.weisungAbschlussOffen.length,
-                ...(ko.weisung && user?.id === ko.weisung.von
-                  ? {
-                      aufAbschlussNachholen: () =>
-                        herkunftsEntscheid.mutate({ action: "weisung-abschluss" }),
-                    }
-                  : {}),
-              }
-            : {})}
-        />
         {weisungOffen ? (
           <WeisungDialog
             bereich={ko.category}
@@ -3170,7 +3308,7 @@ export function BibliothekLesen({
           </p>
         ) : null}
 
-        {/* Der Konflikt-Satz — NUR im Fall, EIN Satz, über dem Titel. Er spricht zum LESER über die
+        {/* Der Konflikt-Satz — NUR im Fall, EIN Satz, vor dem vollständigen Artikeltext. Er spricht zum LESER über die
             Nutzbarkeit und gilt für jedes Objekt; die Zeile darunter spricht zur VERFASSERIN über
             ihren eigenen Eintrag. Zwei Aussagen, nicht zweimal dieselbe — gemessen in
             `tests/ko/job3025-a27-mounted.test.tsx` R-i3/R-i4. */}
@@ -3180,89 +3318,7 @@ export function BibliothekLesen({
           </p>
         ) : null}
 
-        {/* JOB 3068 · N5 — DER EIGENE BEFUND UND SEIN DECKUNGSSATZ. EINE Zeile, ohne einen Klick. */}
-        {kollisionZeigen ? (
-          // `<div>` und nicht `<p>`: die gesperrte Fassung von `RoleLink` ist ein `<div>`
-          // (`RoleLink.tsx:91-103`), und ein `<div>` in einem `<p>` ist ungültiges HTML — React
-          // meldete es als `validateDOMNesting`, der Browser hätte den Absatz vorzeitig geschlossen
-          // und die Zeile zerrissen. Am Aussehen ändert sich nichts (dieselben Klassen), an der
-          // Messung auch nicht: `data-bib-text` und der Testanker sitzen weiter hier.
-          <div
-            data-testid="job3025-kollision"
-            data-bib-text="kollision"
-            className="text-[13px] leading-relaxed text-muted"
-          >
-            {t(kollision.satzKey)}
-            {/* Der Deckungssatz. Welcher Satz das ist, entscheidet die Ableitung — und sie wählt
-                einen Satz MIT Platzhaltern nur, wenn beide Zahlen vorliegen (`DECKUNG_SATZ`,
-                eigeneKollision.ts). Hier wird deshalb blind eingesetzt: es kann kein Loch
-                entstehen, und `null` wird nirgends zu `0`. */}
-            {kollision.deckung ? (
-              <span data-testid="bib-deckungssatz">
-                {" "}
-                {t(kollision.deckung.satzKey, {
-                  geprueft: kollision.deckung.geprueft,
-                  bestand: kollision.deckung.bestand,
-                })}
-              </span>
-            ) : null}
-            {/* Der Vorbehalt über die Datenlage — nur NEBEN einem Befund. Ohne Befund trägt ihn
-                `satzKey` bereits selbst (`eigeneKollision.ts:263-264`), er stünde sonst doppelt. */}
-            {kollision.art !== "keine" && kollision.datenlageKey ? (
-              <span data-testid="bib-kollision-lage"> {t(kollision.datenlageKey)}</span>
-            ) : null}
-            {kollisionsWeg ? (
-              <>
-                {" "}
-                <RoleLink
-                  to={kollisionsWeg.to}
-                  className="font-semibold text-brand-text underline"
-                  testId="bib-kollision-weg"
-                >
-                  {() => t(kollisionsWeg.textKey)}
-                </RoleLink>
-              </>
-            ) : null}
-            {/* Kein Knopf ohne Wirkung: nur wo ein neuer Versuch etwas ändern kann (REGELN.md §7). */}
-            {kollision.wiederholenMoeglich ? (
-              <>
-                {" "}
-                <button
-                  type="button"
-                  data-testid="bib-kollision-wiederholen"
-                  onClick={kollision.erneutPruefen}
-                  className="font-semibold text-brand-text underline"
-                >
-                  {t("kollision.wiederholen")}
-                </button>
-              </>
-            ) : null}
-            {/* Auftrag gesamt-dubletten-rueckzug (R-1615): am EIGENEN Eintrag, neben dem
-                Dublettenhinweis, der Rückzug der eigenen Seite. Kein zweiter Löschweg: der Knopf
-                öffnet dieselbe Rückfrage wie der Menüpunkt, und bestätigt wird derselbe eine Aufruf
-                von `endpoints.ko.remove`. Der Server schliesst den Befund dabei als
-                `withdrawn_own` mit der Kennung der Autorin; die Gegenseite fasst er nicht an. */}
-            {rueckzugMoeglich ? (
-              <>
-                {" "}
-                <button
-                  type="button"
-                  data-testid="bib-kollision-rueckzug"
-                  onClick={() => {
-                    if (!removeKo.isPending) {
-                      removeKo.reset();
-                    }
-                    setAlsRueckzug(true);
-                    setLoeschenOffen(true);
-                  }}
-                  className="font-semibold text-brand-text underline"
-                >
-                  {t("rueckzug.knopf")}
-                </button>
-              </>
-            ) : null}
-          </div>
-        ) : null}
+        {kollision.art !== "keine" && kollisionshinweis}
 
         {/* SCRUM-124/330/331: Rückgabe- und Nacharbeitslage — nur im jeweiligen Fall, je EIN Satz. */}
         {reworkSaved ? (
@@ -3321,11 +3377,66 @@ export function BibliothekLesen({
             {t("ko.returnedBanner")}
           </p>
         ) : null}
-        {/* AW06-K02: die Annahme dieser Fassung samt Kontoregel — aus ihrem Beleg, vom Server. */}
-        <AnnahmeZeile
-          annahme={ko.annahme}
-          nameOf={(id) => freigabename(ko, id, ko.version, nameOf)}
-        />
+        <details
+          data-testid="bib-pruefprotokoll"
+          open={
+            darfWeisungSichten || darfAbschlussNachholen || Boolean(ko.geschlossen) || undefined
+          }
+          className="rounded-btn border border-hairline bg-surface px-3"
+        >
+          <summary className="cursor-pointer py-2 text-sm font-medium text-text">
+            {t("quellen.fokus.pruefprotokoll")}
+          </summary>
+          <div className="space-y-2 border-t border-hairline py-3">
+            <div className="flex flex-wrap gap-x-2 gap-y-1">
+              <span
+                data-testid="bib-meta"
+                data-bib-text="meta"
+                className="text-[12.5px] text-muted"
+              >
+                {meta}
+              </span>
+              {fassungsNummer === null ? null : (
+                <span data-testid="bib-fassungsstand" className="text-[12.5px] text-muted">
+                  {t("fassungsangabe.kopfFassung", { version: fassungsNummer })}
+                  {geaendertAm
+                    ? ` · ${t("fassungsangabe.kopfGeaendert", { zeit: geaendertAm })}`
+                    : null}
+                </span>
+              )}
+            </div>
+            <Verifizierungsmarke
+              ko={ko}
+              nameOf={nameOf}
+              sichtenLaeuft={herkunftsEntscheid.isPending}
+              {...(darfWeisungSichten
+                ? { aufSichten: () => herkunftsEntscheid.mutate({ action: "weisung-sichten" }) }
+                : {})}
+              abschlussOffen={abschlussOffen}
+              {...(darfAbschlussNachholen
+                ? {
+                    aufAbschlussNachholen: () =>
+                      herkunftsEntscheid.mutate({ action: "weisung-abschluss" }),
+                  }
+                : {})}
+            />
+            <AnnahmeZeile
+              annahme={annahme}
+              nameOf={(id) => freigabename(ko, id, ko.version, nameOf)}
+            />
+            {kollision.art === "keine" && kollisionshinweis}
+            {!edit && (
+              <button
+                type="button"
+                aria-controls={mehrId}
+                onClick={() => springeZu("historie")}
+                className="rounded-btn text-sm font-medium text-brand-text underline"
+              >
+                {t("ko.mehr.historie")}
+              </button>
+            )}
+          </div>
+        </details>
         {/* Antworten 18/19: die eigene Weisung unmittelbar gültig einstellen (Weisungsbefugnis
             am KONTO, nicht aus der Rolle) und ihre Sichtung durch die benannte Person. */}
         <Weisung ko={ko} angemeldet={user?.id} befugnis={user?.weisungsbefugnis} nameOf={nameOf} />
@@ -4259,93 +4370,66 @@ export function BibliothekLesen({
               )}
               nameOf={nameOf}
             />
-            {/* JOB 3108 · UX-03 — DER KOPF SAGT, WO QUELLEN UND ANHÄNGE LIEGEN, UND FÜHRT HIN.
-                Zwei echte `<button>`: damit wirken Tabulator, Eingabe- und Leertaste ohne
-                `tabIndex`-Nachbau. Die Zahl steht IM Knopf, bei null die Leerfassung („keine") —
-                der Knopf bleibt aktiv und führt in den Abschnitt mit dem ehrlichen Leersatz
-                (`ko.sourcesEmpty` / `ko.attachmentsEmpty`). Kein Erklärsatz daneben: der
-                Textmesser (`tests/design/zielbild-h4-kein-erklaertext.test.ts`) zieht Knopftexte
-                ab, freien Text nicht.
-
-                JOB 3474 · REVIEW26 — DIE REGEL „NUR ZAHLEN" IST PRÄZISIERT, NICHT AUFGEHOBEN.
-                Sie lautete: „keine Quellentitel, keine Dateinamen". Der Prüferbefund hat gezeigt,
-                wo sie zu weit ging: über eine Originaldatei, die IM Text hängt und in KEINER der
-                beiden Mengen steht, sagte der Kopf mit „Anhänge · keine" etwas Falsches — und eine
-                blosse Zahl hätte den Befund nicht behoben („eindeutig benennen"). Deshalb gilt
-                jetzt: über Quellen und Anhänge stehen weiter NUR Zahlen (das hält
-                tests/berichtskopf-spruenge/kopf-fuehrt-zu-quellen-und-anhaengen.test.tsx, Fall A8,
-                unverändert fest), und daneben stehen — nur wenn es sie wirklich gibt — die Dateien
-                mit Namen, die es sonst nirgends am Kopf gäbe. */}
-            <div data-testid="bib-kopf-spruenge" className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                data-testid="bib-sprung-quellen"
-                aria-controls={mehrId}
-                onClick={() => springeZu("quellen")}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-surface px-2.5 py-[5px] text-[12px] font-semibold text-text hover:bg-hairline-soft"
-              >
-                <FileText size={13} strokeWidth={1.8} aria-hidden className="text-muted" />
-                {quellen.length > 0
-                  ? t("lib.lesen.sprung.quellen", { count: quellen.length })
-                  : t("lib.lesen.sprung.quellenLeer")}
-              </button>
-              {/* JOB 3474 · REVIEW26: die Originaldatei im Bericht — dieselbe Bauform, damit
+            {/* Belegte Quellen, Anhänge und Originaldateien führen direkt zum jeweiligen Abschnitt. */}
+            {(quellen.length > 0 || anhaenge.length > 0 || originalDateien.length > 0) && (
+              <div data-testid="bib-kopf-spruenge" className="flex flex-wrap gap-2">
+                {quellen.length > 0 && (
+                  <button
+                    type="button"
+                    data-testid="bib-sprung-quellen"
+                    aria-controls={mehrId}
+                    onClick={() => springeZu("quellen")}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-surface px-2.5 py-[5px] text-[12px] font-semibold text-text hover:bg-hairline-soft"
+                  >
+                    <FileText size={13} strokeWidth={1.8} aria-hidden className="text-muted" />
+                    {t("lib.lesen.sprung.quellen", { count: quellen.length })}
+                  </button>
+                )}
+                {/* JOB 3474 · REVIEW26: die Originaldatei im Bericht — dieselbe Bauform, damit
                   Tabulator, Eingabe- und Leertaste ohne `tabIndex`-Nachbau wirken. Sie steht VOR
                   dem Anhangknopf (Variante A des Auftrags), weil sie die Aussage daneben
                   einschränkt. Ohne Datei-Referenz erscheint sie GAR NICHT — „Originaldatei · keine"
                   wäre über einen Eintrag ohne Dateiimport eine Aussage ohne Gegenstand. */}
-              {originalDateien.length > 0 ? (
-                <button
-                  type="button"
-                  data-testid="bib-sprung-originaldatei"
-                  onClick={() => springeZurDatei(originalDateien[0]?.objectId ?? "")}
-                  // Bei mehreren steht die Zahl im Knopf; der zugängliche Name UNTERSCHEIDET sie,
-                  // damit ohne Sicht nicht nur „zwei Dateien" ankommt. Bei genau einer trägt der
-                  // sichtbare Text den Namen schon — dann kein zweiter, abweichender Name.
-                  {...(originalDateien.length > 1
-                    ? {
-                        "aria-label": t("lib.lesen.sprung.originaldateienNamen", {
-                          count: originalDateien.length,
-                          names: originalDateien.map((d) => d.name).join(", "),
-                        }),
-                      }
-                    : {})}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-surface px-2.5 py-[5px] text-[12px] font-semibold text-text hover:bg-hairline-soft"
-                >
-                  <FileText size={13} strokeWidth={1.8} aria-hidden className="text-muted" />
-                  {originalDateien.length > 1
-                    ? t("lib.lesen.sprung.originaldateien", { count: originalDateien.length })
-                    : t("lib.lesen.sprung.originaldatei", { name: originalDateien[0]?.name ?? "" })}
-                </button>
-              ) : null}
-              <button
-                type="button"
-                data-testid="bib-sprung-anhaenge"
-                aria-controls={mehrId}
-                onClick={() => springeZu("anhaenge")}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-surface px-2.5 py-[5px] text-[12px] font-semibold text-text hover:bg-hairline-soft"
-              >
-                <Paperclip size={13} aria-hidden className="text-muted" />
-                {/* JOB 3474 · Lieferung 4: solange eine Originaldatei im Text hängt, steht hier
-                    NICHT die unqualifizierte Leerfassung. Der Knopf spricht dann enger — über die
-                    WEITEREN Anhänge — und behauptet nicht mehr, es gebe nichts. Eine Zahl braucht
-                    diese Einschränkung nicht: sie ist keine Verneinung. */}
-                {anhaenge.length > 0
-                  ? t("lib.lesen.sprung.anhaenge", { count: anhaenge.length })
-                  : originalDateien.length > 0
-                    ? t("lib.lesen.sprung.anhaengeLeerNebenDatei")
-                    : t("lib.lesen.sprung.anhaengeLeer")}
-              </button>
-            </div>
-            <h1
-              data-testid="bib-titel"
-              data-bib-text="titel"
-              // LESEN-INHALT-ZUERST: lange zusammengesetzte Wörter trennen statt über den Rand zu
-              // laufen (Mobil, 390 px).
-              className="hyphens-auto break-words text-[24px] font-[650] leading-[1.3] tracking-[-0.3px] text-text"
-            >
-              {gelesen ? gelesen.title : ko.title}
-            </h1>
+                {originalDateien.length > 0 ? (
+                  <button
+                    type="button"
+                    data-testid="bib-sprung-originaldatei"
+                    onClick={() => springeZurDatei(originalDateien[0]?.objectId ?? "")}
+                    // Bei mehreren steht die Zahl im Knopf; der zugängliche Name UNTERSCHEIDET sie,
+                    // damit ohne Sicht nicht nur „zwei Dateien" ankommt. Bei genau einer trägt der
+                    // sichtbare Text den Namen schon — dann kein zweiter, abweichender Name.
+                    {...(originalDateien.length > 1
+                      ? {
+                          "aria-label": t("lib.lesen.sprung.originaldateienNamen", {
+                            count: originalDateien.length,
+                            names: originalDateien.map((d) => d.name).join(", "),
+                          }),
+                        }
+                      : {})}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-surface px-2.5 py-[5px] text-[12px] font-semibold text-text hover:bg-hairline-soft"
+                  >
+                    <FileText size={13} strokeWidth={1.8} aria-hidden className="text-muted" />
+                    {originalDateien.length > 1
+                      ? t("lib.lesen.sprung.originaldateien", { count: originalDateien.length })
+                      : t("lib.lesen.sprung.originaldatei", {
+                          name: originalDateien[0]?.name ?? "",
+                        })}
+                  </button>
+                ) : null}
+                {anhaenge.length > 0 && (
+                  <button
+                    type="button"
+                    data-testid="bib-sprung-anhaenge"
+                    aria-controls={mehrId}
+                    onClick={() => springeZu("anhaenge")}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-surface px-2.5 py-[5px] text-[12px] font-semibold text-text hover:bg-hairline-soft"
+                  >
+                    <Paperclip size={13} aria-hidden className="text-muted" />
+                    {t("lib.lesen.sprung.anhaenge", { count: anhaenge.length })}
+                  </button>
+                )}
+              </div>
+            )}
             {/* R-0326: die Lage der Belegstelle aus der Adresse. „markiert" wird nur angesagt (die
                 Hervorhebung im Text IST die Auskunft); fehlt der wörtliche Fund oder ist es eine
                 andere Fassung, steht es sichtbar da — markiert wird dann nichts. */}
@@ -4390,101 +4474,68 @@ export function BibliothekLesen({
               handbuch={ko.spaceId === PRODUKTWISSEN_SPACE}
               onSprung={springeZurUeberschrift}
             />
-            <div
-              ref={textKnotenSetzen}
-              data-testid="bib-text"
-              data-bib-text="text"
-              // Klara 03: eine Markierung in diesem Text trägt Objekt, Fassung, Prüfstatus und
-              // Lesart dieses Augenblicks mit (`klara-vorschau/kontext.ts`, `herkunftFuer`) — ein
-              // späterer Seitenwechsel kann ihre Herkunft deshalb nicht umdeuten.
-              data-klara-objekt={ko.id}
-              data-klara-titel={ko.title}
-              data-klara-fassung={typeof ko.version === "number" ? ko.version : undefined}
-              data-klara-pruefstatus={ko.status === "validiert" ? "geprueft" : "ungeprueft"}
-              data-klara-lesart={gelesen ? "uebersetzung" : "original"}
-              className="hyphens-auto break-words text-[15.5px] leading-[1.7] text-text"
-            >
-              {/* JOB 3362: die übersetzte Lesart des FLIESSTEXTS. Die Bildergalerie darunter bleibt
-                  dem Original vorbehalten: sie ist der Weg zum Bearbeiten der Bildunterschriften,
-                  und bearbeitet wird immer das Original (ein Klick auf „Original anzeigen" führt
-                  hin). Fehlt der übersetzte Fließtext, steht die übersetzte Kernaussage da —
-                  dieselbe Reihenfolge wie beim Original. */}
-              {gelesen ? (
-                gelesen.bodyHtml ? (
+            {gezeichneterText && (
+              <div
+                ref={textKnotenSetzen}
+                data-testid="bib-text"
+                data-bib-text="text"
+                {...leseherkunft}
+                className="hyphens-auto break-words text-[15.5px] leading-[1.7] text-text"
+              >
+                {gelesen ? (
                   <SanitizedHtml
                     key="leseuebersetzung"
-                    html={gelesen.bodyHtml}
+                    html={gezeichneterText}
                     className="prose-kw"
                     lesehuellen
                   />
                 ) : (
-                  <p>{gelesen.statement}</p>
-                )
-              ) : ko.bodyHtml ? (
-                <>
-                  {/* R-1160 / D-037: Scroll-Hülle breiter Tabellen als Element (SanitizedHtml). */}
-                  {ko.spaceId === PRODUKTWISSEN_SPACE ? (
-                    <HandbuchLesetext
-                      key={`${ko.id}:${ko.version}`}
-                      html={ko.bodyHtml}
-                      koId={ko.id}
-                      fassung={ko.version}
+                  <>
+                    {/* R-1160 / D-037: Scroll-Hülle breiter Tabellen als Element (SanitizedHtml). */}
+                    {ko.spaceId === PRODUKTWISSEN_SPACE ? (
+                      <HandbuchLesetext
+                        key={`${ko.id}:${ko.version}`}
+                        html={gezeichneterText}
+                        koId={ko.id}
+                        fassung={ko.version}
+                      />
+                    ) : (
+                      <SanitizedHtml html={gezeichneterText} className="prose-kw" lesehuellen />
+                    )}
+                    <BodyImageGallery
+                      bodyHtml={gezeichneterText}
+                      onEditCaption={
+                        canEdit
+                          ? (imageId, src, index) => {
+                              startEdit(ko);
+                              setCaptionRequest((prev) => ({
+                                imageId,
+                                src,
+                                index,
+                                nonce: (prev?.nonce ?? 0) + 1,
+                              }));
+                            }
+                          : undefined
+                      }
                     />
-                  ) : (
-                    <SanitizedHtml html={ko.bodyHtml} className="prose-kw" lesehuellen />
-                  )}
-                  <BodyImageGallery
-                    bodyHtml={ko.bodyHtml}
-                    onEditCaption={
-                      canEdit
-                        ? (imageId, src, index) => {
-                            startEdit(ko);
-                            setCaptionRequest((prev) => ({
-                              imageId,
-                              src,
-                              index,
-                              nonce: (prev?.nonce ?? 0) + 1,
-                            }));
-                          }
-                        : undefined
-                    }
-                  />
-                </>
-              ) : (
-                <p>{ko.statement}</p>
-              )}
-            </div>
+                  </>
+                )}
+              </div>
+            )}
             {/* R-1664/R-2179: der geführt erfasste Lerneffekt (nur, wenn er Angaben trägt). Bewusst
                 AUSSERHALB von `bib-text`: die Lesegliederung sammelt Überschriften aus diesem Knoten,
                 und die Lerneffekt-Überschrift ist kein Abschnitt des Fliesstexts. */}
             <NegativwissenAnzeige angaben={ko.negativwissen} />
 
-            {/* WISSENSDETAIL (R-0998/R-1697) — DIE FELDER DES WISSENSOBJEKTS, BENANNT.
-                Bis hierher standen Bedingungen und Maßnahmen als namenlose Absätze IM Fließtext,
-                die Tags gar nicht, und die Kernaussage fiel weg, sobald ein Fließtext da war. Jetzt
-                steht hier jedes Feld unter seinem Namen. Bedingungen · Maßnahmen · Tags folgen der
-                Darstellung des früheren Bausteins `KoReadDetails`; der ist mit R-1349 samt
-                `components/ko/KoRead.tsx` entfernt worden, deshalb steht die Darstellung jetzt
-                hier, ohne eigene Karte. Die Aussage steht nur, wenn der Fließtext sie nicht schon
-                IST (ohne Body trägt `bib-text` sie oben); ein leeres Feld zeichnet nichts.
-                `data-bib-text`: das ist Inhalt, kein Erklärtext. */}
+            {/* Ergänzende Angaben zum gelesenen Eintrag. */}
             {(() => {
-              const aussage = (gelesen ? gelesen.statement : ko.statement).trim();
-              const textSteht = gelesen ? Boolean(gelesen.bodyHtml) : Boolean(ko.bodyHtml);
-              const aussageZeigen = textSteht && aussage.length > 0;
               const anlage = (ko.asset ?? "").trim();
               const felder = ko.conditions.length + ko.measures.length + ko.tags.length;
-              if (!aussageZeigen && anlage.length === 0 && felder === 0) {
+              if (anlage.length === 0 && felder === 0) {
                 return null;
               }
               return (
                 <div data-testid="bib-felder" data-bib-text="felder" className="space-y-4">
-                  {aussageZeigen ? (
-                    <div data-testid="bib-feld-aussage">
-                      <SectionLabel>{t("ko.statement")}</SectionLabel>
-                      <p className="text-[15px] leading-relaxed text-text">{aussage}</p>
-                    </div>
-                  ) : null}
                   {anlage.length > 0 ? (
                     <div data-testid="bib-feld-anlage">
                       <SectionLabel>{t("capture.fAsset")}</SectionLabel>
@@ -4528,49 +4579,51 @@ export function BibliothekLesen({
             })()}
 
             {/* Chips: Quellen und Bilder. Die Zahl steht vorn, wie in der Vorlage („1 · Titel"). */}
-            <div
-              data-testid="bib-chips"
-              className="flex flex-wrap gap-2 border-t border-hairline pt-1.5"
-            >
-              {quellen.map((s, i) => {
-                const intern = workflowWissensquelle(s);
-                return (
+            {(quellen.length > 0 || bilder > 0) && (
+              <div
+                data-testid="bib-chips"
+                className="flex flex-wrap gap-2 border-t border-hairline pt-1.5"
+              >
+                {quellen.map((s, i) => {
+                  const intern = workflowWissensquelle(s);
+                  return (
+                    <span
+                      key={s.id}
+                      data-testid="bib-quellen-chip"
+                      data-bib-text="quellenchip"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-page px-2.5 py-[5px]"
+                    >
+                      <FileText size={13} strokeWidth={1.8} aria-hidden className="text-muted" />
+                      {intern ? (
+                        <a
+                          href={intern.href}
+                          className="text-[12px] font-semibold text-brand-text underline"
+                          data-testid={`workflow-beleg-${intern.typ}`}
+                        >
+                          {intern.typ === "ergebnis"
+                            ? t("workflows.wissen.ursprung")
+                            : t("workflows.wissen.quellbeitrag", { v: s.sourceVersion })}
+                        </a>
+                      ) : (
+                        <span className="text-[12px] font-semibold text-text">{`${i + 1} · ${s.label}`}</span>
+                      )}
+                    </span>
+                  );
+                })}
+                {bilder > 0 ? (
                   <span
-                    key={s.id}
-                    data-testid="bib-quellen-chip"
-                    data-bib-text="quellenchip"
+                    data-testid="bib-bilder-chip"
+                    data-bib-text="bilderchip"
                     className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-page px-2.5 py-[5px]"
                   >
-                    <FileText size={13} strokeWidth={1.8} aria-hidden className="text-muted" />
-                    {intern ? (
-                      <a
-                        href={intern.href}
-                        className="text-[12px] font-semibold text-brand-text underline"
-                        data-testid={`workflow-beleg-${intern.typ}`}
-                      >
-                        {intern.typ === "ergebnis"
-                          ? t("workflows.wissen.ursprung")
-                          : t("workflows.wissen.quellbeitrag", { v: s.sourceVersion })}
-                      </a>
-                    ) : (
-                      <span className="text-[12px] font-semibold text-text">{`${i + 1} · ${s.label}`}</span>
-                    )}
+                    <ImageIcon size={13} aria-hidden className="text-muted" />
+                    <span className="text-[12px] text-muted">
+                      {t("lib.lesen.bilder", { count: bilder })}
+                    </span>
                   </span>
-                );
-              })}
-              {bilder > 0 ? (
-                <span
-                  data-testid="bib-bilder-chip"
-                  data-bib-text="bilderchip"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-page px-2.5 py-[5px]"
-                >
-                  <ImageIcon size={13} aria-hidden className="text-muted" />
-                  <span className="text-[12px] text-muted">
-                    {t("lib.lesen.bilder", { count: bilder })}
-                  </span>
-                </span>
-              ) : null}
-            </div>
+                ) : null}
+              </div>
+            )}
 
             {/* JOB 4155 (Lieferung 5): die GESETZTEN Fachbeziehungen — SOFORT sichtbar, oberhalb
                 der Zeile „Mehr", im Maßstab der Lesespalte (720 px, 18 px Abstand über `space-y`

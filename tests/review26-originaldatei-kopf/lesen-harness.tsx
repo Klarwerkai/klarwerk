@@ -24,6 +24,7 @@ import { NavGuardProvider } from "../../apps/web/src/app/NavGuardContext";
 import { RoleProvider } from "../../apps/web/src/app/RoleContext";
 import { ToastProvider } from "../../apps/web/src/app/ToastContext";
 import { KnowledgeDetail } from "../../apps/web/src/pages/KnowledgeDetail";
+import { warteAufLesespalte } from "../support/lesespalte";
 
 declare global {
   // eslint-disable-next-line no-var
@@ -90,7 +91,7 @@ export const flush = async (): Promise<void> => {
   }
 };
 
-export async function mount(bodyHtml: string): Promise<void> {
+export async function mount(bodyHtml: string, mitTitel = true): Promise<void> {
   unmount();
   globalThis.__job3474Ko = ko(bodyHtml);
   scrollRufe.length = 0;
@@ -141,7 +142,12 @@ export async function mount(bodyHtml: string): Promise<void> {
     await flush();
   });
   await act(flush);
-  await act(flush);
+  if (mitTitel) await warteAufLesespalte(flaeche);
+  else
+    await act(async () => {
+      await import("../../apps/web/src/components/bibliothek/BibliothekLesen");
+      await flush();
+    });
 }
 
 /** Abbauen. Mehrfach aufrufbar (`mount` räumt selbst auf) — ein zweiter Ruf tut nichts. */

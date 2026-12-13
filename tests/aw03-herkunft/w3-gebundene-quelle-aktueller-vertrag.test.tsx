@@ -188,7 +188,21 @@ async function bis(soll: () => void) {
 
 describe("W3 · gebundene Quelle am heutigen Öffnungsweg", () => {
   it("zeigt die Freigabe der importierten Fassung nach weiteren Freigaben nur mit passendem Beleg", async () => {
-    const { app, services, admin, viewer } = await bestand();
+    const f = await bestand();
+    const { app, services, admin, viewer } = f;
+    const neuesKonto = await app.inject({
+      method: "POST",
+      url: "/api/users",
+      headers: admin,
+      payload: {
+        name: "W3 Folgefreigabe",
+        email: "folge@w3.test",
+        password: "fiktiv12345",
+        role: "admin",
+      },
+    });
+    expect(neuesKonto.statusCode, neuesKonto.body).toBe(201);
+    const folge = await anmelden(app, "folge@w3.test");
     const titel = "Importierte Gast-WLAN-Regel";
     await services.library.importJson(
       [
@@ -219,8 +233,8 @@ describe("W3 · gebundene Quelle am heutigen Öffnungsweg", () => {
       expect(r.statusCode, r.body).toBe(200);
       return r.json();
     };
-    const freigeben = async (payload: Record<string, unknown>) => {
-      const r = await app.inject({ method: "PUT", url, headers: admin, payload });
+    const freigeben = async (payload: Record<string, unknown>, headers = admin) => {
+      const r = await app.inject({ method: "PUT", url, headers, payload });
       expect(r.statusCode, r.body).toBe(200);
     };
     await freigeben({ action: "admin-validate" });
@@ -231,13 +245,46 @@ describe("W3 · gebundene Quelle am heutigen Öffnungsweg", () => {
       freigegebenAm: expect.any(String),
     });
     for (const fassung of [2, 3]) {
-      await freigeben({
-        action: "revise-release",
-        expectedVersion: fassung - 1,
-        changes: { statement: `Regel ${fassung}.` },
-      });
+      await freigeben(
+        {
+          action: "revise-release",
+          expectedVersion: fassung - 1,
+          changes: { statement: `Regel ${fassung}.` },
+        },
+        folge,
+      );
       expect(await lesen(1)).toEqual({ ...original, aktuellBestaetigteFassung: fassung });
     }
+    expect((await lesen(3)).freigegebenVon).not.toBe(original.freigegebenVon);
+    const { container } = await gespeicherteAnsicht(
+      f,
+      viewer,
+      createElement(AuthProvider, {
+        children: createElement(
+          MemoryRouter,
+          {},
+          createElement(ZitierteQuellansicht, {
+            koId: quelle.id,
+            fassung: 1,
+            ankerId: null,
+            zitat: "Gast-WLAN ist getrennt.",
+          }),
+        ),
+      }),
+    );
+    await bis(() =>
+      expect(container.querySelector('[data-testid="quellenfokus-freigabe"]')?.textContent).toBe(
+        "Autor nicht belegt · Freigegeben von W3 Admin · Fassung 1",
+      ),
+    );
+    const historie = container.querySelector<HTMLDetailsElement>(
+      '[data-testid="quellenfokus-historie"]',
+    );
+    expect(historie?.open).toBe(false);
+    await act(async () => historie?.querySelector("summary")?.click());
+    expect(historie?.open).toBe(true);
+    expect(historie?.textContent).toContain("Fassung 1");
+    expect(historie?.textContent).not.toContain("Fassung 3");
     const versionen = await services.ko.versionsOf(quelle.id);
     const nachfolger = versionen.find((v) => v.version === 2);
     expect(nachfolger?.snapshot.annahmeRef?.koVersion).toBe(1);
@@ -387,7 +434,8 @@ describe("W3 · gebundene Quelle am heutigen Öffnungsweg", () => {
     expect(richtig.querySelector('[data-testid="quellenfokus-danach"]')?.textContent).toBe(
       "Other sentence.",
     );
-    expect(marke(richtig, "-aussage")?.querySelector("mark")).toBeNull();
+    expect(marke(richtig, "-aussage")?.querySelector("mark")?.textContent).toBe(zitat);
+    expect(marke(richtig, "-aussage")?.closest("details")).toBeNull();
     expect(treffer(await anzeigen(1, zitat, "<p>Other sentence.</p>"))[0]?.textContent).toBe(zitat);
     const doppelt = await anzeigen(1, zitat, `<p>${zitat}</p><p>${zitat}</p>`);
     expect(treffer(doppelt)).toHaveLength(0);
@@ -491,8 +539,18 @@ describe("W3 · gebundene Quelle am heutigen Öffnungsweg", () => {
       expect(container.textContent).toContain(formatKoTimestamp(metadaten.freigegebenAm, lang));
       const details = container.querySelector("details");
       expect(details?.open).toBe(false);
-      expect(details?.contains(marke(container, "-titelzeile"))).toBe(true);
-      expect(details?.textContent).toContain(formatKoTimestamp(metadaten.freigegebenAm, lang));
+      const protokoll = container.querySelector<HTMLDetailsElement>(
+        '[data-testid="quellenfokus-protokoll"]',
+      );
+      expect(protokoll?.open).toBe(false);
+      expect(protokoll?.contains(marke(container, "-titelzeile"))).toBe(true);
+      await act(async () => protokoll?.querySelector("summary")?.click());
+      expect(protokoll?.open).toBe(true);
+      expect(protokoll?.textContent).toContain(formatKoTimestamp(metadaten.freigegebenAm, lang));
+      const karte = marke(container, "");
+      expect(karte?.firstElementChild).toBe(marke(container, "-titel"));
+      expect(karte?.children[1]?.contains(marke(container, "-aussage"))).toBe(true);
+      expect(karte?.children[2]).toBe(byline);
       const summary = details?.querySelector("summary");
       expect(summary?.textContent).toBe(volltext);
       await act(async () => summary?.click());

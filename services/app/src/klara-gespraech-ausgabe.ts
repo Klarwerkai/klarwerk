@@ -1,10 +1,13 @@
 import {
+  type AnswerEvidenceSnapshot,
+  type AnswerRecord,
   type AnswerSnapshotRepo,
   gehoertNutzer,
   hashAnswerSnapshot,
   modelAnswerTextHash,
 } from "../../ask";
 import {
+  type KnowledgeObject,
   type KoService,
   inSchutzdatenQuarantaene,
   isConfidential,
@@ -270,8 +273,54 @@ export class KlaraGespraechAusgabe {
     return (ids: readonly string[]) => !!user && ids.every((id) => erlaubt.get(id) === true);
   }
 
+  private async wordVergleich(
+    dokument: string | undefined,
+    beleg: AnswerRecord["wordPruefung"],
+    snapshot: AnswerEvidenceSnapshot,
+    quelltexte: Map<string, KnowledgeObject | undefined>,
+  ): Promise<KlaraNachricht["satzvergleich"]> {
+    if (!dokument || !beleg || modelAnswerTextHash(dokument) !== beleg.satzHash) return;
+    const belege: NonNullable<KlaraNachricht["satzvergleich"]>["belege"][number][] = [];
+    for (const stelle of beleg.stellen) {
+      if (
+        !snapshot.citedSources.includes(stelle.id) ||
+        !snapshot.evidence.some(
+          (q) => q.knowledgeObjectId === stelle.id && q.knowledgeObjectVersion === stelle.fassung,
+        )
+      )
+        return;
+      const key = schluessel(stelle);
+      if (!quelltexte.has(key)) {
+        const aktuell = await this.d.ko.get(stelle.id);
+        const quelle =
+          !aktuell || aktuell.version === stelle.fassung
+            ? aktuell
+            : (await this.d.ko.versionsOf(stelle.id)).find((v) => v.version === stelle.fassung)
+                ?.snapshot;
+        quelltexte.set(key, quelle);
+      }
+      const quelle = quelltexte.get(key);
+      if (!quelle || quelle.id !== stelle.id || quelle.version !== stelle.fassung) return;
+      const inhalt =
+        stelle.feld === "statement"
+          ? quelle.statement
+          : visibleTextFromBodyHtml(quelle.bodyHtml ?? "");
+      const text = inhalt.slice(stelle.start, stelle.start + stelle.laenge);
+      if (!text || text.length !== stelle.laenge || modelAnswerTextHash(text) !== stelle.hash)
+        return;
+      belege.push({ id: stelle.id, fassung: stelle.fassung, text, eindeutig: stelle.eindeutig });
+    }
+    if (
+      (beleg.art === "offen") !== !belege.length ||
+      !snapshot.citedSources.every((id) => belege.some((b) => b.id === id))
+    )
+      return;
+    return { art: beleg.art, sprache: beleg.sprache, dokument, belege };
+  }
+
   async sicht(g: KlaraGespraech): Promise<KlaraGespraechSicht> {
     const quellen = new Map<string, Quelle>();
+    const quelltexte = new Map<string, KnowledgeObject | undefined>();
     const merke = (q: Quelle) => {
       quellen.set(schluessel(q), q);
       return schluessel(q);
@@ -281,7 +330,9 @@ export class KlaraGespraechAusgabe {
     const schrittbezug = g.letzterSchritt ? bezug(g.letzterSchritt.objektbezug) : [];
     const nachrichten: { n: KlaraNachricht; herkunft: boolean; quellen: string[] }[] = [];
     // Zuerst alle Ablage-/Herkunftslesungen. Heutige Rechte folgen danach, auch beim Schreib-Echo.
-    for (const n of g.nachrichten) {
+    for (const gespeichert of g.nachrichten) {
+      // Rebuild every structured field from this account's receipt before the final access check.
+      const { wordPruefsatz, satzvergleich: _alteAnzeige, ...n } = gespeichert;
       const ids = bezug(n.objektbezug);
       if (n.modus !== "ki" && n.modus !== "ohne_ki") {
         nachrichten.push({ n, herkunft: true, quellen: ids });
@@ -289,6 +340,15 @@ export class KlaraGespraechAusgabe {
       }
       const beleg = await this.gebundeneQuellen(g.kontoId, n.antwortId, n);
       const qs = beleg?.quellen;
+      const satzvergleich =
+        wordPruefsatz && beleg && n.von === "klara"
+          ? await this.wordVergleich(
+              wordPruefsatz,
+              beleg.record.wordPruefung,
+              beleg.original,
+              quelltexte,
+            )
+          : undefined;
       if (qs?.length === 0 && n.von === "klara" && n.modus === "ohne_ki") {
         // The snapshot is empty. Source navigation is separate and comes exclusively from this
         // account's immutable record. The original quotation must still exist in the exact version.
@@ -336,6 +396,7 @@ export class KlaraGespraechAusgabe {
           ...(thema ? { themenquelle: thema } : {}),
           ...(lueckeId ? { lueckeId } : {}),
           ...(n.lesesprache ? { lesesprache: n.lesesprache } : {}),
+          ...(satzvergleich?.art === "offen" ? { satzvergleich } : {}),
           text: "Klarwerk hat für diese Frage keine belegte Antwort gefunden.",
         };
         nachrichten.push({ n: hinweis, herkunft: true, quellen: ids });
@@ -347,9 +408,13 @@ export class KlaraGespraechAusgabe {
           (q) => q.checkStateAtExecution === "incomplete",
         ).length;
         nachrichten.push({
-          n: unvollstaendig
-            ? { ...n, pruefungUnvollstaendig: { anzahl: unvollstaendig, gesamt: tragend.length } }
-            : n,
+          n: {
+            ...n,
+            ...(satzvergleich && satzvergleich.art !== "offen" ? { satzvergleich } : {}),
+            ...(unvollstaendig
+              ? { pruefungUnvollstaendig: { anzahl: unvollstaendig, gesamt: tragend.length } }
+              : {}),
+          },
           herkunft: !!qs?.length,
           quellen: [...ids, ...(qs ?? []).map(merke)],
         });

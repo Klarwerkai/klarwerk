@@ -2656,24 +2656,24 @@ function schneidetAn(hay: string, needle: string, at: number): boolean {
   return ZIFFER.test(last) && /[.,]/.test(nach) && ZIFFER.test(hay[at + needle.length + 1] ?? "");
 }
 
+/** Positions in the original UTF-16 text, including overlapping matches. Consumers stop after the first or second match. */
+export function* excerptRangesInDocument(excerpt: string, documentText: string) {
+  const needle = normalizeForMatch(excerpt).text;
+  if (!needle) return;
+  const hay = normalizeForMatch(documentText);
+  for (let at = hay.text.indexOf(needle); at >= 0; at = hay.text.indexOf(needle, at + 1)) {
+    if (schneidetAn(hay.text, needle, at)) continue;
+    const start = hay.pos[at] ?? 0;
+    const last = hay.pos[at + needle.length - 1] ?? start;
+    const lastCp = documentText.codePointAt(last) ?? 0;
+    yield { start, end: last + String.fromCodePoint(lastCp).length };
+  }
+}
+
 // Liefert die Belegstelle im Originalwortlaut des Dokuments — oder null, wenn sie dort nicht steht.
 export function findExcerptInDocument(excerpt: string, documentText: string): string | null {
-  const needle = normalizeForMatch(excerpt).text;
-  if (needle.length === 0) {
-    return null;
-  }
-  const hay = normalizeForMatch(documentText);
-  let at = hay.text.indexOf(needle);
-  while (at >= 0 && schneidetAn(hay.text, needle, at)) {
-    at = hay.text.indexOf(needle, at + 1);
-  }
-  if (at < 0) {
-    return null;
-  }
-  const start = hay.pos[at] ?? 0;
-  const last = hay.pos[at + needle.length - 1] ?? start;
-  const lastCp = documentText.codePointAt(last) ?? 0;
-  return documentText.slice(start, last + String.fromCodePoint(lastCp).length);
+  const { value: range } = excerptRangesInDocument(excerpt, documentText).next();
+  return range ? documentText.slice(range.start, range.end) : null;
 }
 
 export function excerptFoundInDocument(excerpt: string, documentText: string): boolean {

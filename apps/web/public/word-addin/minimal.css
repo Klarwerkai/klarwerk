@@ -380,6 +380,22 @@
   font-size: 11px;
   margin-right: 5px;
 }
+.mini-answer-actions > summary {
+  width: fit-content;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted);
+}
+.mini-message .kw-vergleich a {
+  display: inline-block;
+  margin-top: 5px;
+  font-size: 13px;
+}
+.kw-vergleich mark.kw-vergleich-kontext {
+  color: inherit;
+  background: transparent;
+  text-decoration-style: dotted;
+}
 .mini-data {
   border-bottom: 1px solid var(--hairline, #e9e5de);
   margin-bottom: 12px;

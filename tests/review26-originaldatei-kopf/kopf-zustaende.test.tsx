@@ -123,7 +123,7 @@ afterEach(() => {
 describe("JOB 3474 · §9 — die Datei-Aussage entsteht nur mit Daten und verschwindet nicht mit dem Netz", () => {
   it("Z0 · laden: kein Knopf, kein Platzhalter — die Fläche schweigt", async () => {
     box.lage = "laedt";
-    await mount(BODY_MIT_DATEI);
+    await mount(BODY_MIT_DATEI, false);
     // Die Lesefläche steht, aber leer (`BibliothekLesen.tsx:478-480`).
     expect(el("bib-lesen")).not.toBeNull();
     expect(suche('[data-testid="bib-kopf-spruenge"]')).toBeNull();
@@ -133,7 +133,7 @@ describe("JOB 3474 · §9 — die Datei-Aussage entsteht nur mit Daten und versc
 
   it("Z1 · Fehler beim Laden: EIN Satz plus Knopf — und keine Datei-Behauptung", async () => {
     box.lage = "fehler";
-    await mount(BODY_MIT_DATEI);
+    await mount(BODY_MIT_DATEI, false);
     expect(text(el("bib-lesen"))).toContain(i18n.t("lib.lesen.fehler"));
     expect(suche('[data-testid="bib-sprung-originaldatei"]')).toBeNull();
     expect(text(el("bib-lesen"))).not.toContain(DATEI_NAME);
@@ -174,12 +174,8 @@ describe("JOB 3474 · §9 — die Datei-Aussage entsteht nur mit Daten und versc
     expect(text(knopf("bib-sprung-originaldatei"))).toContain(DATEI_NAME);
     // Und die Fläche behauptet nichts über die Erreichbarkeit der Datei — der Download selbst
     // bleibt der bestehende Link und wird nicht neu beschriftet (§9, letzter Punkt).
-    // `textContent` reiht die drei Knöpfe ohne Trennzeichen aneinander — genau so wird verglichen,
-    // damit hier kein erfundenes Leerzeichen die Aussage weichspült.
     expect(text(el("bib-kopf-spruenge"))).toBe(
-      i18n.t("lib.lesen.sprung.quellenLeer") +
-        i18n.t("lib.lesen.sprung.originaldatei", { name: DATEI_NAME }) +
-        i18n.t("lib.lesen.sprung.anhaengeLeerNebenDatei"),
+      i18n.t("lib.lesen.sprung.originaldatei", { name: DATEI_NAME }),
     );
   });
 });

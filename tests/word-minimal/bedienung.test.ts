@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { type Browser, type BrowserServer, type Page, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { absatzBelege } from "../../services/app/src/absatz-belege";
 import {
   assembleServices,
   buildApp,
@@ -2187,6 +2188,259 @@ describe("Word UI-MIN · kontrollierter Browser, fiktiver Office- und API-Rand",
       expect(await history.isVisible()).toBe(false);
     } finally {
       await page.close();
+    }
+  });
+  it.each([
+    ["de", "Stimmt das?", "Widerspricht der Quelle", "Originalstelle öffnen"],
+    ["en", "Is this correct?", "Matches the source", "Open original passage"],
+    ["nl", "Klopt dit?", "In strijd met de bron", "Oorspronkelijke passage openen"],
+  ] as const)(
+    "öffnet den gespeicherten Word-Satzvergleich aus seinem echten Antwortbeleg (%s)",
+    async (sprache, frage, urteil, original) => {
+      const repos = inMemoryRepos();
+      const services = assembleServices(repos);
+      const app = buildApp(services);
+      await app.ready();
+      const { leser, fremd, autor, ko, aussage } = await fachbereich(services, app);
+      const api = anfrage(app, leser.token);
+      const art = sprache === "en" ? "bestaetigt" : "widersprochen";
+      const dokument = art === "bestaetigt" ? aussage : gastWlan;
+      const reasoner = new Reasoner(
+        new ModelProvider({
+          name: "cloud:openai:test",
+          complete: async () => JSON.stringify({ urteil: art, belege: `${aussage} [1]` }),
+        }),
+      );
+      await reasoner.setTaskConfig(mitKiFreigabe({ global: "openai", perTask: {} }));
+      const ask = new AskService({
+        reasoner,
+        koService: services.ko,
+        gaps: repos.gaps,
+        answerSnapshots: repos.answerSnapshots,
+      });
+      const aus = await ask.ask(frage, leser.id, sprache, {
+        validatedOnly: true,
+        dokumenttextFreigegeben: true,
+        selection: dokument,
+      });
+      expect(aus.result.dokumentUrteil?.art).toBe(art);
+      const beleg = (await repos.answerSnapshots.findRecord(aus.answerId!))?.wordPruefung;
+      expect(beleg).toMatchObject({ art, sprache, stellen: [{ id: ko.id, fassung: 1 }] });
+      expect(JSON.stringify(beleg)).not.toContain(dokument);
+      expect(JSON.stringify(beleg)).not.toContain(aussage);
+      const posts: Record<string, unknown>[] = [];
+      const page = await open(
+        "taskpane.html",
+        false,
+        "",
+        "en-US",
+        { paragraphs: [dokument], index: 0 },
+        async (p) => {
+          await p.route(/\/api\/me\/klara\/(gespraech|notizen)/, async (route) => {
+            const r = route.request();
+            const path = new URL(r.url()).pathname;
+            const data = r.postDataJSON() ?? undefined;
+            if (path.endsWith("/nachrichten")) posts.push(data);
+            const res = await api(r.method() as "GET" | "POST" | "PUT", path, data);
+            return route.fulfill({
+              status: res.statusCode,
+              contentType: "application/json",
+              body: res.body,
+            });
+          });
+          await p.route("**/sessions/*/execute", (route) => {
+            expect(route.request().postDataJSON()).toMatchObject({
+              locale: sprache,
+              selection: dokument,
+            });
+            return route.fulfill({ json: { ...aus, absaetze: absatzBelege(aus.result) } });
+          });
+          await p.addInitScript(`(() => {
+        window.addEventListener("load", () => {
+          Object.assign(Office.EventType, { DialogMessageReceived: "message", DialogEventReceived: "closed" });
+          Office.context.ui.displayDialogAsync = (url, _opts, done) => {
+            window.pruefUrl = url;
+            done({ status: "succeeded", value: { close() {}, addEventHandler: (event, handler) => {
+              if (event === "message") window.zumVerlauf = () => handler({ origin: location.origin, message: "klarwerk.word.quelle.zurueck" });
+            } } });
+          };
+        });
+      })()`);
+        },
+      );
+      try {
+        await choose(page, "settings");
+        await page.locator('#mini-data button[data-mini-text="consent"]').click();
+        await page.locator('#mini-data button[data-mini-text="revoke"]').waitFor();
+        await page.keyboard.press("Escape");
+        await page.locator("#ask-input").fill(frage);
+        await page.locator("#ask-btn").click();
+        await page.locator(`#ask-vergleich[data-urteil="${art}"]`).waitFor();
+        await expect
+          .poll(
+            async () =>
+              (await api("GET", "/api/me/klara/gespraech")).json().gespraech?.letzterSchritt?.stand,
+          )
+          .toBe("beantwortet");
+        expect(posts.at(-1)).toMatchObject({ wordPruefsatz: dokument, antwortId: aus.answerId });
+        expect(posts.at(-1)).not.toHaveProperty("satzvergleich");
+        const g = (await api("GET", "/api/me/klara/gespraech")).json().gespraech;
+        const nachricht = g.nachrichten.at(-1);
+        expect(nachricht).not.toHaveProperty("wordPruefsatz");
+        expect(nachricht.satzvergleich).toMatchObject({
+          art,
+          dokument,
+          belege: [{ text: aussage, id: ko.id, fassung: 1 }],
+        });
+        const path = `/api/me/klara/gespraeche/${g.id}`;
+        expect((await anfrage(app, fremd.token)("GET", path)).statusCode).toBe(404);
+        // Changing the text or supplying a fabricated card cannot authenticate a comparison.
+        const falsch = await api("POST", `${path}/nachrichten`, {
+          ...posts.at(-1),
+          wordPruefsatz: "Anderer Satz",
+          satzvergleich: { ...nachricht.satzvergleich, art: "bestaetigt" },
+        });
+        expect(falsch.statusCode).toBe(201);
+        expect(falsch.json().nachricht.satzvergleich).toBeUndefined();
+        await services.ko.revise(ko.id, { statement: "A newer and different rule." }, autor.id, {
+          expectedVersion: 1,
+        });
+        await choose(page, "history");
+        await page.reload();
+        const history = page.locator("#mini-page-history");
+        const card = history.locator(".mini-klara").filter({ has: page.locator(".kw-vergleich") });
+        await card.getByRole("heading", { name: urteil }).waitFor();
+        expect(await card.locator(".kw-vergleich").getAttribute("lang")).toBe(sprache);
+        expect(await card.locator(".kw-vergleich-symbol").textContent()).toBe(
+          art === "bestaetigt" ? "✓" : "×",
+        );
+        expect(await card.locator("dd").first().innerText()).toBe(dokument);
+        expect(await card.locator(".kw-vergleich-quelle dd").innerText()).toContain(aussage);
+        expect(await card.locator("mark").allTextContents()).toEqual(
+          art === "bestaetigt"
+            ? [aussage.slice(0, -1), aussage.slice(0, -1)]
+            : ["must provide", "not"],
+        );
+        const notiz = card.getByRole("button", { name: "Save as note" });
+        expect(await notiz.isVisible()).toBe(false);
+        await card.getByText("More actions", { exact: true }).click();
+        expect(await notiz.isVisible()).toBe(true);
+        const notizGespeichert = page.waitForResponse(
+          (r) => r.url().endsWith("/notizen") && r.request().method() === "POST",
+        );
+        await notiz.click();
+        const notizAntwort = await notizGespeichert;
+        expect(notizAntwort.ok()).toBe(true);
+        expect((await notizAntwort.json()).notiz.quelle).toEqual({
+          gespraechId: g.id,
+          nachrichtId: nachricht.id,
+        });
+        const link = card.getByRole("link", { name: original, exact: true });
+        const href = new URL((await link.getAttribute("href"))!, origin);
+        expect(href.pathname).toBe(`/wissen/${ko.id}`);
+        expect(href.search).toBe("?fassung=1&ansicht=gespeichert");
+        expect(new URLSearchParams(href.hash.slice(1)).get("zitat")).toBe(aussage);
+        await link.click();
+        const dialog = new URL(await page.evaluate("window.pruefUrl"));
+        expect(dialog.searchParams.get("ko")).toBe(ko.id);
+        expect(dialog.hash).toBe(href.hash);
+        await page.evaluate("window.zumVerlauf()");
+        expect(await page.evaluate("document.activeElement?.href")).toBe(href.href);
+        expect(await page.evaluate("window.__wordSelections")).toEqual([]);
+        expect(await history.locator(".mini-klara .kw-vergleich").count()).toBe(1);
+        expect(await history.getByText("A newer and different rule.").count()).toBe(0);
+        await api("PUT", `${path}/einwilligung`, { erteilt: false });
+        expect((await api("POST", `${path}/nachrichten`, posts.at(-1))).statusCode).toBe(409);
+        await services.ko.delete(ko.id, autor.id, { forceTrash: true });
+        await page.reload();
+        await history.locator(".mini-klara").first().waitFor();
+        expect(
+          await history.locator(".kw-vergleich, .mini-klara a, .mini-answer-actions").count(),
+        ).toBe(0);
+        expect(await history.innerText()).not.toContain(dokument);
+        expect(await history.innerText()).not.toContain(aussage);
+      } finally {
+        await page.close();
+        await app.close();
+      }
+    },
+  );
+  it("bewahrt den offenen Vergleich und rekonstruiert aus altem Antworttext kein Urteil", async () => {
+    const repos = inMemoryRepos();
+    const services = assembleServices(repos);
+    const app = buildApp(services);
+    await app.ready();
+    const { leser, aussage } = await fachbereich(services, app);
+    const api = anfrage(app, leser.token);
+    const reasoner = new Reasoner(
+      new ModelProvider({
+        name: "cloud:openai:test",
+        complete: async () => JSON.stringify({ urteil: "offen", belege: "" }),
+      }),
+    );
+    await reasoner.setTaskConfig(mitKiFreigabe({ global: "openai", perTask: {} }));
+    const ask = new AskService({
+      reasoner,
+      koService: services.ko,
+      gaps: repos.gaps,
+      answerSnapshots: repos.answerSnapshots,
+    });
+    const antwort = await ask.ask("Klopt dit?", leser.id, "nl", {
+      validatedOnly: true,
+      dokumenttextFreigegeben: true,
+      selection: aussage,
+    });
+    // Identical document/source text cannot replace the actual abstention.
+    expect(antwort.result.answered).toBe(false);
+    const objektbezug = { pfad: "/word-addin/taskpane.html", seitenName: "Word", objekt: "Word" };
+    const g = await api("POST", "/api/me/klara/gespraeche", { objektbezug });
+    const path = `/api/me/klara/gespraeche/${g.json().gespraech.id}`;
+    const alt = {
+      von: "klara",
+      modus: "ohne_ki",
+      antwortId: antwort.answerId,
+      text: "Matches the source",
+      objektbezug,
+      quellen: [],
+      lesesprache: "nl",
+    };
+    expect(
+      (await api("POST", `${path}/nachrichten`, { ...alt, wordPruefsatz: aussage })).statusCode,
+    ).toBe(409);
+    await api("PUT", `${path}/einwilligung`, { erteilt: true });
+    const gespeichert = await api("POST", `${path}/nachrichten`, {
+      ...alt,
+      wordPruefsatz: aussage,
+    });
+    expect(gespeichert.json().nachricht.satzvergleich).toEqual({
+      art: "offen",
+      dokument: aussage,
+      sprache: "nl",
+      belege: [],
+    });
+    const bestand = await api("POST", `${path}/nachrichten`, {
+      ...alt,
+      satzvergleich: { art: "bestaetigt", dokument: aussage },
+    });
+    expect(bestand.json().nachricht.satzvergleich).toBeUndefined();
+    const page = await open("taskpane.html", false, "", "en-US", undefined, async (p) => {
+      await p.route("**/api/me/klara/gespraech", async (r) =>
+        r.fulfill({ json: (await api("GET", "/api/me/klara/gespraech")).json() }),
+      );
+    });
+    try {
+      await choose(page, "history");
+      const history = page.locator("#mini-page-history");
+      const karte = history.locator(".kw-vergleich");
+      await karte.getByRole("heading", { name: "Onvoldoende bewijs" }).waitFor();
+      expect(await karte.locator(".kw-vergleich-symbol").textContent()).toBe("?");
+      expect(await karte.locator("dd").innerText()).toBe(aussage);
+      expect(await karte.locator("mark, a").count()).toBe(0);
+      expect(await history.locator(".mini-answer-actions").count()).toBe(0);
+      expect(await history.locator(".mini-klara").last().locator(".kw-vergleich").count()).toBe(0);
+    } finally {
+      await page.close();
+      await app.close();
     }
   });
   it("persönlicher Verlauf benutzt den echten Drahtvertrag; neues Gespräch erhält den Entwurf", async () => {

@@ -1,6 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool } from "pg";
-import { type AnswerSnapshotRepo, gehoertNutzer, klaraLesefassungHash } from "../../ask";
+import {
+  type AnswerSnapshotRepo,
+  gehoertNutzer,
+  klaraLesefassungHash,
+  modelAnswerTextHash,
+} from "../../ask";
 import { antwortLesefassung } from "./antwort-lesefassung";
 import type { KiAuftragEintrag } from "./ki-arbeitsbegleitung";
 import {
@@ -148,6 +153,14 @@ export interface KlaraQuellenAngabe {
 }
 
 export interface KlaraNachricht {
+  /** Private, consented document text. Exposed only within the verified read projection. */
+  readonly wordPruefsatz?: string;
+  readonly satzvergleich?: {
+    art: "bestaetigt" | "widersprochen" | "offen";
+    sprache: "de" | "en" | "nl";
+    dokument: string;
+    belege: readonly { id: string; fassung: number; text: string; eindeutig: boolean }[];
+  };
   /** The gap ID is rechecked against the question and its current participants before display. */
   readonly lueckeId?: string;
   /** Read projection from the server-owned record only. */
@@ -439,6 +452,7 @@ export class KlaraGespraechFehler extends Error {
 }
 
 export interface KlaraNachrichtEingabe {
+  wordPruefsatz?: unknown;
   lueckeId?: unknown;
   lesesprache?: unknown;
   modellLesetext?: unknown;
@@ -824,6 +838,7 @@ export class KlaraGespraechDienst {
     const grund = modus === "fehler" ? wahlweiseText(eingabe.grund, 40, "grund") : null;
     let antwortId: string | null = null;
     let lesefassungHash: string | undefined;
+    let wordPruefsatz: string | undefined;
     if (mitAntwort) {
       const kennung = kurzerText(eingabe.antwortId, 200, "antwortId");
       const record = this.antworten ? await this.antworten.findRecord(kennung) : undefined;
@@ -832,6 +847,13 @@ export class KlaraGespraechDienst {
       }
       antwortId = record.answerId;
       lesefassungHash = record.lesefassungHash;
+      if (
+        record.wordPruefung &&
+        typeof eingabe.wordPruefsatz === "string" &&
+        eingabe.wordPruefsatz.length <= KLARA_FRAGE_MAX &&
+        modelAnswerTextHash(eingabe.wordPruefsatz) === record.wordPruefung.satzHash
+      )
+        wordPruefsatz = eingabe.wordPruefsatz.trim();
     }
     let lesefassung: KlaraNachricht["lesefassung"];
     if (quellen.length && (lesesprache === "de" || lesesprache === "en" || lesesprache === "nl")) {
@@ -884,6 +906,7 @@ export class KlaraGespraechDienst {
         quellen,
         ...(lesesprache ? { lesesprache } : {}),
         ...(lesefassung ? { lesefassung } : {}),
+        ...(wordPruefsatz ? { wordPruefsatz } : {}),
         ...(quellenAngaben.length > 0 ? { quellenAngaben } : {}),
         wissensklasse,
         grund,

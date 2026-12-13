@@ -421,9 +421,7 @@ describe("DOKUMENT-POINTER · die Gliederung mit echtem Zeiger, schmal und über
     expect(fehler).toBeNull();
     await frischSchmal();
     const s = seite();
-    await s.evaluate(
-      fn(`() => document.querySelector('[data-testid="bib-sprung-anhaenge"]').focus()`),
-    );
+    await s.evaluate(fn(`() => document.querySelector('[data-testid="bib-fragen"]').focus()`));
     let schritte = 0;
     let erreicht = false;
     for (let i = 0; i < 12 && !erreicht; i++) {

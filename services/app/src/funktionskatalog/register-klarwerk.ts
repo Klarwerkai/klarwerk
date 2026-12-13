@@ -980,7 +980,13 @@ export const klarwerk: Redaktionseintrag[] = [
       ["register", "#044 · 19.10.2026"],
       ["appendix", "19.10.2026 · 6"],
       ["oldrelease", "1.0.0-beta.1.833"],
+      ["delivery", ".1193 · Klarwerk · DE, EN, NL"],
     ],
+    scope: {
+      de: "Beim Öffnen einer Quelle stehen Titel und Aussage oben. Darunter siehst du Autor, Freigabeperson und Fassung. Der Link aus einer Antwort öffnet die zitierte Fassung und hebt die Originalstelle hervor. Weitere Prüfangaben lassen sich aufklappen.",
+      en: "Open a source to see its title and statement, followed by its author, approver and edition. A citation opens the edition used for the answer and highlights the original passage. Expand the review details when you need them.",
+      nl: "Open een bron om de titel en de uitspraak te lezen. Daaronder staan de auteur, de goedkeurder en de versie. Een verwijzing opent de aangehaalde versie en markeert de oorspronkelijke passage. Je kunt de beoordelingsgegevens uitklappen.",
+    },
   },
   {
     id: "045",
