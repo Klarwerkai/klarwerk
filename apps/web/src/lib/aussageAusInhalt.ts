@@ -69,6 +69,14 @@ export function aussageAusInhalt(bodyHtml: string): string {
   return aussageAusKlartext(htmlToPlainText(bodyHtml));
 }
 
+/** Some revisions store the entire article as their statement. Its full text follows the header. */
+export function aussageImLesekopf(aussage: string, bodyHtml: string | null | undefined): string {
+  if (aussage.length <= AUSSAGE_MAX || !bodyHtml) return aussage;
+  const wortlaut = aussage.replace(/\s+/g, " ").trim();
+  if (wortlaut.length <= AUSSAGE_MAX || wortlaut !== htmlToPlainText(bodyHtml)) return aussage;
+  return `${aussageAusKlartext(wortlaut)} …`;
+}
+
 /**
  * Stammt die Aussage aus dem Inhalt? Nur dann darf sie ihm folgen. Erkannt werden die drei Formen,
  * die die vorhandenen Wege tatsächlich schreiben: der gekürzte Klartext (Blatt, Word, Datei), der

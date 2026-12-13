@@ -386,6 +386,38 @@ describe("W3 · gebundene Quelle am heutigen Öffnungsweg", () => {
     expect(JSON.stringify(danach)).not.toContain("W3 Quelltext 7");
   });
 
+  it("zeigt den Auszug einer kopierten Langfassung im Kopf und den vollständigen damaligen Text im Artikel", async () => {
+    const f = await bestand();
+    const [alt] = (await f.services.ko.versionsOf(f.id)) as KoVersionSnapshot[];
+    if (!alt) throw new Error("Fassung 1 fehlt");
+    const details = "Die Vorschrift für diesen Arbeitsschritt ist dokumentiert. ".repeat(20).trim();
+    const schluss = "Diese Ausnahme gilt nur bei Stillstand.";
+    const karte = await zeichne(
+      createElement(GespeicherteFassungAnsicht, {
+        fassung: alt.version,
+        ankerId: null,
+        lage: {
+          art: "da",
+          fassungen: [
+            {
+              ...alt,
+              snapshot: {
+                ...alt.snapshot,
+                statement: `${details} ${schluss}`,
+                bodyHtml: `<p>${details}</p><p>${schluss}</p>`,
+              },
+            },
+          ],
+        },
+      }),
+    );
+    expect(marke(karte, "-aussage")?.parentElement?.textContent).toContain(
+      "Aussage dieser Fassung (Auszug)",
+    );
+    expect(marke(karte, "-aussage")?.textContent).not.toContain(schluss);
+    expect(karte.querySelector(".prose-kw p:last-child")?.textContent).toBe(schluss);
+  });
+
   it("markiert das eindeutige Klara-Zitat nur in der bestellten Fassung, über Inline-Elemente hinweg", async () => {
     const f = await bestand();
     const versionen = (await f.services.ko.versionsOf(f.id)) as KoVersionSnapshot[];

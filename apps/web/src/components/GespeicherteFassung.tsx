@@ -25,6 +25,7 @@ import { Fragment, type ReactNode, useLayoutEffect, useRef, useState } from "rea
 import { useTranslation } from "react-i18next";
 import { useKoVersions, useQuellrevision } from "../api/hooks";
 import type { KoVersionSnapshot, QuellrevisionInhalt } from "../api/types";
+import { aussageImLesekopf } from "../lib/aussageAusInhalt";
 import { eindeutigeZitatstelle, markiereFundstelle, passageNormal } from "../lib/belegstelle";
 import { formatKoTimestamp } from "../lib/koDates";
 import { PRODUKTWISSEN_SPACE } from "../lib/produktwissen";
@@ -235,6 +236,7 @@ function Fassungskarte({
   const [gefunden, meldeTreffer] = useState<Zitatumfeld | null>(null);
   const ko = satz.snapshot;
   const zitatIstAussage = Boolean(zitat && passageNormal(ko.statement) === passageNormal(zitat));
+  const kopfaussage = zitatIstAussage ? ko.statement : aussageImLesekopf(ko.statement, ko.bodyHtml);
   const beschluss = ko.proposals?.find(
     (v) => v.status === "uebernommen" && v.resultVersion === satz.version && v.notizbeleg,
   );
@@ -312,7 +314,9 @@ function Fassungskarte({
       {ko.statement.trim() && (
         <div className="mt-2">
           <span className="text-xs font-semibold text-muted">
-            {t("quellen.fokus.fassungsAussage")}
+            {kopfaussage === ko.statement
+              ? t("quellen.fokus.fassungsAussage")
+              : t("quellen.fokus.aussageAuszug", { aussage: t("quellen.fokus.fassungsAussage") })}
           </span>
           <p
             data-testid={`${GESPEICHERT_MARKE}-aussage`}
@@ -326,7 +330,7 @@ function Fassungskarte({
                 </mark>
               </span>
             ) : (
-              ko.statement
+              kopfaussage
             )}
           </p>
         </div>

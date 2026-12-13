@@ -38,6 +38,7 @@ import {
 } from "../../lib/appendToArticle";
 import {
   aussageFolgtInhalt,
+  aussageImLesekopf,
   fehlendePflichtangaben,
   mitNeuemInhalt,
 } from "../../lib/aussageAusInhalt";
@@ -2411,10 +2412,12 @@ export function BibliothekLesen({
   const gelesen = zeigtOriginal ? undefined : lesevariante;
   const aussage = (gelesen ? gelesen.statement : (query.data?.statement ?? "")).trim();
   const inhalt = gelesen ? gelesen.bodyHtml : query.data?.bodyHtml;
+  const kopfaussage = aussageImLesekopf(aussage, inhalt);
   // Ein identischer einfacher Absatz steht bereits im Kopf. Formatierte Inhalte,
   // Dateiverweise und Bilder gehören in den vollständigen Artikel.
   const gezeichneterText =
     inhalt &&
+    kopfaussage === aussage &&
     (inhalt === aussage ||
       (/^\s*<p>[^<>]*<\/p>\s*$/i.test(inhalt) &&
         htmlToPlainText(inhalt) === passageNormal(aussage)))
@@ -3020,7 +3023,11 @@ export function BibliothekLesen({
             </h1>
             {aussage && (
               <div>
-                <span className="text-xs font-semibold text-muted">{t(aussageTitel)}</span>
+                <span className="text-xs font-semibold text-muted">
+                  {kopfaussage === aussage
+                    ? t(aussageTitel)
+                    : t("quellen.fokus.aussageAuszug", { aussage: t(aussageTitel) })}
+                </span>
                 <div
                   ref={gezeichneterText ? undefined : textKnotenSetzen}
                   data-testid={gezeichneterText ? "bib-feld-aussage" : "bib-text"}
@@ -3032,7 +3039,7 @@ export function BibliothekLesen({
                     dir="auto"
                     className="break-words text-lg font-medium leading-snug text-text"
                   >
-                    {aussage}
+                    {kopfaussage}
                   </p>
                 </div>
               </div>
@@ -3377,6 +3384,18 @@ export function BibliothekLesen({
             {t("ko.returnedBanner")}
           </p>
         ) : null}
+        {!edit && (
+          <Lesegliederung
+            flaeche={textKnoten}
+            beschriftung={
+              ko.spaceId === PRODUKTWISSEN_SPACE
+                ? t("betriebdemo.lesen.inhalt")
+                : t("lib.lesen.gliederung.titel")
+            }
+            handbuch={ko.spaceId === PRODUKTWISSEN_SPACE}
+            onSprung={springeZurUeberschrift}
+          />
+        )}
         <details
           data-testid="bib-pruefprotokoll"
           open={
@@ -4451,29 +4470,6 @@ export function BibliothekLesen({
                     })}
               </output>
             ) : null}
-            {/* JOB 4145 · WIKI-ORIENTIERUNG — DIE GLIEDERUNG STEHT VOR DEM TEXT, DEN SIE ERSCHLIESST.
-
-                SIE STEHT IM DOM VOR `bib-text`, damit sie in der Tabulatorreihenfolge VOR dem
-                Fliesstext liegt: wer mit der Tastatur liest, erreicht die Sprungziele, bevor er
-                mehrere Bildschirmhoehen durchlaufen hat.
-
-                R5: GENAU DARAUS kam der Fehler des Torlaufs 23:05 — wer im Baum vorne steht, ist
-                beim Einbau auch zuerst an der Reihe, und da war die `ref` des Fliesstextes noch
-                leer. Das Bauteil bekommt deshalb den KNOTEN (`textKnoten`), den der Rueckruf
-                `textKnotenSetzen` in einen Zustand legt; die Begruendung steht dort.
-
-                R4: das Bauteil bekommt den HTML-String NICHT mehr. Es haengt an nichts als am
-                Knoten und am Renderzyklus — der Grund steht im Kopf von `Lesegliederung`. */}
-            <Lesegliederung
-              flaeche={textKnoten}
-              beschriftung={
-                ko.spaceId === PRODUKTWISSEN_SPACE
-                  ? t("betriebdemo.lesen.inhalt")
-                  : t("lib.lesen.gliederung.titel")
-              }
-              handbuch={ko.spaceId === PRODUKTWISSEN_SPACE}
-              onSprung={springeZurUeberschrift}
-            />
             {gezeichneterText && (
               <div
                 ref={textKnotenSetzen}

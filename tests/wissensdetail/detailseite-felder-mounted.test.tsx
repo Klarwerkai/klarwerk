@@ -379,6 +379,27 @@ describe("Wissensdetail · die Felder stehen benannt auf der Detailseite", () =>
     expect(textbereich?.querySelector("img")?.getAttribute("alt")).toBe("Plan");
   });
 
+  it("kennzeichnet einen langen kopierten Volltext als Auszug und markiert die spätere Originalstelle im Artikel", async () => {
+    const ende = "Dieser Satz steht am Ende des Originals.";
+    const aussage = `${"Ein langer Absatz aus dem importierten Bericht. ".repeat(20)}${ende}`;
+    const c = await mount(
+      { statement: aussage, bodyHtml: `<p>${aussage}</p>` },
+      `/wissen/ko-1?${new URLSearchParams({ stelle: ende, fassung: "1" })}`,
+    );
+    const kopf = teil(c, "bib-lesen")?.querySelector("header");
+    expect(kopf?.textContent).toContain("(Auszug)");
+    expect(kopf?.textContent).not.toContain(ende);
+    expect(teil(c, "bib-text")?.textContent).toBe(aussage);
+    expect(teil(c, "bib-text")?.querySelector("mark")).toBe(document.activeElement);
+    expect(document.activeElement?.textContent).toBe(ende);
+  });
+
+  it("zeigt eine eigenständige lange Aussage einschließlich ihrer Schlussbedingung vollständig", async () => {
+    const aussage = `${"Eine verbindliche Einzelregel gilt hier. ".repeat(20)}Nur bei Stillstand.`;
+    const c = await mount({ statement: aussage, bodyHtml: "<p>Ein Beispiel für diese Regel.</p>" });
+    expect(teil(c, "bib-feld-aussage")?.textContent).toBe(aussage);
+  });
+
   it("W3 · leere Felder zeichnen nichts — kein erfundener Inhalt, kein leerer Block", async () => {
     await i18n.changeLanguage("de");
     const c = await mount({

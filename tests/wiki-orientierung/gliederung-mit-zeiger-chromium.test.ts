@@ -343,8 +343,12 @@ describe("DOKUMENT-POINTER · die Gliederung mit echtem Zeiger, schmal und über
         true,
       );
       await s.mouse.click(bannerKnopf.x, bannerKnopf.y);
+      // Nach der Bestätigung liegt die vorübergehende Erfolgsmeldung über dem unteren Fensterrand.
+      // Die Überlagerungsprobe beginnt, sobald dort nur noch der dauerhaft verfügbare Hilfe-Knopf steht.
       await s.waitForFunction(
-        fn(`() => !document.querySelector('[data-testid="notice-banner"]')`),
+        fn(
+          `() => !document.querySelector('[data-testid="notice-banner"], [data-testid="toast-meldung"]')`,
+        ),
         undefined,
         { timeout: 20_000 },
       );
