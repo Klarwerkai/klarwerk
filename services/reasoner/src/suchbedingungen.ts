@@ -42,6 +42,10 @@ export function freieUmstaendeBelegt(text: string, saetze: readonly string[]): b
   const freie = freieUmstaende.filter((grenze) => grenze.test(text));
   return !freie.length || saetze.some((satz) => freie.every((grenze) => grenze.test(satz)));
 }
+// This only requests a scope check. A source may describe the wider setting in
+// different words or a different language; the marker alone proves nothing.
+export const ausdruecklichAusserhalb =
+  /(?<![\p{L}\p{N}])(?:au(?:ß|ss)erhalb|beyond|outside\s+(?:of\s+)?(?:the|a|an|this|that|these|those)|buiten\s+(?:de|het|een|dit|deze|die|dat))(?![\p{L}\p{N}])/iu;
 // A bare verb names the work the user is asking about. This enables a second reading of one
 // already nominated passage; it never exempts that passage from the scope and evidence checks.
 const grundtaetigkeit =

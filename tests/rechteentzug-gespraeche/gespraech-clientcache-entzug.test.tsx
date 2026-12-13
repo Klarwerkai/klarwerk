@@ -41,7 +41,7 @@ import { AppShell } from "../../apps/web/src/shell/AppShell";
 import { assembleServices, buildApp, inMemoryRepos } from "../../services/app/src/build-app";
 import type { KlaraGespraech } from "../../services/app/src/klara-gespraech";
 import { type AnswerEvidenceSnapshot, hashAnswerSnapshot } from "../../services/ask";
-import { bis, klick, medienStub, q, ruhe } from "../fe003-tutorial-fragen/huelle";
+import { bis, klick, medienStub, q, ruhe, tippe } from "../fe003-tutorial-fragen/huelle";
 
 const BASIS = "/api/me/klara/gespraeche";
 const MARKE = "Fiktive-AW04-Clientquelle-Nord";
@@ -165,10 +165,10 @@ afterEach(async () => {
   await app.close();
 });
 
-async function bestand(antworten = 1) {
+async function bestand(antworten = 1, freigegebeneFassung = false) {
   const kos = [];
   for (const title of [MARKE, "Freie fiktive Checkliste"]) {
-    const ko = await services.ko.create({
+    let ko = await services.ko.create({
       title,
       statement: `${title}: Prüfhinweis.`,
       type: "best_practice",
@@ -176,6 +176,16 @@ async function bestand(antworten = 1) {
       confidentiality: "intern",
       author: admin.id,
     });
+    if (freigegebeneFassung) {
+      ko = await services.ko.revise(
+        ko.id,
+        { statement: `${title}: freigegebener Satz.` },
+        admin.id,
+      );
+      const freigabe = await auf(admin, "PUT", `/api/kos/${ko.id}`, { action: "admin-validate" });
+      expect(freigabe.statusCode, freigabe.body).toBe(200);
+      expect(ko.version).toBe(2);
+    }
     await services.ko.setQuellrechte(ko.id, { stufe: "intern", leser: [anna.id] }, admin.id);
     kos.push(ko);
   }
@@ -257,7 +267,8 @@ async function bestand(antworten = 1) {
         koId: k.id,
         titel: k.title,
         fassung: k.version,
-        geprueft: false,
+        geprueft: freigegebeneFassung,
+        ...(freigegebeneFassung ? { originalstelle: k.statement } : {}),
       })),
     });
     expect(r.statusCode, r.body).toBe(201);
@@ -367,6 +378,109 @@ function halteNaechsteAntwort(pfad: string, methode = "GET") {
   };
   return { eingetreten, weiter };
 }
+
+it.each(["Entzug", "Fristablauf", "Netzverlust", "Kontowechsel"])(
+  "Begleiter lässt die zitierte Fassung und den Fokus beim Auffrischen offen und schließt bei %s",
+  async (ende) => {
+    const b = await bestand(1, true);
+    const pfad = `${BASIS}/${b.id}`;
+    // jsdom stellt HTMLDialogElement ohne die beiden nativen Fensteroperationen bereit.
+    const prototyp = HTMLDialogElement.prototype;
+    const modal = Object.getOwnPropertyDescriptor(prototyp, "showModal");
+    const schliessen = Object.getOwnPropertyDescriptor(prototyp, "close");
+    prototyp.showModal = function () {
+      this.open = true;
+    };
+    prototyp.close = function () {
+      this.open = false;
+    };
+    try {
+      await montiere(true);
+      const feld = q<HTMLInputElement>(document, "begleiter-eingabe");
+      const link = document.querySelector<HTMLAnchorElement>(
+        `a[aria-haspopup="dialog"][href^="/wissen/${b.geheim.id}"]`,
+      );
+      const beleg = q<HTMLDetailsElement>(document, "klara-quellen-details");
+      if (!feld || !link || !beleg) throw new Error("Quelle, Beleg oder Eingabe fehlt.");
+      await tippe(feld, "Meine offene Rückfrage");
+      await klick(beleg.querySelector("summary"));
+      await klick(link);
+      const fenster = q<HTMLDialogElement>(document, "begleiter-vergleich-quelle");
+      if (!fenster) throw new Error("Quellfenster fehlt.");
+      await bis(() => Boolean(q(fenster, "quellenfokus-zitat")));
+      const historie = q<HTMLDetailsElement>(fenster, "quellenfokus-historie");
+      const fokus = historie?.querySelector("summary");
+      await klick(fokus);
+      fokus?.focus();
+      const weiterhinOffen = () => {
+        expect(q(document, "begleiter-vergleich-quelle")).toBe(fenster);
+        expect(fenster.open).toBe(true);
+        expect(q(fenster, "gespeicherte-fassung")?.dataset.fassung).toBe("2");
+        expect(q(fenster, "quellenfokus-zitat")?.querySelector("mark")?.textContent).toBe(
+          b.geheim.statement,
+        );
+        expect(document.activeElement).toBe(fokus);
+        expect(historie?.open).toBe(true);
+        expect(beleg.open).toBe(true);
+        expect(feld.value).toBe("Meine offene Rückfrage");
+      };
+      weiterhinOffen();
+      for (let takt = 0; takt < 2; takt++) {
+        const haelt = halteNaechsteAntwort(pfad);
+        try {
+          await act(() => vi.advanceTimersByTimeAsync(15_000));
+          await haelt.eingetreten;
+          weiterhinOffen();
+        } finally {
+          haelt.weiter();
+          await ruhe();
+        }
+        weiterhinOffen();
+      }
+      if (ende === "Entzug") {
+        await entziehen(b);
+        await act(() => vi.advanceTimersByTimeAsync(15_000));
+        await bis(() => Boolean(q(document, "klara-inhalt-nicht-verfuegbar")));
+        expect(q(document, "klara-inhalt-nicht-verfuegbar")).not.toBeNull();
+      } else if (ende === "Fristablauf") {
+        const haelt = halteNaechsteAntwort(pfad);
+        try {
+          await act(() => vi.advanceTimersByTimeAsync(15_000));
+          await haelt.eingetreten;
+          await act(() => vi.advanceTimersByTimeAsync(44_999));
+          weiterhinOffen();
+          await act(() => vi.advanceTimersByTimeAsync(1));
+          expect(q(document, "begleiter-vergleich-quelle")).toBeNull();
+        } finally {
+          haelt.weiter();
+          await ruhe();
+        }
+      } else if (ende === "Netzverlust") {
+        act(() => window.dispatchEvent(new Event("offline")));
+      } else {
+        anna = admin;
+        await act(() => qc.refetchQueries({ queryKey: ["auth", "me"] }));
+        await bis(() => leseEcht().kontoId === admin.id && leseEcht().laden === "bereit");
+        expect(leseEcht().kontoId).toBe(admin.id);
+      }
+      expect(q(document, "begleiter-vergleich-quelle")).toBeNull();
+      expect(document.body.textContent).not.toContain(MARKE);
+      expect(document.querySelector(`a[href^="/wissen/${b.geheim.id}"]`)).toBeNull();
+      expect(q<HTMLInputElement>(document, "begleiter-eingabe")?.value).toBe(
+        ende === "Kontowechsel" ? "" : "Meine offene Rückfrage",
+      );
+    } finally {
+      if (ende === "Netzverlust") {
+        act(() => window.dispatchEvent(new Event("online")));
+        await ruhe();
+      }
+      if (modal) Object.defineProperty(prototyp, "showModal", modal);
+      else Reflect.deleteProperty(prototyp, "showModal");
+      if (schliessen) Object.defineProperty(prototyp, "close", schliessen);
+      else Reflect.deleteProperty(prototyp, "close");
+    }
+  },
+);
 
 it.each([
   [

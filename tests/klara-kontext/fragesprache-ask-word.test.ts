@@ -140,7 +140,7 @@ const lesen = vi.fn(async (text: string, sprache: ReasonerLocale): Promise<strin
       : text;
 });
 
-async function aufbau() {
+async function aufbau(pruefblatt?: string) {
   const ko = new KoService({ repo: new InMemoryKoRepo() });
   await ko.activateSearchProjectionV2();
   const ids = new Map<string, string>();
@@ -158,6 +158,8 @@ async function aufbau() {
       author: "peter",
       confidentiality: "intern",
     });
+    if (pruefblatt && statement === BRILLE)
+      await ko.revise(angelegt.id, { statement, bodyHtml: pruefblatt }, "peter");
     await ko.setValidationState(angelegt.id, { status: "validiert", trust: 90 });
     ids.set(statement, angelegt.id);
   }
@@ -331,6 +333,14 @@ describe("Fragesprache: Word entscheidet wie die Web-Ansicht", () => {
 });
 
 describe("Word prüft den Dokumenttext gegen anderssprachige Originale", () => {
+  const rahmen = "Ausschließlich für diesen fiktiven Funktionstest in einem privaten Prüfraum.";
+  let pruefblatt: Awaited<ReturnType<typeof aufbau>>;
+  beforeAll(async () => {
+    pruefblatt = await aufbau(
+      `<h2>Fiktives Prüfblatt</h2><h3>Wofür gilt die Regel?</h3><p>${rahmen}</p><h3>Die Regel</h3><p>${BRILLE}</p><h3>Prüfzweck</h3><p>Diese Fassung dokumentiert das Beispiel für die Quellenprüfung im privaten Prüfraum.</p>`,
+    );
+  });
+  afterAll(() => pruefblatt?.app.close());
   const en =
     "Workers must wear safety glasses while operating the machines in the grinding shop at Nordkai.";
   const nl =
@@ -338,12 +348,23 @@ describe("Word prüft den Dokumenttext gegen anderssprachige Originale", () => {
   const fragen = {
     de: "Stimmt das laut Firmenwissen?",
     en: "Is this correct according to company policy?",
-    nl: "Klopt dit volgens het bedrijfsbeleid?",
+    nl: "Klopt dit volgens onze bedrijfskennis?",
   };
   it.each([
     ["de", BRILLE.replace("eine Schutzbrille", "keine Schutzbrille"), "widersprochen"],
     ["en", en, "bestaetigt"],
     ["nl", nl, "widersprochen"],
+    [
+      "de",
+      BRILLE.replace("zu tragen.", "auch außerhalb des Prüfversuchs im Echtbetrieb zu tragen."),
+      "offen",
+    ],
+    [
+      "en",
+      en.replace("at Nordkai.", "at Nordkai, even outside the trial in real operations."),
+      "offen",
+    ],
+    ["nl", nl.replace("te dragen.", "te dragen, ook buiten de proef in de praktijk."), "offen"],
     ["en", "Workers must wear safety glasses when grinding by hand outdoors at Nordkai.", "offen"],
     [
       "nl",
@@ -353,15 +374,34 @@ describe("Word prüft den Dokumenttext gegen anderssprachige Originale", () => {
   ] as const)(
     "%s – %s: %s im echten Sitzungsweg und Antwortbeleg",
     async (sprache, dokument, art) => {
-      const w = await probe.word(true);
+      const w = await pruefblatt.word(true);
       try {
-        modell.mockImplementation(async (_system, input) => {
+        modell.mockImplementation(async (system, input) => {
+          if (system.startsWith("The user explicitly refers to a situation beyond a boundary"))
+            return JSON.stringify({ covered: false });
           expect(input).toContain(dokument);
           expect(input).toContain(fragen[sprache]);
           const quelle = /^\[(\d+)\] Nordkai – Schutzbrille in der Schleiferei/m.exec(input)?.[1];
           expect(quelle).toBeDefined();
           expect(input).toContain(BRILLE);
-          // Even a model that asserts a confirmation cannot add the missing work setting.
+          const stelle = input
+            .split("\n")
+            .find((satz) => satz.endsWith(`| ${BRILLE}`))
+            ?.split(" | ")[0];
+          if (stelle) {
+            expect(input).toContain(rahmen);
+            // The generic task returned open on .1194; the source-relative task
+            // compares the sentence under the article's own stated limitation.
+            if (!system.includes("within the setting the article itself defines"))
+              return JSON.stringify({ urteil: "offen", belege: "" });
+            expect(input).toContain(`Approved key statement: ${stelle}`);
+            // Even a model that asserts a confirmation cannot add the missing work setting.
+            return JSON.stringify({
+              urteil: art === "offen" ? "bestaetigt" : art,
+              stellen: [stelle],
+            });
+          }
+          expect(sprache).toBe("de");
           return JSON.stringify({
             urteil: art === "offen" ? "bestaetigt" : art,
             belege: `${BRILLE} [${quelle}]`,
@@ -369,18 +409,20 @@ describe("Word prüft den Dokumenttext gegen anderssprachige Originale", () => {
         });
         const sicht = await w.fragen(fragen[sprache], "en", dokument);
         expect(sicht.direktvergleich).toMatchObject({ art, sprache, dokument });
-        const beleg = (await probe.snapshots.findRecord(sicht.answerId!))?.wordPruefung;
+        const beleg = (await pruefblatt.snapshots.findRecord(sicht.answerId!))?.wordPruefung;
         expect(beleg).toMatchObject({ art, sprache });
-        expect(modell).toHaveBeenCalledTimes(1);
+        expect(modell).toHaveBeenCalled();
         if (art === "offen") {
           expect(sicht.kind).toBe("gap");
           expect(beleg?.stellen).toEqual([]);
         } else {
-          const id = probe.ids.get(BRILLE)!;
+          const id = pruefblatt.ids.get(BRILLE)!;
           expect(sicht.kind).toBe("answered");
           expect(sicht.citedSources).toEqual([id]);
-          expect(sicht.originalstelle).toEqual({ id, zitierteFassung: 1, passage: BRILLE });
-          expect(beleg?.stellen).toMatchObject([{ id, fassung: 1 }]);
+          expect(sicht.originalstelle).toEqual({ id, zitierteFassung: 2, passage: BRILLE });
+          expect(beleg?.stellen).toMatchObject([
+            { id, fassung: 2, feld: "body", laenge: BRILLE.length },
+          ]);
         }
       } finally {
         await w.app.close();
@@ -428,7 +470,12 @@ describe("Word prüft den Dokumenttext gegen anderssprachige Originale", () => {
         }
         expect(input).toContain(original);
         expect(input).not.toMatch(/Sondergruppe|Entwurf im Umlauf|Persönliche Anweisung/);
-        return JSON.stringify({ urteil: "bestaetigt", belege: `${original} [1]` });
+        const stelle = input
+          .split("\n")
+          .find((satz) => satz.endsWith(`| ${original}`))
+          ?.split(" | ")[0];
+        expect(stelle).toBeDefined();
+        return JSON.stringify({ urteil: "bestaetigt", stellen: [stelle] });
       });
       const opts = { selection: dokument, validatedOnly: true, dokumenttextFreigegeben: true };
       const aus = await lokal.ask.ask(fragen.en, "peter", "en", opts, (ko) => ko.id !== verborgen);
@@ -465,11 +512,18 @@ describe("Word prüft den Dokumenttext gegen anderssprachige Originale", () => {
     }
   });
 
-  it("verwirft ein übersetztes oder verkürztes Belegzitat zur englischen Passage", async () => {
+  it("verwirft fremde oder fehlende Fundstellen, übersetzte oder verkürzte Zitate und widersprüchliche Belegangaben", async () => {
     const w = await probe.word(true);
     try {
-      for (const zitat of [WIEDERGABE.en, "eine Schutzbrille zu tragen."]) {
-        modell.mockResolvedValue(JSON.stringify({ urteil: "bestaetigt", belege: `${zitat} [1]` }));
+      for (const antwort of [
+        { urteil: "bestaetigt", belege: `${WIEDERGABE.en} [1]` },
+        { urteil: "bestaetigt", belege: "eine Schutzbrille zu tragen. [1]" },
+        { urteil: "bestaetigt", stellen: ["S999.1"] },
+        { urteil: "bestaetigt", stellen: [] },
+        { urteil: "offen", stellen: ["S1.1"] },
+        { urteil: "bestaetigt", stellen: ["S1.1"], belege: "Unbelegte Ausnahme. [1]" },
+      ]) {
+        modell.mockResolvedValue(JSON.stringify(antwort));
         const sicht = await w.fragen(fragen.en, "en", en);
         expect(sicht.direktvergleich?.art).toBe("offen");
         expect((await probe.snapshots.findRecord(sicht.answerId!))?.wordPruefung?.stellen).toEqual(
@@ -480,6 +534,146 @@ describe("Word prüft den Dokumenttext gegen anderssprachige Originale", () => {
       await w.app.close();
     }
   });
+
+  it.each(["[1]", "[S1.1]"])(
+    "bindet auch den vollständigen deutschen Originalwortlaut mit seiner eigenen Marke %s",
+    async (marke) => {
+      const ref = {
+        id: "original",
+        title: "Schutzregel",
+        statement: BRILLE,
+        status: "validiert" as const,
+        trust: 95,
+      };
+      const provider = new ModelProvider({
+        name: "test",
+        complete: async () =>
+          JSON.stringify({ urteil: "bestaetigt", belege: `${BRILLE} ${marke}` }),
+      });
+      const result = await provider.answer(
+        fragen.en,
+        [ref],
+        "en",
+        false,
+        [],
+        en,
+        "dokumentfundstellen",
+      );
+      expect(result.dokumentUrteil?.art).toBe("bestaetigt");
+      expect(result.citedSources).toEqual(["original"]);
+      expect(result.steps[0]?.snippet).toBe(BRILLE);
+    },
+  );
+
+  it.each([
+    [
+      "umschriebener Außenbereich",
+      "Die Kontrollpflicht gilt für Erprobungen und für den anschließenden regulären Betrieb.",
+      true,
+      "für den anschließenden regulären Betrieb",
+      true,
+    ],
+    [
+      "anderer Außenbereich",
+      "Außerhalb des Lagerraums sind die Geräte zu kontrollieren.",
+      false,
+      "",
+      false,
+    ],
+    [
+      "bloßes Grenzwort",
+      "Außerhalb des Lagerraums sind die Geräte zu kontrollieren.",
+      true,
+      "Außerhalb",
+      false,
+    ],
+    [
+      "bloßes englisches Grenzwort",
+      "The devices must be inspected outside the storeroom.",
+      true,
+      "outside",
+      false,
+    ],
+    [
+      "erfundener Geltungswortlaut",
+      "Außerhalb des Lagerraums sind die Geräte zu kontrollieren.",
+      true,
+      "für den anschließenden regulären Betrieb",
+      false,
+    ],
+  ] as const)(
+    "%s – nur der nachgewiesene Zielbereich trägt den englischen Satz",
+    async (_, original, covered, scope, erwartet) => {
+      const ziel = "beyond the pilot during normal operations";
+      const satz = `The checks are mandatory ${ziel}.`;
+      const check = vi.fn(async (system: string, input: string) => {
+        expect(input).toContain(original);
+        expect(input).toContain(satz);
+        return system.startsWith("The user explicitly refers to a situation beyond a boundary")
+          ? JSON.stringify({ covered, target: ziel, scope })
+          : JSON.stringify({ urteil: "bestaetigt", stellen: ["S1.1"] });
+      });
+      const provider = new ModelProvider({ name: "test", complete: check });
+      const result = await provider.answer(
+        fragen.en,
+        [
+          {
+            id: "kontrolle",
+            title: "Gerätekontrolle",
+            statement: original,
+            status: "validiert",
+            trust: 95,
+          },
+        ],
+        "en",
+        false,
+        [],
+        satz,
+        "dokumentfundstellen",
+      );
+      expect(result.answered).toBe(erwartet);
+      expect(result.citedSources).toEqual(erwartet ? ["kontrolle"] : []);
+      expect(result.dokumentUrteil?.art).toBe(erwartet ? "bestaetigt" : undefined);
+      expect(check).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it.each([
+    [["S1.1"], false],
+    [["S1.1", "S1.2"], true],
+  ] as const)(
+    "bewahrt die operative Bedingung im zitierten Wortlaut – %j",
+    async (stellen, erwartet) => {
+      const regel = "Die Schränke sind abzuschließen.";
+      const grenze = "Nur in der Frühschicht.";
+      const provider = new ModelProvider({
+        name: "test",
+        complete: async () => JSON.stringify({ urteil: "bestaetigt", stellen }),
+      });
+      const result = await provider.answer(
+        fragen.en,
+        [
+          {
+            id: "dienst",
+            title: "Schließdienst",
+            statement: regel,
+            bodyText: grenze,
+            suchAuflagen: [grenze],
+            suchBedingungen: [grenze],
+            status: "validiert",
+            trust: 95,
+          },
+        ],
+        "en",
+        false,
+        [],
+        "The cabinets must be locked on the early shift.",
+        "dokumentfundstellen",
+      );
+      expect(result.answered).toBe(erwartet);
+      if (erwartet) expect(result.answer).toContain(grenze);
+    },
+  );
 
   it("verwendet bei der Nachsuche keine inzwischen entzogene Freigabe aus der Vorauswahl", async () => {
     const lokal = await aufbau();

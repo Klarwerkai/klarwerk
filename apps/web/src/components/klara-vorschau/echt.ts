@@ -450,11 +450,11 @@ async function uebernimmAntwort(
 
 /** Initial einmal je Konto; explizite Wiederprüfung hat denselben heutigen Serverleser. */
 export function ladeEcht(kontoId: string, t: TFunction): Promise<void> {
-  return ladeGespraech(kontoId, t, false);
+  return ladeGespraech(kontoId, t, "initial");
 }
 
 export function pruefeEcht(kontoId: string, t: TFunction): Promise<void> {
-  return ladeGespraech(kontoId, t, true);
+  return ladeGespraech(kontoId, t, "erneut");
 }
 
 /** Die Auswahl bleibt erhalten. Ausstehende Lesungen dürfen sie offline nicht wieder freigeben. */
@@ -472,7 +472,7 @@ export function starteQuellpruefung(kontoId: string, t: TFunction): () => void {
     pruefeFrist();
     if (!offen || zustand.kontoId !== kontoId || document.visibilityState === "hidden" || pruefung)
       return;
-    const lesung = pruefeEcht(kontoId, t).finally(() => {
+    const lesung = ladeGespraech(kontoId, t, "auffrischen").finally(() => {
       if (pruefung === lesung) pruefung = null;
     });
     pruefung = lesung;
@@ -497,9 +497,13 @@ export function starteQuellpruefung(kontoId: string, t: TFunction): () => void {
   };
 }
 
-async function ladeGespraech(kontoId: string, t: TFunction, erneut: boolean): Promise<void> {
+async function ladeGespraech(
+  kontoId: string,
+  t: TFunction,
+  anlass: "initial" | "erneut" | "auffrischen",
+): Promise<void> {
   if (
-    !erneut &&
+    anlass === "initial" &&
     zustand.kontoId === kontoId &&
     (zustand.laden === "laedt" || (zustand.laden === "bereit" && !fristAbgelaufen))
   )
@@ -508,13 +512,17 @@ async function ladeGespraech(kontoId: string, t: TFunction, erneut: boolean): Pr
   const gen = generation;
   const id = zustand.gespraech?.id;
   const folge = ++leseFolge;
-  if (erneut) {
+  // Während der gültigen Frist bleibt die gelesene Quelle samt Dialog und Fokus montiert.
+  // Der bestehende Fristwächter läuft auch bei ausstehendem GET bis zur ursprünglichen Grenze.
+  const imHintergrund =
+    anlass === "auffrischen" && vollstaendigGeprueftAm !== null && zustand.laden === "bereit";
+  if (anlass !== "initial") {
     inhaltsGeneration += 1;
-    quellprojektionenVerwerfen();
+    if (!imHintergrund) quellprojektionenVerwerfen();
   }
   const inhalt = inhaltsGeneration;
   const begonnenAm = Date.now();
-  setze((z) => ({ ...z, kontoId, laden: "laedt", ladeFehler: null }));
+  if (!imHintergrund) setze((z) => ({ ...z, kontoId, laden: "laedt", ladeFehler: null }));
   try {
     const roh: unknown = id
       ? await klaraGespraechApi.hole(id)
@@ -530,6 +538,7 @@ async function ladeGespraech(kontoId: string, t: TFunction, erneut: boolean): Pr
     )
       return;
     if (g) await uebernimmAntwort(g, gen, inhalt, begonnenAm);
+    else if (id) throw new SyntaxError("Gesprächsprojektion fehlt.");
     else if (!zustand.gespraech) setze((z) => ({ ...z, gespraech: null }));
     if (gueltig(gen) && folge === leseFolge) setze((z) => ({ ...z, laden: "bereit" }));
   } catch (fehler) {
@@ -540,6 +549,7 @@ async function ladeGespraech(kontoId: string, t: TFunction, erneut: boolean): Pr
       zustand.kontoId !== kontoId
     )
       return;
+    if (imHintergrund) verwirfQuellzugriff();
     setze((z) => ({ ...z, laden: "fehler", ladeFehler: fehlerBild(fehler, t).text }));
   }
 }
