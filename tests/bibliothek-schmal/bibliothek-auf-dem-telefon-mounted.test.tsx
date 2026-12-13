@@ -127,12 +127,15 @@ import {
   QueryClient,
   QueryClientProvider,
 } from "../../apps/web/node_modules/@tanstack/react-query";
-import { act, createElement } from "../../apps/web/node_modules/react";
+import { type ReactNode, act, createElement, useState } from "../../apps/web/node_modules/react";
+import { flushSync } from "../../apps/web/node_modules/react-dom";
 import { createRoot } from "../../apps/web/node_modules/react-dom/client";
 import { MemoryRouter } from "../../apps/web/node_modules/react-router-dom";
+import { BibliothekFlaeche } from "../../apps/web/src/components/bibliothek/BibliothekFlaeche";
 import i18n from "../../apps/web/src/i18n";
 import { AUFFRISCHUNG_HINWEIS_MARKE } from "../../apps/web/src/lib/confidentiality";
 import { Library } from "../../apps/web/src/pages/Library";
+import { warteAufLesespalte } from "../support/lesespalte";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -170,7 +173,7 @@ function wechsleBreite(schmal: boolean): void {
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 
-function flaeche(adresse: string): void {
+function flaeche(adresse: string, inhalt: ReactNode = createElement(Library)): void {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -180,7 +183,7 @@ function flaeche(adresse: string): void {
       createElement(
         QueryClientProvider,
         { client: qc },
-        createElement(MemoryRouter, { initialEntries: [adresse] }, createElement(Library)),
+        createElement(MemoryRouter, { initialEntries: [adresse] }, inhalt),
       ),
     );
   });
@@ -226,9 +229,10 @@ const ZURUECK_TEXT = (): string =>
   i18n.t("nb.back", { title: i18n.t("nav.library") as string }) as string;
 
 describe("JOB 3121 · UX-14 · schmal trägt EINE Fläche", () => {
-  it("F1 · schmal mit gewähltem Treffer: der Bericht trägt die Fläche allein, die Liste steht nicht daneben", () => {
+  it("F1 · schmal mit gewähltem Treffer: der Bericht trägt die Fläche allein, die Liste steht nicht daneben", async () => {
     setzeBreite(true);
     flaeche("/bibliothek?eintrag=k2");
+    await warteAufLesespalte(container);
     // Der Bericht ist da — und zwar der gewählte.
     expect(da("bib-lesen")).not.toBeNull();
     expect(leseTitel()).toBe(KOS[1]?.title);
@@ -269,10 +273,11 @@ describe("JOB 3121 · UX-14 · schmal trägt EINE Fläche", () => {
     expect(rueckweg()).toBeNull();
   });
 
-  it("F3 · der Rückweg verliert nichts: Suchbegriff, Filter und Zeilen stehen, es wird nichts neu abgerufen", () => {
+  it("F3 · der Rückweg verliert nichts: Suchbegriff, Filter und Zeilen stehen, es wird nichts neu abgerufen", async () => {
     setzeBreite(true);
     // Suchbegriff UND Facettenwahl in der Adresse: „Anlage 1" lässt k1 und k2 übrig, k3 fällt raus.
     flaeche("/bibliothek?q=entl%C3%BCften&category=Anlage+1&eintrag=k2");
+    await warteAufLesespalte(container);
     expect(da("bib-lesen")).not.toBeNull();
     const rufeVorher = stand.rufe;
     act(() => {
@@ -293,9 +298,10 @@ describe("JOB 3121 · UX-14 · schmal trägt EINE Fläche", () => {
     expect(stand.rufe).toBe(rufeVorher);
   });
 
-  it("F4 · breit bleibt breit: Liste und Bericht stehen nebeneinander, kein Rückweg drängt sich dazwischen", () => {
+  it("F4 · breit bleibt breit: Liste und Bericht stehen nebeneinander, kein Rückweg drängt sich dazwischen", async () => {
     setzeBreite(false);
     flaeche("/bibliothek?eintrag=k2");
+    await warteAufLesespalte(container);
     expect(da("bib-liste")).not.toBeNull();
     expect(da("bib-lesen")).not.toBeNull();
     expect(leseTitel()).toBe(KOS[1]?.title);
@@ -351,6 +357,25 @@ describe("JOB 3121 · UX-14 · schmal trägt EINE Fläche", () => {
     );
   });
 
+  it("behält den Fokusauftrag, wenn die Liste vor dem Routenwechsel noch einmal rendert", () => {
+    let listeBeimZwischenstand: HTMLElement | null = null;
+    function MitAuffrischung() {
+      const [, setStand] = useState(0);
+      return createElement(BibliothekFlaeche, {
+        beiWahl: () => {
+          flushSync(() => setStand((stand) => stand + 1));
+          listeBeimZwischenstand = da("bib-liste");
+        },
+      });
+    }
+    setzeBreite(true);
+    flaeche("/bibliothek", createElement(MitAuffrischung));
+    act(() => zeilen()[0]?.click());
+    expect(listeBeimZwischenstand).not.toBeNull();
+    expect(rueckweg()).not.toBeNull();
+    expect(document.activeElement).toBe(rueckweg());
+  });
+
   it("F8 · schmal mit Bericht: der Auffrischungssatz samt Wiederholknopf steht auf der Fläche — genau einmal", () => {
     stand.auffrischungScheitert = true;
     setzeBreite(true);
@@ -385,9 +410,10 @@ describe("JOB 3121 · UX-14 · schmal trägt EINE Fläche", () => {
     expect(liste?.querySelector('[data-testid="bib-hinweis-erneut"]')).not.toBeNull();
   });
 
-  it("F9 · Breitenwechsel ohne Neuladen: breit → schmal → breit, ohne zweiten Abruf", () => {
+  it("F9 · Breitenwechsel ohne Neuladen: breit → schmal → breit, ohne zweiten Abruf", async () => {
     setzeBreite(false);
     flaeche("/bibliothek?eintrag=k2");
+    await warteAufLesespalte(container);
     expect(da("bib-liste")).not.toBeNull();
     expect(da("bib-lesen")).not.toBeNull();
     const rufeVorher = stand.rufe;

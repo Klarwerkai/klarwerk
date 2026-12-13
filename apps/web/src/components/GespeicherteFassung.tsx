@@ -584,7 +584,7 @@ export function GespeicherteFassung({
   fassung: number;
   ankerId: string | null;
   zitat?: string;
-  quellautor?: string | null;
+  quellautor?: string | null | undefined;
   freigabeperson?: string | null;
   freigabezeit?: string | null;
 }): JSX.Element {

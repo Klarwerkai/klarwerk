@@ -39,11 +39,14 @@ import {
 /** Die schmale Darstellung — dieselbe Breite wie die übrigen Schmalprüfungen des Hauses. */
 const SCHMAL = { width: 390, height: 844 } as const;
 
-/**
- * Der Hilfe-Knopf sitzt `bottom-5` (20 px) und ist `h-11` (44 px) hoch — seine Mitte liegt also
- * 42 px über der Fensterunterkante (`KlaraAssistant.tsx`).
- */
-const HILFE_MITTE_UEBER_UNTERKANTE = 42;
+/** Die erreichbare Überlappung liegt im sichtbaren Teil der Lesefläche, oberhalb der Fußzeile. */
+const GEMEINSAME_HOEHE = `() => {
+  const hilfe = document.querySelector('button[data-klara="1"]').getBoundingClientRect();
+  const main = document.querySelector('main').getBoundingClientRect();
+  const oben = Math.max(0, hilfe.top, main.top);
+  const unten = Math.min(innerHeight, hilfe.bottom, main.bottom);
+  return unten > oben ? (oben + unten) / 2 : null;
+}`;
 
 /**
  * In der Seite: Fokus, dritte Überschrift und ob ihr Anfang SICHTBAR ist — im Fenster UND obenauf.
@@ -260,10 +263,10 @@ async function frischSchmal(): Promise<void> {
   }
 }
 
-/** Den Knopf „Drei" ins Bild holen, falls er schmal unter der Falz liegt — durch Rollen. */
+/** Auf dem Telefon kann auch ein Knopf innerhalb des Fensters unter dem Ersthinweis liegen. */
 async function dreiInsBild(): Promise<void> {
   const g = await griffMessen(seite(), "Drei");
-  if (g.y < 0 || g.y >= g.fensterHoehe) {
+  if (!g.bedienbar) {
     await seite().evaluate(fn(ROLLEN_AUF), g.fensterHoehe / 2);
   }
 }
@@ -353,19 +356,36 @@ describe("DOKUMENT-POINTER · die Gliederung mit echtem Zeiger, schmal und über
         { timeout: 20_000 },
       );
     }
+    const spaeter = '[data-testid="assistenz-einrichtung-spaeter"]';
+    if (
+      await s.evaluate<boolean>(fn("(selector) => !!document.querySelector(selector)"), spaeter)
+    ) {
+      await s.click(spaeter);
+      await s.waitForFunction(
+        fn(`() => !document.querySelector('[data-testid="assistenz-einrichtung"]')`),
+        undefined,
+        { timeout: 20_000 },
+      );
+    }
     // LAGE HERSTELLEN: „Drei“ auf die Höhe des Hilfe-Knopfs bringen. Zuerst durch Rollen; schlägt
     // das am Dokumentanfang an (die Leiste steht weit oben), wird das Fenster so niedrig gemacht,
     // dass seine Unterkante — und mit ihr der Hilfe-Knopf — auf „Drei“ zu liegen kommt. Die Breite
     // bleibt 390 px, der Satz bleibt also derselbe; danach wird noch einmal auf die neue Höhe gerollt.
-    const soll = SCHMAL.height - HILFE_MITTE_UEBER_UNTERKANTE;
+    const gemeinsameHoehe = async () => {
+      const y = await s.evaluate<number | null>(fn(GEMEINSAME_HOEHE));
+      if (typeof y !== "number")
+        throw new Error("Hilfe und Lesefläche haben keine gemeinsame Höhe");
+      return y;
+    };
+    const soll = await gemeinsameHoehe();
     const erreicht = (await s.evaluate<number>(fn(ROLLEN_AUF), soll)) as number;
     if (Math.abs(erreicht - soll) > 2) {
-      const hoehe = Math.round(erreicht + HILFE_MITTE_UEBER_UNTERKANTE);
+      const hoehe = Math.round(erreicht + SCHMAL.height - soll);
       expect(hoehe, `„Drei“ steht bei y=${erreicht} — zu weit oben für diese Lage`).toBeGreaterThan(
         240,
       );
       await s.setViewportSize({ width: SCHMAL.width, height: hoehe });
-      await s.evaluate(fn(ROLLEN_AUF), hoehe - HILFE_MITTE_UEBER_UNTERKANTE);
+      await s.evaluate(fn(ROLLEN_AUF), await gemeinsameHoehe());
     }
     // Die freie Mitte ist VOR dem ersten Klick bedienbar — sonst misst der Rest eine andere Lage.
     const mitteVorher = await griffMessen(s, "Drei");

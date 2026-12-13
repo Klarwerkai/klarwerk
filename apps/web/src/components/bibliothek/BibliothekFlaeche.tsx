@@ -1462,6 +1462,15 @@ export function BibliothekFlaeche({
     if (ziel === null || w === null) {
       return;
     }
+    // Eine Auffrischung kann noch die vorige Ansicht zeichnen, während der Router wechselt.
+    // Die Fokusübergabe und der Rollstand gehören erst zur angeforderten Ansicht.
+    if (
+      (ziel === "bericht" && !zeigeBericht) ||
+      (ziel === "liste" && !zeigeListe) ||
+      (ziel === "schalter" && listeGewuenscht)
+    ) {
+      return;
+    }
     fokusZiel.current = null;
     const roll = rollbereich();
     if (ziel === "bericht") {
